@@ -84,8 +84,11 @@ delay variants, looper and pitch processing. Post-DAC coloration and existing
 quality/board/master gains precede `PolyphaseFirResampler` and host DC blocking.
 Classic FX-Off may bypass that blocker. Dual and every FX program keep the
 0.7 Hz host blocker. Bank switching preserves the shared effects and
-output-conversion histories. The panic path can still emit a raw sample-rate
-converter residue; that remains open for the later output-safety work.
+output-conversion histories. CC120 clears the selected filter's sounding
+history, the Dual delay, the FX sounding state and queued SRC samples. It
+keeps the SRC phase and continues applying host protection. A one-millisecond
+decay of the last conditioned host sample smooths the boundary. CC123 uses
+the normal envelope release. [Output safety contract](audits/OUTPUT_SAFETY_CONTRACT.md)
 
 Classic converter latency is 256 native samples. Dual's `DualOutputDelay`
 supplies the same 256-sample compensation; common host SRC contributes 128.
