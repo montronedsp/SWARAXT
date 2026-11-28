@@ -784,6 +784,12 @@ target_compile_definitions(SwaraXTFxOffDcBlockerAuditPhase2 PRIVATE
     SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
 swaraxt_enable_warnings_as_errors(SwaraXTFxOffDcBlockerAuditPhase2)
 
+# Opt-in offline capture of the complete preset and effects timelines.
+swaraxt_add_plugin_console_test(SwaraXTOutputConditioningCapture DcAudit/OutputConditioningCapture.cpp NO_TEST)
+target_compile_definitions(SwaraXTOutputConditioningCapture PRIVATE SWARAXT_ENABLE_DC_AUDIT_TAPS=1
+    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
+swaraxt_enable_warnings_as_errors(SwaraXTOutputConditioningCapture)
+
 add_executable(SwaraXTHostSrcTests Architecture/HostSrcTests.cpp)
 target_include_directories(SwaraXTHostSrcTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
 swaraxt_enable_warnings(SwaraXTHostSrcTests)

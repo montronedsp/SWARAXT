@@ -97,6 +97,11 @@ class SwaraXtEngine {
         float postVca[kAudioBlockSize] {};
         float vcaTarget[kAudioBlockSize] {};
         float vcaGain[kAudioBlockSize] {}; // reconstructed CV at final oversampled substep, before decimation
+#if SWARAXT_ENABLE_DC_AUDIT_TAPS
+        float preFx[kAudioBlockSize] {};
+        float rawFx[kAudioBlockSize] {};
+        bool activeFx = false;
+#endif
 #if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
         ManualSwitchSample manualSwitch[kAudioBlockSize] {};
 #endif

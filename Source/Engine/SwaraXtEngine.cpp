@@ -1184,6 +1184,9 @@ void SwaraXtEngine::renderInternalBlock()
 #if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.postShruthiMixer[i] = temp[i];
             capture.filterOutput[i] = filtered;
+#if SWARAXT_ENABLE_DC_AUDIT_TAPS
+            capture.preFx[i] = filtered;
+#endif
             capture.postVca[i] = out;
             capture.vcaTarget[i] = vcaTarget;
             capture.vcaGain[i] = vcaGain;
@@ -1207,6 +1210,9 @@ void SwaraXtEngine::renderInternalBlock()
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;
             processed[index] = std::isfinite(filtered) ? filtered : 0.0f;
+#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
+            capture.preFx[i] = processed[index];
+#endif
 #if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
             capture.manualSwitch[i] = manualSwitchSample_;
 #endif
@@ -1222,6 +1228,10 @@ void SwaraXtEngine::renderInternalBlock()
 #endif
         }
         boardProcessor_.processClassicFx(processed, activeBoard_);
+#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
+        capture.activeFx = activeBoard_.effect != board::Effect::off;
+        std::copy_n(processed.begin(), read, capture.rawFx);
+#endif
         // v03 post-DAC baseband model. FX Off never reaches this branch while stable,
         // and processClassicFx itself stays the 12-bit firmware path.
         if (activeBoard_.effect != board::Effect::off)
