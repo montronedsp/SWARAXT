@@ -11,6 +11,46 @@ namespace {
 using namespace swaraxt::board;
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
 
+void hostBlockerSteps()
+{
+    constexpr double kOmega = 6.283185307179586 * 0.7;
+    constexpr float offsets[] {-1.0f, -0.5f, -0.1f, -0.01f, -0.001f,
+                                0.001f, 0.01f, 0.1f, 0.5f, 1.0f};
+    for (const double rate : {8000., 44100., 48000., 96000., 192000., 384000.})
+    {
+        for (const float offset : offsets)
+        {
+            swaraxt::DcBlocker blocker;
+            blocker.prepare(rate);
+            require(blocker.process(0.0f) == 0.0f, "idle DC blocker emits exact zero");
+            require(blocker.process(offset) == offset, "DC blocker preserves the initial step");
+            const int timeConstant = static_cast<int>(std::ceil(rate / kOmega));
+            const int settled = static_cast<int>(std::ceil(rate * 3.0));
+            float sample = offset;
+            for (int i = 1; i <= settled; ++i)
+            {
+                const float last = sample;
+                sample = blocker.process(offset);
+                require(std::isfinite(sample) && std::abs(sample) <= std::abs(last),
+                        "constant input settles monotonically");
+                if (i == timeConstant)
+                {
+                    const double expected = std::exp(-kOmega * i / rate);
+                    // Single-precision coefficient and sample rounding over one time constant.
+                    const double tolerance = 2.0 * timeConstant * 0x1p-24;
+                    require(std::abs(static_cast<double>(sample) / offset - expected) <= tolerance,
+                            "step decays with the 0.7 Hz time constant");
+                }
+            }
+            require(std::abs(sample) < 1e-5f, "constant offset settles below -100 dBFS");
+            require(std::abs(blocker.process(-offset)) <= 2.0f * std::abs(offset),
+                    "reversal remains bounded by the full step");
+            blocker.reset();
+            require(blocker.process(0.0f) == 0.0f, "reset restores exact silence");
+        }
+    }
+}
+
 void endpointMatrix()
 {
     double peak = 0;
@@ -254,7 +294,7 @@ int main(int argc, char** argv)
         std::cerr << "Usage: SwaraBoardSafetyTests [--quick|--extended]\n";
         return 2;
     }
-    try { endpointMatrix(); if (!quick) hostBoundary(); oscillationLoopAndFeedback(); }
+    try { hostBlockerSteps(); endpointMatrix(); if (!quick) hostBoundary(); oscillationLoopAndFeedback(); }
     catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << '\n'; return 1; }
     return 0;
 }

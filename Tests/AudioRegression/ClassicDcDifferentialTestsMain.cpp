@@ -149,7 +149,6 @@ struct Sample {
     float post = 0.0f;
     bool dormant = false;
     bool drain = false;
-    bool emergency = false;
     bool applied = false;
 };
 
@@ -166,7 +165,6 @@ struct Capture {
         row.post = sample.postBlocker;
         row.dormant = sample.dormant;
         row.drain = sample.dcDrain;
-        row.emergency = sample.emergency;
         row.applied = sample.blockerApplied;
         self->rows.push_back(row);
     }
@@ -302,11 +300,6 @@ int main()
             float hist = 0.0f;
             if (row.dormant)
                 hist = 0.0f;
-            else if (row.emergency)
-            {
-                historical.reset();
-                hist = row.pre;
-            }
             else if (row.drain)
                 hist = historical.process(0.0f);
             else
@@ -320,20 +313,14 @@ int main()
                 if (remaining > 0)
                     --remaining;
             }
-            const bool require = remaining > 0 || row.emergency || row.drain;
-            const bool expectApplied = !row.dormant && !row.emergency && !row.drain && require;
+            const bool require = remaining > 0 || row.drain;
+            const bool expectApplied = !row.dormant && !row.drain && require;
             if (row.applied != expectApplied)
                 ++appliedMismatches;
 
             float pred = 0.0f;
             if (row.dormant)
                 pred = 0.0f;
-            else if (row.emergency)
-            {
-                predicted.reset();
-                engaged = true;
-                pred = row.pre;
-            }
             else if (row.drain)
             {
                 engaged = true;
