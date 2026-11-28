@@ -84,10 +84,18 @@ struct Trace {
     int64_t lastInput = -1, lastOutput = -1, exactZero = -1, firstDrain = -1;
     int ivResidue = 0;
     bool resonatorBehindClosedVca = false, closedWithPending = false, ivSettled = false;
+    bool panic = false, hadPendingBeforePanic = false;
+    int panicNativeSamples = 0;
     uint64_t blocksAfterEmpty = 0;
     float drainInput = 0;
     float lastPostFx = 0;
     void clearFifo() { fifo.fill(0); cursor = 0; pending = 0; }
+    void beginPanic() {
+        panic = true;
+        hadPendingBeforePanic = pending != 0;
+        clearFifo();
+        lastInput = lastOutput = -1;
+    }
     static void tap(void* context, const SwaraXtEngine::DebugBlockCapture& b) {
         auto& t = *static_cast<Trace*>(context); auto& e = *t.engine;
         t.lastPostFx = b.filterOutput[b.samples - 1];
@@ -98,6 +106,11 @@ struct Trace {
             if (u != 0) { t.pending = 256; t.lastInput = n; } else if (t.pending) --t.pending;
             check(bits(y, b.manualSwitch[i].raw), "real processor FIFO matches an independently indexed stream");
             if (y != 0) t.lastOutput = n;
+            if (t.panic) {
+                ++t.panicNativeSamples;
+                check(u == 0.0f && y == 0.0f && b.vcaGain[i] == 0.0f,
+                      "CC120 clears both the sounding Dual state and its FIFO before native rendering resumes");
+            }
             if (b.vcaTarget[i] == 0 && b.vcaGain[i] == 0 && e.experimentalSvfDualForTests().tailActive()) {
                 if (t.exactZero < 0) t.exactZero = n;
                 t.resonatorBehindClosedVca = true; t.closedWithPending |= t.pending != 0;
@@ -119,7 +132,7 @@ struct Trace {
         }
         const auto& actual = Access::delay(e);
         check(actual.samples == t.fifo && actual.cursor == t.cursor && actual.pending == t.pending, "FIFO ownership and pending state remain exact");
-        if (t.exactZero >= 0 && !t.pending) {
+        if (t.lastInput >= 0 && t.exactZero >= 0 && !t.pending) {
             ++t.blocksAfterEmpty;
             check(t.lastOutput == t.lastInput + 256, "final nonzero FIFO sample is delivered exactly 256 native ticks after insertion");
         }
@@ -155,12 +168,10 @@ ReleaseResult release(int route, int fx, double rate, int size, int offCode, boo
         if (pos == off) {
             m.addEvent(offCode ? juce::MidiMessage::controllerEvent(1, offCode, 0) : juce::MidiMessage::noteOff(1, 48), 0);
             if (control) cm = m;
-            // CC120 at host offset 0 runs applyEmergencySilence before native
-            // audio and clears DualOutputDelay. Mirror that ownership break in
-            // the independent FIFO oracle; otherwise delayed-equality falsely
-            // fails for the remainder of the drain.
+            // CC120 at host offset zero discards the old FIFO epoch before any
+            // native rendering. Normal release retains its delivery contract.
             if (offCode == 120)
-                result.trace.clearFifo();
+                result.trace.beginPanic();
         }
         process(*p, b, m, &result.trace); if (control) process(*control, c, cm);
         const bool asleep = p->engineForTests().dormantForTests();
@@ -183,7 +194,12 @@ ReleaseResult release(int route, int fx, double rate, int size, int offCode, boo
     if (mismatches) std::printf("Mismatch samples=%llu maximumDifference=%.9g (%.3f dBFS)\n", static_cast<unsigned long long>(mismatches), maximumDifference, 20 * std::log10(maximumDifference));
     if (!artifacts.empty() && fx == 6) for (bool reference : {false, true}) { const auto& data = reference ? unchanged : measured; std::ofstream f(artifacts / (reference ? "continuous.f32" : "draining.f32"), std::ios::binary); f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size() * sizeof(float))); }
     check(e.shruthiPart().voice().amplitude_envelope_dead(), "completed release has genuinely dead amplitude envelope");
-    check(result.trace.resonatorBehindClosedVca && result.trace.closedWithPending, "fixture observes active resonator, exact closed VCA and still-pending audio");
+    if (offCode == 120)
+        check(result.trace.hadPendingBeforePanic && result.trace.panicNativeSamples > 0,
+              "panic fixture discards a live FIFO and observes the new silent epoch");
+    else
+        check(result.trace.resonatorBehindClosedVca && result.trace.closedWithPending,
+              "fixture observes active resonator, exact closed VCA and still-pending audio");
     if (requireSleep) check(result.slept && result.dcSamples > 0, "FX-Off Dual reaches genuine dormancy after complete SRC/DC drainage");
     if (result.slept) {
         const auto blocks = e.cpuProfileForTests().nativeBlocksRendered;
