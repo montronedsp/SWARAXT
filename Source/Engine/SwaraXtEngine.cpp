@@ -128,6 +128,9 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     dcBlocker_.prepare(hostSampleRate_);
     const double boundedRate = std::isfinite(hostSampleRate_) ? hostSampleRate_ : 44100.0;
+    panicDeclickLength_ = std::max(1, static_cast<int>(std::ceil(0.001 * boundedRate)));
+    panicDeclickRemaining_ = 0;
+    lastHostSample_ = 0.0f;
     maxDcDrainSamples_ = static_cast<uint64_t>(std::ceil(boundedRate * kMaxDcDrainSeconds));
     // Guard covers native SRC latency plus a short Classic AC-coupling settle.
     hostDcProtectionGuardSamples_ = static_cast<int>(std::ceil(
@@ -185,6 +188,8 @@ void SwaraXtEngine::reset()
     dcBlocker_.reset();
     hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
     hostDcBlockerEngaged_ = true;
+    panicDeclickRemaining_ = 0;
+    lastHostSample_ = 0.0f;
     snapMasterOnApply_ = true;
     resetVcaReconstruction();
     snapPostMixerGain(1.0f);
@@ -218,6 +223,8 @@ void SwaraXtEngine::resetResampler() noexcept
     dcBlocker_.reset();
     hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
     hostDcBlockerEngaged_ = true;
+    panicDeclickRemaining_ = 0;
+    lastHostSample_ = 0.0f;
     resetVcaReconstruction();
     snapPostMixerGain(postMixerGainTarget_);
     dormant_ = part_.voice().amplitude_envelope_dead() && part_.voice().vca() == 0;
@@ -919,23 +926,30 @@ void SwaraXtEngine::applyEmergencySilence() noexcept
     // samples, the Dual SVF matching delay, and series board delay/feedback
     // can still reach the host. Clear only those panic-owned stores. A recorded
     // loop is kept; its playback stays stopped until the play control changes.
-    // Leave classic/experimental filter memory and the SRC kernel so a later
-    // Note On in this block is not a wholesale engine reset.
+    // Discard the selected filter's old VCA and conversion history as well.
+    // Otherwise that history can seed a freshly cleared feedback effect.
+    // The firmware voice, controls, switch state and SRC phase stay in place.
+    if (experimentalSvfEnabled_)
+        experimentalSvf_.reset();
+    else
+        filter_.reset();
+    resetVcaReconstruction();
     dualOutputDelay_.reset();
-    internalQueue_.silenceLookahead();
+    internalQueue_.silenceQueuedAudio();
     boardProcessor_.silenceSoundingState(activeBoard_.effect);
     postDacFilter_.reset();
-    // The 0.7 Hz output DC blocker would otherwise take hundreds of
-    // milliseconds to forget the last sounding sample.
+    // The SRC window is now silent. Reset the blocker without feeding it
+    // pre-panic history or bypassing protection on a subsequent attack.
     dcBlocker_.reset();
     hostDcBlockerEngaged_ = true;
     hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
-    // The samples still inside the SRC window are the pre-panic note. Let them
-    // drain without charging the 0.7 Hz blocker, or that blocker rings for
-    // hundreds of milliseconds after the window is gone.
-    const double host = hostSampleRate_ > 1.0 ? hostSampleRate_ : 48000.0;
-    const double native = static_cast<double>(kOutputLatencyNativeSamples + kAudioBlockSize + 256);
-    emergencyDcResetRemaining_ = static_cast<int>(std::ceil(native * host / kInternalSampleRate)) + 8;
+    // Decay the last accepted host sample across the clear. No old SRC data
+    // reaches the host. Repeated panic messages do not restart this decay.
+    if (! dormant_ && panicDeclickRemaining_ == 0 && lastHostSample_ != 0.0f)
+    {
+        panicDeclickStart_ = lastHostSample_;
+        panicDeclickRemaining_ = panicDeclickLength_;
+    }
 }
 
 void SwaraXtEngine::releaseMidiInput(const juce::MidiBuffer& midi) noexcept
@@ -1549,6 +1563,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                 left[i] = 0.0f;
                 if (right != nullptr)
                     right[i] = 0.0f;
+                lastHostSample_ = 0.0f;
                 continue;
             }
         }
@@ -1567,7 +1582,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             srcSample = true;
 #endif
         }
-        else if (drainingToDormant_ && emergencyDcResetRemaining_ == 0)
+        else if (drainingToDormant_)
         {
             dcDrainingToDormant_ = true;
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
@@ -1580,16 +1595,16 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
 #endif
             // After this zero input x1 is canonical zero and y1 equals sample,
             // so the emitted value is the complete future-output state.
-            if (! std::isfinite(sample)
-                || std::abs(sample) <= kDcSettlementThreshold
-                || dcDrainSamples_ >= maxDcDrainSamples_)
+            if (panicDeclickRemaining_ == 0
+                && (! std::isfinite(sample)
+                    || std::abs(sample) <= kDcSettlementThreshold
+                    || dcDrainSamples_ >= maxDcDrainSamples_))
                 enterDormant();
         }
 
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
         const float preBlocker = sample;
         bool blockerApplied = false;
-        bool emergency = false;
 #endif
 
         // Dual and any FX-active/residual path keep host DC protection armed.
@@ -1611,22 +1626,10 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         const bool requireHostDcProtection =
             contaminatedPath
             || hostDcProtectionRemaining_ > 0
-            || emergencyDcResetRemaining_ > 0
             || dcDrainingToDormant_;
 #endif
 
-        // Panic drain: emit the SRC residue raw and keep the blocker empty.
-        // Feeding that residue through the 0.7 Hz filter would re-charge it.
-        if (emergencyDcResetRemaining_ > 0)
-        {
-#if SWARAXT_ENABLE_DC_AUDIT_TAPS
-            emergency = true;
-#endif
-            dcBlocker_.reset();
-            hostDcBlockerEngaged_ = true;
-            --emergencyDcResetRemaining_;
-        }
-        else if (dcDrainingToDormant_)
+        if (dcDrainingToDormant_)
         {
             // Drainage already processed the blocker with a synthetic zero.
             hostDcBlockerEngaged_ = true;
@@ -1653,8 +1656,16 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             }
         }
 
+        const bool declick = panicDeclickRemaining_ > 0;
+        if (declick)
+        {
+            const float fraction = static_cast<float>(panicDeclickRemaining_--)
+                / static_cast<float>(panicDeclickLength_);
+            sample += panicDeclickStart_ * (fraction * fraction * (3.0f - 2.0f * fraction));
+        }
         if (! std::isfinite(sample))
             sample = 0.0f;
+        lastHostSample_ = sample;
 
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
         if (hostDcAuditSink_ != nullptr)
@@ -1668,8 +1679,8 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             audit.dual = experimentalSvfEnabled_;
             audit.srcSample = srcSample;
             audit.dcDrain = dcDrain;
-            audit.emergency = emergency;
             audit.blockerApplied = blockerApplied;
+            audit.panicDeclick = declick;
             hostDcAuditSink_(hostDcAuditContext_, audit);
         }
 #endif

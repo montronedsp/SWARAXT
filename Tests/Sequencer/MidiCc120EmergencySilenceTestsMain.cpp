@@ -46,8 +46,7 @@ shruthi::Part& part(Processor& processor)
 }
 
 constexpr float kAudible = 1.0e-2f;
-// Practical emergency silence. This is not digital zero: the retained FIR
-// history can leave a reconstruction residue of a few thousandths (~-50 dBFS).
+// Allow bounded residue from the selected filter and the output blocker.
 constexpr float kPracticalSilence = 4.0e-3f;
 constexpr float kDigitalSilence = 1.0e-6f;
 constexpr double kNativeRate = 20000000.0 / 510.0;
@@ -55,8 +54,8 @@ constexpr int kFirTaps = 256;
 
 int architecturalSilenceBudget(double hostRate) noexcept
 {
-    // Filter matching delay + FIR group delay, one native block, and the FIR
-    // window that silenceLookahead deliberately keeps. No extra time floor.
+    // Filter matching delay + FIR group delay, one native block, and one
+    // reconstruction window. No extra time floor.
     const double native = static_cast<double>(swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples
         + swaraxt::SwaraXtEngine::kAudioBlockSize + kFirTaps);
     return static_cast<int>(std::ceil(native * hostRate / kNativeRate)) + 8;
@@ -343,9 +342,27 @@ CaseResult measureCc120(const char* name, double rate, int blockSize, int eventO
     const int holdBlocks = std::max(8, static_cast<int>(std::ceil(0.12 * rate / blockSize)));
     const int afterBlocks = std::max(8, static_cast<int>(std::ceil(0.20 * rate / blockSize)));
     const int clampedOffset = std::clamp(eventOffset, 0, blockSize - 1);
+    struct PanicObservation {
+        uint64_t begin;
+        uint64_t end;
+        int unprotected = 0;
+        int declickSamples = 0;
+    } observed {static_cast<uint64_t>(holdBlocks * blockSize + clampedOffset),
+                static_cast<uint64_t>(holdBlocks * blockSize + clampedOffset
+                                      + architecturalSilenceBudget(rate))};
+    processor.engineForTests().setHostDcAuditSink(&observed,
+        [](void* context, const swaraxt::SwaraXtEngine::HostDcAuditSample& sample) {
+            auto& capture = *static_cast<PanicObservation*>(context);
+            if (sample.panicDeclick)
+                ++capture.declickSamples;
+            if (sample.hostIndex >= capture.begin && sample.hostIndex < capture.end
+                && sample.srcSample && sample.preBlocker != 0.0f && ! sample.blockerApplied)
+                ++capture.unprotected;
+        });
     auto rendered = holdThenEvent(processor, rate, blockSize,
                                   juce::MidiMessage::allSoundOff(1), clampedOffset,
                                   holdBlocks, afterBlocks);
+    processor.engineForTests().setHostDcAuditSink(nullptr, nullptr);
 
     CaseResult result;
     result.name = name;
@@ -387,6 +404,14 @@ CaseResult measureCc120(const char* name, double rate, int blockSize, int eventO
     result.recovered = recoverPeak > kAudible && ! part(processor).voice().amplitude_envelope_dead();
 
     expect(finiteSamples(rendered), "CC120 output remains finite");
+    if (observed.unprotected != 0)
+        std::printf("  unprotected nonzero SRC after CC120 (%s): %d\n", name, observed.unprotected);
+    expect(observed.unprotected == 0, "CC120 never bypasses protection for nonzero SRC output");
+    expect(observed.declickSamples <= static_cast<int>(std::ceil(0.001 * rate)),
+           "CC120 de-click is bounded by the host-rate window");
+    if (observed.declickSamples > 0)
+        expect(rendered.left[static_cast<size_t>(eventAbs)] == rendered.left[static_cast<size_t>(eventAbs - 1)],
+               "CC120 queue clear preserves continuity at the event sample");
     expect(result.peakBefore > kAudible, "note was audible before CC120");
     expect(result.envelopeDead, "amplitude envelope is DEAD after CC120");
     expect(result.peakAfterBudget <= kPracticalSilence,
@@ -406,6 +431,45 @@ void audioQualification()
     measureCc120("board-delay", 48000, 64, 0, true, false, false, 6, false);
     measureCc120("delay-feedback", 48000, 128, 0, true, false, false, 7, false);
     measureCc120("arp", 48000, 256, 0, true, false, false, 0, true);
+}
+
+void positiveCombStaysSilentAfterPanic()
+{
+    for (const bool dual : {false, true})
+    {
+        Processor processor;
+        processor.setExperimentalSvfEnabled(dual);
+        setInt(processor, swaraxt::IDs::dspFxProgram, 3);
+        setInt(processor, swaraxt::IDs::dspFxParam1, 127);
+        setInt(processor, swaraxt::IDs::dspFxParam2, 63);
+        constexpr int frames = 256;
+        constexpr int on = 188;
+        constexpr int off = on + 375;
+        processor.prepareToPlay(48000.0, frames);
+        juce::AudioBuffer<float> audio(2, frames);
+        juce::MidiBuffer midi;
+        midi.ensureSize(4096);
+        float sounding = 0.0f;
+        float settled = 0.0f;
+        for (int block = 0; block < off + 188; ++block)
+        {
+            midi.clear();
+            if (block == on)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+            else if (block == off)
+                midi.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+            processor.processBlock(audio, midi);
+            const auto peak = audio.getMagnitude(0, 0, frames);
+            if (block >= on && block < off)
+                sounding = std::max(sounding, peak);
+            else if (block >= off + 4)
+                settled = std::max(settled, peak);
+        }
+        std::printf("  %s comb after CC120: peak before=%.7f after=%.7f\n",
+                    dual ? "Dual" : "Classic", sounding, settled);
+        expect(sounding > kAudible, "positive comb sounds before CC120");
+        expect(settled == 0.0f, "discarded filter history cannot restart the cleared positive comb");
+    }
 }
 
 void contrastReleaseVsKill()
@@ -804,6 +868,7 @@ int main()
     ignoredChannelAudio();
     sequencerDoesNotStickTheKilledVoice();
     audioQualification();
+    positiveCombStaysSilentAfterPanic();
     timingMatrix();
     std::printf("MIDI CC120 emergency silence tests: %s (%d failures)\n",
                 failures ? "FAILED" : "PASSED", failures);

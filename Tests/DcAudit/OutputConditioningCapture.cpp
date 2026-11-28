@@ -44,7 +44,7 @@ struct HostCapture {
             return;
         }
         const int flags = (s.dormant ? 1 : 0) | (s.srcSample ? 2 : 0)
-            | (s.dcDrain ? 4 : 0) | (s.blockerApplied ? 8 : 0) | (s.emergency ? 16 : 0);
+            | (s.dcDrain ? 4 : 0) | (s.blockerApplied ? 8 : 0) | (s.panicDeclick ? 32 : 0);
         c.rows[c.count++] = {s.preBlocker, s.postBlocker, static_cast<float>(flags),
                             static_cast<float>(s.effect)};
     }

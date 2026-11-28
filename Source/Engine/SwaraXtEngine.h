@@ -136,8 +136,8 @@ class SwaraXtEngine {
         bool dormant = false;
         bool srcSample = false;
         bool dcDrain = false;
-        bool emergency = false;
         bool blockerApplied = false;
+        bool panicDeclick = false;
     };
     using HostDcAuditSink = void (*)(void*, const HostDcAuditSample&);
     void setHostDcAuditSink(void* context, HostDcAuditSink sink) noexcept
@@ -380,7 +380,6 @@ class SwaraXtEngine {
     bool patchRequiresAudioSource() const noexcept;
     void dispatchMidi(const PendingMidi& event);
     void applyEmergencySilence() noexcept;
-    int emergencyDcResetRemaining_ = 0;
     void collectMidiEvents(juce::MidiBufferIterator& cursor, const juce::MidiBufferIterator& end,
                            int startSample, int numSamples);
     void updateFilterFromShruthi();
@@ -514,6 +513,10 @@ class SwaraXtEngine {
     int hostDcProtectionRemaining_ = 0;
     int hostDcProtectionGuardSamples_ = 0;
     bool hostDcBlockerEngaged_ = true;
+    int panicDeclickLength_ = 1;
+    int panicDeclickRemaining_ = 0;
+    float panicDeclickStart_ = 0.0f;
+    float lastHostSample_ = 0.0f;
     SwaraXtFilter filter_;
     ShruthiSvfDual experimentalSvf_;
     // Audio-owned, after the complete Dual VCA and before shared effects/SRC.

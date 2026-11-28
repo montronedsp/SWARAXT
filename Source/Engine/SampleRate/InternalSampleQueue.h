@@ -23,9 +23,8 @@ class InternalSampleQueue {
     int queueTargetSize() const noexcept;
     float readInterpolated() noexcept;
     int size() const noexcept { return size_; }
-    // Zero already-rendered samples that have not yet entered the reader
-    // window. History that the interpolator still needs is left intact.
-    void silenceLookahead() noexcept;
+    // Discard sounding history without moving either cursor or the fractional phase.
+    void silenceQueuedAudio() noexcept;
 
  private:
     float at(int index) const noexcept;
@@ -93,17 +92,11 @@ inline int InternalSampleQueue::queueTargetSize() const noexcept
     return std::max(8, minimumReadableSize());
 }
 
-inline void InternalSampleQueue::silenceLookahead() noexcept
+inline void InternalSampleQueue::silenceQueuedAudio() noexcept
 {
-    const int keep = minimumReadableSize();
-    if (size_ <= keep)
-        return;
-    int index = (readIndex_ + keep) % kCapacity;
-    for (int n = keep; n < size_; ++n)
-    {
-        data_[static_cast<size_t>(index)] = 0.0f;
-        index = (index + 1) % kCapacity;
-    }
+    const int first = std::min(size_, kCapacity - readIndex_);
+    std::fill_n(data_.begin() + readIndex_, first, 0.0f);
+    std::fill_n(data_.begin(), size_ - first, 0.0f);
 }
 
 inline float InternalSampleQueue::readInterpolated() noexcept
