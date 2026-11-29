@@ -18,6 +18,11 @@ targets=(
     SwaraXTLiveEngineTests SwaraXTManualFilterSwitchTests SwaraXTDcDormancyTests
     SwaraXTHostStateSafetyTests SwaraXTDefensiveHardeningTests SwaraXTWorkflowTests
     SwaraXTScaleSequencerTests SwaraXTSequencerMidiTests
+    AvrlibHdVoiceParityTests AvrlibHdVowelParityTests AvrlibHdSubTransParityTests
+    SwaraXTHostGrooveTests SwaraXTArpeggiatorBoundaryTests SwaraXTSequencerTests
+    SwaraXTSequencePackExactTests SwaraXTQuantizedCvTests SwaraXTMidiInputTuningTests
+    SwaraXTMidiCcNrpnAuthorityTests SwaraXTMidiLifecycleTests SwaraXTPublicationStressTests
+    SwaraBoardGuiTests
 )
 # Additional modes exercise restore stage rollback and post-render MIDI delivery.
 tests=("${targets[@]}"

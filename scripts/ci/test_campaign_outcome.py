@@ -1,13 +1,16 @@
 # SPDX-FileCopyrightText: 2026 MontroneDSP
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check final evidence for qualified, interrupted and contaminated runs."""
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from desktop import Campaign
 
@@ -60,3 +63,59 @@ class CampaignOutcomeTests(unittest.TestCase):
             job.execute()
         self.tests.assert_called_once_with('juce', 'build')
         self.assertEqual(self.report()['decision'], 'FAIL')
+
+    def test_revision_mismatch_precedes_build_or_dependency_changes(self):
+        job = Campaign(SimpleNamespace(root=self.root, profile='Debug', compiler='clang'))
+        with patch.object(job, 'output', return_value='b' * 40), patch.object(job, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'differs from reviewed revision'):
+                job.execute()
+        run.assert_not_called()
+        self.assertEqual(self.report()['decision'], 'FAIL')
+
+    def test_configure_checks_the_effective_cache(self):
+        job = Campaign(SimpleNamespace(root=self.root, profile='rtsan', compiler='clang'))
+        build = self.root / 'build'
+        build.mkdir()
+        cache = build / 'CMakeCache.txt'
+        cache.write_text('SWARA_BUILD_STANDALONE:BOOL=OFF\nSWARA_BUILD_SKIN_EDITOR:BOOL=ON\n')
+        with patch.object(job, 'run') as configure:
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected product build mode'):
+                job.configure('pinned-juce')
+            command = configure.call_args.args[1]
+            self.assertIn('-DDIAG_SANITIZER=rtsan', command)
+            self.assertIn('-DDIAG_FUZZER=OFF', command)
+            self.assertIn('-DSWARAXT_CI_SANITIZER=ON', command)
+            self.assertIn('-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', command)
+            cache.write_text('SWARA_BUILD_STANDALONE:BOOL=OFF\nSWARA_BUILD_SKIN_EDITOR:BOOL=OFF\n')
+            self.assertEqual(job.configure('pinned-juce'), build)
+
+    def test_archived_bundle_matches_its_manifest_and_transport_digest(self):
+        job = Campaign(SimpleNamespace(root=self.root, profile='Release', compiler='clang'))
+        bundle = self.root.parent / 'fixture.vst3'
+        inputs = {'Contents/x86_64-linux/fixture.so': b'fixture module',
+                  'Contents/Resources/moduleinfo.json': b'{}'}
+        for name, data in inputs.items():
+            path = bundle / name
+            path.parent.mkdir(parents=True)
+            path.write_bytes(data)
+        job.report['dependency_overlay'] = {'revision': 'fixture revision'}
+        job.package(bundle)
+        candidate = job.report['candidate']
+        path = self.root / candidate['archive']
+        with ZipFile(path) as archive:
+            manifest = json.loads(archive.read('provenance.json'))
+            self.assertEqual(manifest, candidate['manifest'])
+            self.assertEqual(manifest['source_sha'], 'a' * 40)
+            self.assertEqual(manifest['dependency_overlay'], job.report['dependency_overlay'])
+            cmake = (Path(__file__).resolve().parents[2] / 'CMakeLists.txt').read_text()
+            version = re.search(r'project\(SwaraXT VERSION ([0-9.]+) ', cmake).group(1)
+            self.assertEqual(manifest['version'], version)
+            self.assertTrue(path.name.endswith('-vst3-' + version + '.zip'))
+            expected = {bundle.name + '/' + n: hashlib.sha256(data).hexdigest()
+                        for n, data in inputs.items()}
+            self.assertEqual(manifest['files'], expected)
+            for name, digest in expected.items():
+                self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(candidate['sha256'], digest)
+        self.assertEqual(path.with_suffix('.sha256').read_text().strip(), digest + '  ' + path.name)

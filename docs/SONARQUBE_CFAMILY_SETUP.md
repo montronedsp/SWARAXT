@@ -34,7 +34,9 @@ A second Ninja tree uses the native GCC Debug preset. Production sources linked 
 | MIDI CC120, live engine, manual filter and dormancy | Emergency silence, route changes, note lifecycle and terminal retirement |
 | Preset restore, completion and publication | Transaction rejection, recovery, and retained audio and state during contention |
 | Tuning ownership, Scala and sequence snapshots | Bounded ownership, input conversion and coherent sequencer generations |
-| GUI sync, Dual SVF GUI and layout | Host-to-editor synchronization, control ownership, skin switches and panel lifetime |
+| GUI sync, board controls, Dual SVF GUI and layout | Host-to-editor synchronization, control ownership, replacement of user artwork, skin switches and panel lifetime |
+| Sequencer and MIDI regression tests | Packed sequence state, arpeggiator bounds, quantized CV editing, note releases and CC/NRPN ownership |
+| HD voice, vowel and transient parity | Shipping synthesis compared with the independent Classic reference |
 
 Pinned gcovr 8.3 writes SonarQube Generic Coverage XML. Before import, CI checks that reported files resolve inside the checkout and that executed lines exist in the plugin, board and Shruthi paths. The first import establishes the measured coverage baseline. Native qualification, differential comparisons and long factory investigations have their own workflows.
 

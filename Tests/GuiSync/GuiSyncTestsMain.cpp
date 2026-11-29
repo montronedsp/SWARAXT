@@ -448,6 +448,28 @@ void testSkinPaletteOverrides()
     }
 }
 
+void testReplacingUserSvg()
+{
+    using swaraxt::ui::SkinUserSvg;
+    juce::TemporaryFile source(".svg"), destination(".svg");
+    juce::String error;
+    const auto writeArtwork = [&](int width) {
+        return source.getFile().replaceWithText(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""
+            + juce::String(width) + "\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>");
+    };
+    expect(writeArtwork(10), "write first SVG");
+    expect(SkinUserSvg::install(source.getFile(), destination.getFile(), error), "install first SVG");
+    expect(writeArtwork(20), "write replacement SVG");
+    expect(SkinUserSvg::install(source.getFile(), destination.getFile(), error), "replace installed SVG");
+    const auto installed = destination.getFile().loadFileAsString();
+    expect(installed == source.getFile().loadFileAsString(), "replacement preserves artwork");
+    expect(source.getFile().replaceWithText("not an SVG"), "write invalid artwork");
+    expect(! SkinUserSvg::install(source.getFile(), destination.getFile(), error)
+               && error.isNotEmpty(), "invalid replacement reports failure");
+    expect(destination.getFile().loadFileAsString() == installed, "failed replacement preserves installed SVG");
+}
+
 void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
 {
     SwaraXtAudioProcessor processor;
@@ -803,6 +825,7 @@ int main(int argc, char** argv)
     testLfoRetrigger();
     testUserPresets();
     testSkinPaletteOverrides();
+    testReplacingUserSvg();
     testEditorAndScreenshots(outputRoot);
     std::printf(failures == 0 ? "Swara XT GUI/sync tests: PASSED\n"
                               : "Swara XT GUI/sync tests: FAILED (%d)\n",
