@@ -45,6 +45,8 @@ gcovr 8.3 merges functions in each source file by symbol name. Its default stric
 
 The coverage configuration filters raw `.gcda` counters and `.gcno` notes under the exact Classic voice and oscillator oracle target directories. It preserves strict merging and keeps the HD `voice.cc` and shared production sources in the report. The GCC fixture verifies the original strict failure, the mixed result under separate mode, and exact line and branch parity between the filtered report and the HD-only report. It also checks the filter with a notes-only oracle and confirms a similarly named target still reaches the strict merge check. [Coverage configuration](../scripts/ci/sonar-coverage.gcovr.cfg) · [Merge regression controls](../scripts/ci/test_sonar_coverage_merge.py)
 
+The two shared test libraries `SwaraXTTestJuce0` and `SwaraXTTestJuce1` compile external JUCE modules for the two modal-loop configurations. The coverage collector skips their object directories before invoking gcov. HarfBuzz references generated Ragel sources absent from JUCE, which made gcov fail before source filtering in the hosted build. The regression fixture removes a generated header and checks that strict collection still admits the same production lines and branches. [Shared library definitions](../Tests/Qualification.cmake) · [Failed main run](https://github.com/montronedsp/SWARAXT/actions/runs/46269932569)
+
 ## Verify the first main analysis
 
 1. Open the **SonarQube Cloud CFamily** run for the merge or subsequent push. Match the GitHub head SHA to the source SHA in the evidence artifact and to the revision in the dashboard's analysis activity. Record the run URL and timestamp.
