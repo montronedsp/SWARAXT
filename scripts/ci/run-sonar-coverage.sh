@@ -16,12 +16,15 @@ targets=(
     SwaraXTRestoreTransactionTests SwaraXTRestoreCompletionTests SwaraXTStatePublicationTests
     SwaraXTTuningOwnershipTests SwaraXTDirectScalaTests SwaraXTSequenceSnapshotTests
     SwaraXTLiveEngineTests SwaraXTManualFilterSwitchTests SwaraXTDcDormancyTests
+    SwaraXTHostStateSafetyTests SwaraXTDefensiveHardeningTests SwaraXTWorkflowTests
+    SwaraXTScaleSequencerTests SwaraXTSequencerMidiTests
 )
-# These CTest entries exercise distinct restore paths in a binary already built above.
+# Additional modes exercise restore stage rollback and post-render MIDI delivery.
 tests=("${targets[@]}"
     SwaraXTRestoreCompletion-listeners SwaraXTRestoreCompletion-preempt
     SwaraXTRestoreCompletion-root SwaraXTRestoreCompletion-allocation
-    SwaraXTRestoreCompletion-admission
+    SwaraXTRestoreCompletion-admission SwaraXTSequencerMidi-post-render
+    SwaraXTHostRestoreFault-{decode,tuning,snapshot,parameter,sequence,post,metadata}
 )
 cmake --preset qual-linux-gcc-debug -B "$build" -DSWARAXT_JUCE_DIR="$JUCE_PATH" \
     -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF \

@@ -5,31 +5,39 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      coverage_report_only:
+        description: Generate coverage evidence on this ref without submitting an analysis
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: swaraxt-sonarqube-cfamily-${{ github.ref }}
+  group: swaraxt-sonarqube-cfamily-${{ github.ref }}${{ inputs.coverage_report_only && '-coverage-only' || '' }}
   cancel-in-progress: true
 
 jobs:
   analysis:
-    if: github.repository == 'montronedsp/SWARAXT' && github.ref == 'refs/heads/main'
+    if: github.repository == 'montronedsp/SWARAXT' && github.ref == 'refs/heads/main' && !inputs.coverage_report_only
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - &python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
-      - name: Prepare the SWARA toolchain and pinned sources
+      - &toolchain
+        name: Prepare the SWARA toolchain and pinned sources
         shell: bash
         run: |
           set -euo pipefail
@@ -67,9 +75,11 @@ jobs:
           python -m unittest discover -s scripts/ci -p test_sonar_compile_commands.py
           python scripts/ci/validate-compile-commands.py build/sonar/compile_commands.json \
             --source "$GITHUB_WORKSPACE" --juce "$JUCE_PATH" | tee build/sonar-evidence/database.json
-      - name: Generate GCC Debug coverage from production code
+      - &native_coverage
+        name: Generate GCC Debug coverage from production code
         run: xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh bash scripts/ci/run-sonar-coverage.sh
-      - name: Generate Python branch and line coverage
+      - &python_coverage
+        name: Generate Python branch and line coverage
         run: bash scripts/ci/run-sonar-python-coverage.sh
       - name: Exchange GitHub OIDC identity for the SWARA project token
         id: auth
@@ -86,7 +96,8 @@ jobs:
           args: >
             -Dsonar.scm.revision=${{ github.sha }}
             -Dsonar.qualitygate.wait=true
-      - name: Retain compilation and coverage evidence
+      - &coverage_artifact
+        name: Retain compilation and coverage evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -94,3 +105,17 @@ jobs:
           path: build/sonar-evidence/
           if-no-files-found: warn
           retention-days: 14
+
+  coverage-report:
+    if: github.repository == 'montronedsp/SWARAXT' && github.event_name == 'workflow_dispatch' && inputs.coverage_report_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *python
+      - *toolchain
+      - *native_coverage
+      - *python_coverage
+      - *coverage_artifact

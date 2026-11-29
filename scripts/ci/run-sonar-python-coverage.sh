@@ -16,11 +16,12 @@ export COVERAGE_FILE="$venv/.coverage"
 export PYTHONPATH="$GITHUB_WORKSPACE/scripts/ci"
 export PYTHONDONTWRITEBYTECODE=1
 "$python" -m coverage run -m unittest \
-    test_common test_native_reference test_windows_current_reference test_windows_artifacts \
+    test_campaign_outcome test_common test_native_reference test_windows_current_reference test_windows_artifacts \
     test_windows_reference_policy test_dual_svf_reference test_arith_differential \
     test_sharing test_test_scopes test_sanitizer_policy test_linux_dependency \
     test_pluginval_source test_capacity_diagnostic test_sonar_compile_commands
 "$python" -m coverage run Tests/Presets/FactoryGeneratorTests.py
+"$python" -m coverage run Tests/Presets/ApvtsFactoryGeneratorTests.py
 "$python" -m coverage run Tests/Diagnostics/VerifyQualificationTests.py
 "$python" -m coverage combine
 "$python" -m coverage xml -o "$evidence/python-coverage.xml"
