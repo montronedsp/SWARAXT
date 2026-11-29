@@ -116,6 +116,42 @@ The source-bound Clang Release `LastTest.log` provides separate subsystem timing
 
 The third isolated variant attempted to skip an already settled wake predicate only until the next MIDI dispatch, transport check, native-control update or callback boundary. On top of the measured pair, its 48 kHz / 256 idle median fell from 5.71 to 3.42 µs. Four idle instances at 64 frames fell from 7.58 to 4.99 µs, with one candidate miss versus zero. For a held note at 64 frames, the median increased from 293.48 to 300.08 µs and p99 from 654.00 to 719.28 µs. The candidate adds state to the host loop, on every sample. Keep it experimental pending a design that preserves the idle benefit and avoids active-path tail cost.
 
+
+### Direct processor, machine counters and timing controls
+
+A second harness called the uninstrumented shipping GCC processor directly. It linked the same optimized production objects and exercised the manual Dual selector, which is outside serialized preset state. Each of six alternating repeats compared the complete stereo output and committed state. At 48 kHz / 129 frames, each scene generated 1,651,200 audio bytes over 1,600 callbacks. The mixed timeline changed both filter banks, restored serialized state twice, published successive built-in tunings, changed sequence pitch modes, sent dense CCs, automated cutoff and issued CC120 during note/release transitions. The held Dual runs varied substantially. Timing here does not establish a separate gain in the SVF equations.
+
+| Scene | Median µs, baseline → combined | P99 µs | Deadline misses | Serialized bytes per run |
+| --- | ---: | ---: | ---: | ---: |
+| dual | 63.48 → 51.94 | 113.50 → 113.66 | 0 → 0 | 7,135 |
+| dual-idle | 4.85 → 3.25 | 7.96 → 6.39 | 0 → 0 | 7,135 |
+| transitions | 53.33 → 51.70 | 1,032.51 → 957.39 | 2 → 0 | 7,071 |
+
+Linux user-mode hardware counters include module loading, prepare, warm-up, processing, host checks and shutdown. The counts are medians of four paired runs per event group. The held workload used 2,600 measured callbacks at 48 kHz / 64. Idle used 85,000 at 48 kHz / 32. The counters support the direction of the measured timing differences. Cache events and branch misses varied between runs.
+
+| Counter | Held, baseline → combined | Idle, baseline → combined |
+| --- | ---: | ---: |
+| instructions | 4,364,192,274 → 4,024,057,762 | 1,054,977,844 → 1,051,487,036 |
+| cycles | 3,950,241,872 → 3,618,678,774 | 832,394,270 → 552,895,307 |
+| branches | 608,231,693 → 513,844,546 | 264,340,719 → 263,398,598 |
+| branch-misses | 3,371,944 → 4,333,096 | 844,125 → 1,103,571 |
+| cache-references | 28,825,514 → 23,426,515 | 23,178,860 → 1,290,079 |
+| cache-misses | 2,379,683 → 3,187,879 | 414,904 → 289,672 |
+
+In the held run, both branch misses and cache misses increased even as total cycles fell. At 48 kHz / 64 the combined module won all six paired median timings, with reductions from 4.4% to 16.6%. At 48 kHz / 32 idle the paired reduction was 36.5–42.9%. The observed held maxima in the six-run matrix were 2,563 µs for baseline and 2,226 µs for combined. At the 127-frame wake/release boundary the observed maxima went the other way, 2,769 → 2,835 µs. The maximum does not identify a hard realtime bound.
+
+The generic x86-64 kernel disassemblies show packed double multiplication and addition across separate phases, with no FMA instruction in either baseline or phase-interleaved binary. Shipping ELF data and BSS sections were identical in size. The combined text segment grew by 1,344 bytes, and the FIR uses three local doubles. Tuning adds no per-instance payload or atomic field.
+
+An identical-module control compared the wall timer alone, wall time with thread CPU brackets, and those brackets with user-cycle sampling at 499 Hz. The values are medians of six runs. This measures host observer effects. The separate hosted subsystem timers also enclose individual stages and cannot be calibrated by comparing different hosted and local machines.
+
+| Timer mode | 48 kHz / 32 idle median µs | 48 kHz / 64 held median µs |
+| --- | ---: | ---: |
+| wall | 2.10 | 307.64 |
+| wall+cpu | 2.13 | 308.51 |
+| sampled | 2.13 | 310.60 |
+
+An independent serial interpolation test using an ascending, modulo-indexed reference ring also passed with GCC and Clang. Deliberately substituting phase one's coefficient for phase two's caused both controls to fail at the nonlinear input. The proposed production and regression diff is staged as a BUILD research artifact pending native baseline admission.
+
 ## Reproducing a loaded-plugin measurement
 
 The Linux SDK host accepts an unpacked Release module, sample rate, block size, stimulus, callback count, instance count and an optional capture filename. Each run constructs fresh instances. Stimulus 0 is idle, 1 holds MIDI note 60, and 2 schedules repeated note on/off on the last frame of a block. Set `SWARAXT_BENCH_INITIAL_STATE` to a serialized VST3 component state to replay a preset or quality selection. When capturing, the host writes both channels in callback/instance/channel order and the first instance's serialized component state to the sibling `.state` file. Module loading and configuration occur before the timed interval.
@@ -137,5 +173,7 @@ cmp "$work/base.f32" "$work/candidate.f32" && cmp "$work/base.f32.state" "$work/
 CSV columns are sample rate, frames, stimulus, measured callbacks, instances, reported latency frames, median, p95, p99, p99.9 and maximum µs, observed misses, peak, render digest, gross thread CPU ns/frame/instance, median wall timer ns and median CPU timer bracket ns. Use 10,000 or more observations to interpret p99.9. The raw ordered-run records and binary hashes remain on BUILD in `SWARAXT-OPT-builds/evidence`. To reproduce the isolated kernel trials on this checkout, run `python3 build.py`, `python3 compare.py` and `python3 firbench.py` from the saved `experiments` directory with its existing variant headers and BUILD temporary environment. Production LTO module timings and non-LTO kernel timings answer different questions.
 
 ## Admission
+
+The Windows Release, Debug and ASan jobs and Linux GCC Debug, ASan/UBSan, TSan, RTSan and fuzz were still outstanding at the measurement checkpoint. Linux GCC Release and Clang Debug and Release passed.
 
 The two candidates for production review are the continuously protected tuning copy and ordered independent 4× FIR phases. The draft currently contains the measurement host and investigation. No OPT shipping revision or immutable comparison selector has been admitted. Native Windows, remaining Linux configurations, direct OPT and historical comparisons, sanitizers and final source-bound fuzz, validator, CodeQL and REUSE results belong to the eventual candidate. Real-DAW, macOS and ARM runtime acceptance remain open. The established SRC, solver, oscillator, numerical policies and 384-native-sample latency continue to define the qualification contract.
