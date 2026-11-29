@@ -355,7 +355,7 @@ void editorDuringPublication()
         std::atomic<bool> timedOut { false };
         static void hook(void* context, Point point)
         {
-            if (point != Point::bulkEpochPublished) return;
+            if (point != Point::bulkPreimagePublished) return;
             auto& self = *static_cast<Pause*>(context);
             self.entered.signal();
             if (! self.release.wait(5000)) self.timedOut.store(true);
@@ -424,7 +424,7 @@ void entrySnapshot()
         std::atomic<bool> timedOut { false };
         static void hook(void* context, Point point)
         {
-            if (point != Point::bulkEpochPublished) return;
+            if (point != Point::bulkPreimagePublished) return;
             auto& self = *static_cast<Pause*>(context);
             self.entered.signal();
             if (! self.release.wait(5000)) self.timedOut.store(true);
@@ -433,7 +433,7 @@ void entrySnapshot()
     processor.setStatePublicationHook(Pause::hook, &pause);
     std::thread writer([&] { processor.setCurrentProgram(1); });
     const bool entered = pause.entered.wait(3000);
-    expect(entered, "writer exposes the controlled odd-epoch boundary");
+    expect(entered, "writer exposes the active preimage boundary");
     juce::MemoryBlock captured;
     juce::WaitableEvent saved;
     std::thread saver([&] { captured = save(processor); saved.signal(); });
@@ -484,7 +484,7 @@ int notificationReaderChild(const juce::File& marker)
                 self.readerEven.signal();
                 if (! self.writerOdd.wait(3000)) self.timedOut.store(true);
             }
-            else if (point == Point::bulkEpochPublished)
+            else if (point == Point::bulkPreimagePublished)
             {
                 self.marker.appendText("WRITER_PUBLISHED_ODD_BEFORE_READER_LOCK\n");
                 self.writerOdd.signal();

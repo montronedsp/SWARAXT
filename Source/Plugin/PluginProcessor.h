@@ -149,7 +149,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
 
 #if defined(SWARAXT_ENABLE_STATE_PUBLICATION_TESTS)
     enum class StatePublicationPoint {
-        programPublicationLocked, restoreGateLocked, bulkEpochPublished, userPresetFileReady,
+        programPublicationLocked, restoreGateLocked, bulkPreimagePublished, userPresetFileReady,
         stateReadBeforeLock, writerContended, restoreBeforeTuningPublish,
         userPresetTemporaryChosen, userPresetTemporaryWritten, restorePrepared, restoreBeforeSequence
     };
@@ -213,9 +213,9 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     swaraxt::SwaraXtEngine engine_;
     int currentProgram_ = 0;
     std::atomic_flag stateUpdateGate_ = ATOMIC_FLAG_INIT;
-    // The immediate pre-transaction blob/metadata are installed before this
-    // becomes odd. Active-transaction readers never enter APVTS serialization.
-    std::atomic<uint32_t> bulkPublicationEpoch_ { 0 };
+    // The pre-transaction blob and metadata are installed before activation.
+    // Active-transaction readers use that preimage for state serialization.
+    std::atomic<bool> bulkPublicationActive_ { false };
     // Covers preset metadata and direct state serialization. Recursive so a
     // save that re-enters from a parameter listener can return the committed
     // snapshot. Not taken by the audio callback.

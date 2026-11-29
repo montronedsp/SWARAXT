@@ -117,7 +117,7 @@ void notificationFailure(const juce::String& mode)
     struct Arm {
         static void hook(void*, Processor::StatePublicationPoint point)
         {
-            if (point == Processor::StatePublicationPoint::bulkEpochPublished) failNextAllocation = true;
+            if (point == Processor::StatePublicationPoint::bulkPreimagePublished) failNextAllocation = true;
         }
     };
     if (mode == "allocation")
