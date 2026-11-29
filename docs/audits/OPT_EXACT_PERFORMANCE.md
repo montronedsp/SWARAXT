@@ -177,3 +177,22 @@ CSV columns are sample rate, frames, stimulus, measured callbacks, instances, re
 The Windows Release, Debug and ASan jobs and Linux GCC Debug, ASan/UBSan, TSan, RTSan and fuzz were still outstanding at the measurement checkpoint. Linux GCC Release and Clang Debug and Release passed.
 
 The two candidates for production review are the continuously protected tuning copy and ordered independent 4× FIR phases. The draft currently contains the measurement host and investigation. No OPT shipping revision or immutable comparison selector has been admitted. Native Windows, remaining Linux configurations, direct OPT and historical comparisons, sanitizers and final source-bound fuzz, validator, CodeQL and REUSE results belong to the eventual candidate. Real-DAW, macOS and ARM runtime acceptance remain open. The established SRC, solver, oscillator, numerical policies and 384-native-sample latency continue to define the qualification contract.
+
+### Identical-binary deadline controls
+
+The high-resonance and long-release scenes each ran ten interleaved repetitions at 48 kHz, block size 128 and 1,200 measured callbacks per process. A1 and A2 loaded the same CLEAN module. B1 and B2 loaded the same experimental tuning-plus-FIR module. Both capture-enabled and capture-disabled runs used the same MIDI sequence and thread affinity. All runs matched the scene's output digest. Every captured stereo stream and serialized component state also matched byte for byte. The deadline was 2,666.67 µs.
+
+| Scene and binary | Callbacks | Wall misses | Thread CPU reached the deadline on a missed callback | Median per-run P50 / P99 / P99.9, µs | Worst wall time, µs |
+|---|---:|---:|---:|---:|---:|
+| High resonance, CLEAN | 48,000 | 113 | 84 | 1,381 / 1,835 / 1,969 | 12,496 |
+| High resonance, combined experiment | 48,000 | 68 | 63 | 1,320 / 1,770 / 1,905 | 15,329 |
+| Long release, CLEAN | 48,000 | 32 | 24 | 817 / 1,135 / 1,247 | 12,403 |
+| Long release, combined experiment | 48,000 | 27 | 27 | 746 / 1,042 / 1,189 | 3,159 |
+
+The two baseline labels alone produced 15 versus 45 high-resonance misses with audio capture disabled. The experimental labels produced 21 versus 15. A wall miss with sub-deadline CPU time shows that elapsed time outside the thread contributed to crossing. In the other 198 of 240 misses the thread CPU observation itself reached the deadline. That clock brackets the slightly narrower wall timer. Only three misses coincided with a note-on or note-off callback. These observations support lower typical callback costs and show substantial run-to-run variation in misses. The maximum high-resonance callback was longer in the experiment. A zero-miss or improved worst-case guarantee would be unsupported.
+
+Set `SWARAXT_BENCH_CALLBACK_TRACE` to a file path when invoking the callback host. It writes callback index, elapsed nanoseconds and thread CPU nanoseconds in original callback order after measurement. Use separate processes for repeated loads, record each module SHA-256 before the run and compare the complete audio and state files from the capture-enabled controls.
+
+### Eight-phase interpolation
+
+Shipping Classic selects 4× at its internal rate. High quality raises the solver budget from four to eight iterations. The 8× converter is used by the explicit factor overrides in the solver, IR3109 and sonic-quality tests. An isolated seven-accumulator implementation preserved all 1,507,351 nonlinear inputs, 393,222 outputs and callback states bitwise on each of GCC and Clang, across factor changes and resets. In twelve alternating 180,000-sample trials per compiler, the median 8× FIR cost fell from 7,313 to 5,162 ns/sample on GCC and from 6,921 to 5,104 ns/sample on Clang. These are converter-only timings from a shared workstation. The absence of a shipping 8× path leaves no instrument-level benefit to justify that specialization.

@@ -274,6 +274,10 @@ int main(int argc, char **argv)
     }
     std::vector<double> durationsNs;
     durationsNs.reserve(callbacks);
+    const auto* tracePath = std::getenv("SWARAXT_BENCH_CALLBACK_TRACE");
+    std::vector<std::int64_t> threadDurationsNs;
+    if (tracePath != nullptr)
+        threadDurationsNs.reserve(callbacks);
     float peak = 0;
     std::uint64_t audioHash = 14695981039346656037ull;
     int misses = 0;
@@ -321,6 +325,8 @@ int main(int argc, char **argv)
             continue;
         // Hash both channels after the timer stops to keep the whole render observable.
         durationsNs.push_back(ns);
+        if (tracePath != nullptr)
+            threadDurationsNs.push_back(cpuElapsed);
         totalCpuNs += cpuElapsed;
         misses += ns > 1e9 * frames / rate;
         for (auto &i : instances)
@@ -353,6 +359,17 @@ int main(int argc, char **argv)
         if (!state || stream.bytes.empty() ||
             fwrite(stream.bytes.data(), 1, stream.bytes.size(), state) != stream.bytes.size() ||
             fclose(state))
+            return 3;
+    }
+    if (tracePath != nullptr)
+    {
+        auto* trace = std::fopen(tracePath, "w");
+        if (trace == nullptr)
+            return 3;
+        for (std::size_t i = 0; i < durationsNs.size(); ++i)
+            std::fprintf(trace, "%zu,%.0f,%lld\n", i, durationsNs[i], static_cast<long long>(threadDurationsNs[i]));
+        const bool writeFailed = std::ferror(trace) != 0;
+        if (std::fclose(trace) != 0 || writeFailed)
             return 3;
     }
     std::sort(durationsNs.begin(), durationsNs.end());
