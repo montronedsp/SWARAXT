@@ -47,12 +47,26 @@ public:
         inputHistory[static_cast<size_t>(inputHead_ + kSpan + 1)] = inputSample;
         double result = 0;
         const int taps = factor_ * kSpan + 1;
+        std::array<double, 3> fractionalPhases{};
         for (int phase = 0; phase < factor_; ++phase) {
             double interpolated = 0;
             if (phase == 0) {
                 // Integer sinc zeros make this phase a single delayed sample.
                 interpolated = inputHistory[static_cast<size_t>(inputHead_ + kInputDelay)]
                     * (*kernel_)[static_cast<size_t>((taps - 1) / 2)];
+            } else if (factor_ == 4) {
+                // These three phases read the same fixed input history. Interleave
+                // their products while keeping each sum in its original tap order.
+                if (phase == 1) {
+                    for (int j = 0; j < kSpan; ++j) {
+                        const double x = inputHistory[static_cast<size_t>(inputHead_ + j)];
+                        const double* coefficients = kernel_->data() + 4 * j + 1;
+                        fractionalPhases[0] += x * coefficients[0];
+                        fractionalPhases[1] += x * coefficients[1];
+                        fractionalPhases[2] += x * coefficients[2];
+                    }
+                }
+                interpolated = fractionalPhases[static_cast<size_t>(phase - 1)];
             } else {
                 for (int j = 0, tap = phase; tap < taps; ++j, tap += factor_)
                     interpolated += inputHistory[static_cast<size_t>(inputHead_ + j)] * (*kernel_)[static_cast<size_t>(tap)];

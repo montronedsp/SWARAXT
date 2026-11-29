@@ -1,4 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
+#include <limits>
+#include <cstdint>
+#include <array>
 #include <JuceHeader.h>
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/PluginEditor.h"
@@ -255,6 +258,54 @@ void delayContracts() {
         check(engine.dormantForTests(), "pending-only tail eventually drains through SRC/DC into dormancy");
     }
     std::printf("Delay: %zu bytes; engine: %zu bytes. Exact indexing, 100003 samples, pending tail, reset/prepare/wake and rapid bank boundaries checked.\n",sizeof(d),sizeof(SwaraXtEngine));
+}
+
+// Compare each input presented to the nonlinear stage with a serial convolution.
+// The oldest history entry is addressed modulo the ring, independently of the
+// production doubled history and its descending write cursor.
+void orderedClassicInterpolation() {
+    FilterRateConverter converter;
+    std::array<float, FilterRateConverter::kSpan + 1> history{};
+    std::uint32_t seed = 43;
+    for (int factor : {4, 2, 1, 8, 4}) {
+        converter.prepare(factor);
+        history.fill(0.0f);
+        size_t write = 0;
+        for (int i = 0; i < 3072; ++i) {
+            if (i == 701) {
+                converter.reset();
+                history.fill(0.0f);
+                write = 0;
+            }
+            seed = seed * 1664525u + 1013904223u;
+            float sample = static_cast<float>(static_cast<int>(seed >> 8) - 8388608) / 2097152.0f;
+            if (i % 31 == 0) sample = -0.0f;
+            if (i % 643 == 0) sample = std::numeric_limits<float>::denorm_min();
+            history[write] = sample;
+            int phase = 0;
+            converter.process(sample, [&](float actual) {
+                double sum = 0.0;
+                if (factor == 1) {
+                    sum = sample;
+                } else if (phase == 0) {
+                    const size_t age = FilterRateConverter::kInputDelay;
+                    sum = history[(write + history.size() - age) % history.size()]
+                        * converter.coefficientForTests(factor * FilterRateConverter::kInputDelay);
+                } else {
+                    for (int age = 0; age < FilterRateConverter::kSpan; ++age) {
+                        const size_t index = (write + history.size() - static_cast<size_t>(age)) % history.size();
+                        sum += history[index] * converter.coefficientForTests(phase + factor * age);
+                    }
+                }
+                const float expected = static_cast<float>(sum * factor);
+                check(std::memcmp(&expected, &actual, sizeof(actual)) == 0, "ordered Classic nonlinear phase input bits");
+                ++phase;
+                return actual;
+            });
+            check(phase == factor, "one nonlinear evaluation per Classic phase");
+            write = (write + 1) % history.size();
+        }
+    }
 }
 
 // Replay the complete fixed pipeline without using an onset or a fitted lag.
@@ -563,6 +614,7 @@ void tails(const std::filesystem::path& out) {
 }
 }
 int main(int argc,char** argv) {
+    orderedClassicInterpolation();
     juce::ScopedJuceInitialiser_GUI init; std::setvbuf(stdout,nullptr,_IONBF,0);
     const auto out=std::filesystem::absolute(argc>1 ? argv[1] : "dual-svf-integration-audit");
     std::filesystem::create_directories(out);
