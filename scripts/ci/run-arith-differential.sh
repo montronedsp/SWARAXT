@@ -14,6 +14,10 @@ case "$baseline_profile" in
         base=3efbf61f51794b408bcda9414c8fee02d1e12fa2
         tree=606ba25d08ecf213bc3947de08b35fe5d5bc4dc7
         ;;
+    opt-clean-v1)
+        base=26f930d456b34cbef4621646fa2653872b34c0c0
+        tree=fafccab0837860d3d5f49b26c83f5cfc7bffabe2
+        ;;
     *)
         printf 'Unknown differential baseline %s\n' "$baseline_profile" >&2
         exit 1
