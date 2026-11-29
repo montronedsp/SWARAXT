@@ -27,8 +27,11 @@ python -m venv "$RUNNER_TEMP/sonar-gcovr"
 gcovr="$RUNNER_TEMP/sonar-gcovr/bin/gcovr"
 "$RUNNER_TEMP/sonar-gcovr/bin/python" -m pip install --disable-pip-version-check gcovr==8.3
 "$gcovr" --version
+# The oversampled FIR recorded 7,451,964,126 loop checks in the hosted suite.
+# Keep gcovr's anomaly check at the next power of two above that count.
 "$gcovr" --root "$GITHUB_WORKSPACE" --filter 'Source/' \
-    --gcov-executable gcov --exclude-unreachable-branches --exclude-throw-branches \
+    --gcov-executable gcov --gcov-suspicious-hits-threshold "$((1 << 33))" \
+    --exclude-unreachable-branches --exclude-throw-branches \
     --sonarqube "$evidence/coverage.xml" --print-summary "$build"
 python - "$evidence/coverage.xml" <<'PY'
 from pathlib import Path
