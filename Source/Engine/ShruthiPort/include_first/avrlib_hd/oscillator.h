@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "avrlib/signed_byte.h"
 #include "avrlib_hd/random.h"
 #include "avrlib_hd/types.h"
 
@@ -220,9 +221,6 @@ class HdOscillator {
   }
   static int8_t S16ClipS8(int16_t value) {
     return value < -128 ? -128 : (value > 127 ? 127 : static_cast<int8_t>(value));
-  }
-  static int8_t S8U8MulShift8(int8_t a, uint8_t b) {
-    return static_cast<int8_t>((int16_t(a) * b) >> 8);
   }
 
   static uint8_t InterpolateSample(const uint8_t* table, uint16_t phase) {
@@ -812,7 +810,7 @@ inline void HdOscillator::RenderVowel(uint32_t increment, int num, float* out) {
   }
   uint32_t phase = phase_;
   for (int i = 0; i < num; i += 2) {
-    int8_t result = 0;
+    uint8_t formantSum = 0;
     for (int k = 0; k < 3; ++k) {
       state_.vw.formant_phase[k] = static_cast<uint16_t>(
           state_.vw.formant_phase[k] + state_.vw.formant_increment[k]);
@@ -821,11 +819,10 @@ inline void HdOscillator::RenderVowel(uint32_t increment, int num, float* out) {
       uint8_t fidx = static_cast<uint8_t>(
           ((state_.vw.formant_phase[k] >> 8) & 0xf0u) |
           state_.vw.formant_amplitude[k]);
-      result = static_cast<int8_t>(
-          static_cast<int>(result) + static_cast<uint8_t>(ftable[fidx]));
+      formantSum = static_cast<uint8_t>(formantSum + ftable[fidx]);
     }
-    result = S8U8MulShift8(
-        result, static_cast<uint8_t>(~static_cast<uint8_t>(phase >> 16)));
+    const int8_t result = avrlib::S8U8MulShift8(
+        avrlib::SignedByteFromBits(formantSum), static_cast<uint8_t>(~static_cast<uint8_t>(phase >> 16)));
     // The vowel renderer advances only the integral part of the phase (Classic
     // accumulates phase_increment_.integral), skipping the fractional part.
     phase = (phase + (static_cast<uint32_t>(

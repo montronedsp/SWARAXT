@@ -89,7 +89,7 @@ class SwaraXtEngine {
         bool processed = false;
     };
 #endif
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     struct DebugBlockCapture {
         float rawOsc1[kAudioBlockSize] {};
         float rawOsc2[kAudioBlockSize] {};
@@ -148,7 +148,7 @@ class SwaraXtEngine {
     }
 #endif
 
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     struct CpuProfile {
         uint64_t processNanoseconds = 0;
         uint64_t midiAndClockNanoseconds = 0;
@@ -314,7 +314,7 @@ class SwaraXtEngine {
     uint64_t hostClockEventCountForTests() const noexcept { return hostClockEventCount_; }
     double hostTickPpqForTests(uint64_t tick) const noexcept { return hostTickPpq(tick); }
     int lastHostClockOffsetForTests() const noexcept { return lastHostClockOffset_; }
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     bool dormantForTests() const noexcept { return dormant_; }
     bool drainingForTests() const noexcept { return drainingToDormant_; }
     bool dcDrainingForTests() const noexcept { return dcDrainingToDormant_; }
@@ -331,7 +331,7 @@ class SwaraXtEngine {
         }
     }
 #endif
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     void setDebugTapSink(void* context, DebugTapSink sink) noexcept
     {
         debugTapContext_ = context;
@@ -635,7 +635,7 @@ class SwaraXtEngine {
     uint64_t hostClockEventCount_ = 0;
     int lastHostClockOffset_ = -1;
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     void* debugTapContext_ = nullptr;
     DebugTapSink debugTapSink_ = nullptr;
     uint32_t debugInternalBlockCount_ = 0;
@@ -645,7 +645,7 @@ class SwaraXtEngine {
     HostDcAuditSink hostDcAuditSink_ = nullptr;
     uint64_t hostDcAuditIndex_ = 0;
 #endif
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     CpuProfile cpuProfile_ {};
     bool dormancyEnabledForTests_ = true;
 #endif

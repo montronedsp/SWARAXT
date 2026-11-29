@@ -8,7 +8,7 @@
 
 #include <JuceHeader.h>
 #include <algorithm>
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
 #include <chrono>
 #endif
 #include <chrono>
@@ -203,7 +203,7 @@ void SwaraXtEngine::reset()
     dormantNativeSamples_ = 0.0;
     pendingMidiCount_ = 0;
     resetHostState();
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     debugInternalBlockCount_ = 0;
 #endif
 }
@@ -236,7 +236,7 @@ void SwaraXtEngine::resetResampler() noexcept
     dcDrainSamples_ = 0;
     dormantNativeSamples_ = 0.0;
     pendingMidiCount_ = 0;
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     debugInternalBlockCount_ = 0;
 #endif
 }
@@ -1128,7 +1128,7 @@ void SwaraXtEngine::fillInternalQueue(bool checkDormant)
 void SwaraXtEngine::renderInternalBlock()
 {
     terminalFxBias_.reset();
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     using ProfileClock = std::chrono::steady_clock;
     ++cpuProfile_.nativeBlocksRendered;
 #endif
@@ -1141,11 +1141,11 @@ void SwaraXtEngine::renderInternalBlock()
             break;
     }
 
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto voiceStart = ProfileClock::now();
 #endif
     part_.ProcessBlock();
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     cpuProfile_.nativeVoiceNanoseconds += static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - voiceStart).count());
 #endif
@@ -1158,7 +1158,7 @@ void SwaraXtEngine::renderInternalBlock()
     float temp[kAudioBlockSize];
     const int read = audioRing_.readBlockRaw(temp, kAudioBlockSize);
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     DebugBlockCapture capture;
     capture.samples = read;
     capture.nativeBlockIndex = debugInternalBlockCount_;
@@ -1183,7 +1183,7 @@ void SwaraXtEngine::renderInternalBlock()
     // Preserve the held native byte target. The selected analog path performs
     // CV reconstruction and VCA multiplication before FIR decimation.
     const float vcaTarget = static_cast<float>(vca) / 255.0f;
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto filterStart = ProfileClock::now();
 #endif
     const bool effectsBypassed = activeBoard_.effect == board::Effect::off
@@ -1205,11 +1205,11 @@ void SwaraXtEngine::renderInternalBlock()
                 filtered = 0.0f;
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
             capture.manualSwitch[i] = manualSwitchSample_;
 #endif
             const float out = filtered * nextMasterGain() * nextQualityGain();
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.postShruthiMixer[i] = temp[i];
             capture.filterOutput[i] = filtered;
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
@@ -1238,25 +1238,25 @@ void SwaraXtEngine::renderInternalBlock()
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;
             processed[index] = std::isfinite(filtered) ? filtered : 0.0f;
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
             capture.preFx[i] = processed[index];
 #endif
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
             capture.manualSwitch[i] = manualSwitchSample_;
 #endif
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.vcaGain[i] = vcaGain;
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
             capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + 255u) % 256u];
 #endif
 #endif
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.postShruthiMixer[i] = temp[i];
             capture.vcaTarget[i] = vcaTarget;
 #endif
         }
         boardProcessor_.processClassicFx(processed, activeBoard_);
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
         capture.activeFx = activeBoard_.effect != board::Effect::off;
         std::copy_n(processed.begin(), read, capture.rawFx);
 #endif
@@ -1280,7 +1280,7 @@ void SwaraXtEngine::renderInternalBlock()
             const float qualityGain = nextQualityGain();
             const float out = processed[index] * masterGain
                 * qualityGain * nextBoardGain();
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.filterOutput[i] = processed[index];
             capture.postVca[i] = out;
 #endif
@@ -1288,7 +1288,7 @@ void SwaraXtEngine::renderInternalBlock()
             internalQueue_.push(lastNativeOutput);
         }
     }
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     cpuProfile_.filterNanoseconds += static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - filterStart).count());
     cpuProfile_.filterSamplesProcessed += static_cast<uint64_t>(read);
@@ -1327,7 +1327,7 @@ void SwaraXtEngine::renderInternalBlock()
             terminalFxBias_ = lastDacOutput;
     }
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     if (debugTapSink_ != nullptr)
         debugTapSink_(debugTapContext_, capture);
     ++debugInternalBlockCount_;
@@ -1354,7 +1354,7 @@ bool SwaraXtEngine::patchRequiresAudioSource() const noexcept
 
 void SwaraXtEngine::updateDormantWakeState()
 {
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     if (! dormancyEnabledForTests_)
     {
         terminalFxBias_.reset();
@@ -1441,7 +1441,7 @@ void SwaraXtEngine::advanceDormantControl()
                 boardProcessor_.advanceRetiredBias(activeBoard_);
         }
         filter_.advanceDormantControls(kAudioBlockSize);
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
         ++cpuProfile_.dormantControlBlocksAdvanced;
 #endif
         updateDormantWakeState();
@@ -1461,7 +1461,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
     const juce::ScopedValueSetter<bool> controlScope(adoptControls_, adoptControls);
     if (adoptControls)
         admittedFilterQuality_ = filterQuality();
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     using ProfileClock = std::chrono::steady_clock;
     const auto processStart = ProfileClock::now();
 #endif
@@ -1516,7 +1516,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         ? transport.bpm : static_cast<double>(requestedBoard_.tempo));
     updateHostLfoRates(transport.bpm);
     prepareHostClock(transport, numSamples);
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto audioStart = ProfileClock::now();
     cpuProfile_.midiAndClockNanoseconds += static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(audioStart - processStart).count());
@@ -1586,7 +1586,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             advanceDormantControl();
             if (dormant_)
             {
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
                 ++cpuProfile_.dormantHostSamplesSkipped;
 #endif
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
@@ -1638,7 +1638,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
 #endif
             sample = dcBlocker_.process(0.0f);
             ++dcDrainSamples_;
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
             ++cpuProfile_.dcDrainHostSamples;
 #endif
             // After this zero input x1 is canonical zero and y1 equals sample,
@@ -1758,7 +1758,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
 #if defined(SWARAXT_ENABLE_TUNING_OWNERSHIP_TESTS)
     tuningPoint(TuningPoint::audioExiting);
 #endif
-#if SWARAXT_ENABLE_IDLE_CPU_TESTS
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto processEnd = ProfileClock::now();
     cpuProfile_.processNanoseconds += static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(processEnd - processStart).count());

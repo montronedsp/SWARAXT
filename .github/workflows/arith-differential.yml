@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: ARITH extended capture parity
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed ARITH revision
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      REVIEWED_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify revision and set up matched build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$REVIEWED_SHA" = "$GITHUB_SHA"
+          python -m pip install --only-binary :all: --require-hashes -r scripts/ci/requirements-frontend.txt
+          bash scripts/ci/setup-linux.sh gcc
+      - name: Compare DC-FINAL-R and candidate captures
+        shell: bash
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh bash scripts/ci/run-arith-differential.sh
+      - name: Retain source identities, terminal tests, paired hashes and discrepancies
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: arith-differential-linux-gcc-release-${{ github.sha }}
+          path: ${{ runner.temp }}/arith-differential/evidence/
+          if-no-files-found: error

@@ -23,6 +23,7 @@
 
 #include <cstring>
 
+#include "avrlib/signed_byte.h"
 #include "avrlib_hd/envelope.h"
 #include "avrlib_hd/mod_matrix.h"
 #include "avrlib_hd/oscillator.h"
@@ -404,9 +405,6 @@ class HdVoice {
   static int16_t S8S8Mul(int8_t a, int8_t b) {
     return static_cast<int16_t>(a * b);
   }
-  static int8_t S8U8MulShift8(int8_t a, uint8_t b) {
-    return static_cast<int8_t>((static_cast<int16_t>(a) * b) >> 8);
-  }
   static int8_t S8S8MulShift8(int8_t a, int8_t b) {
     return static_cast<int8_t>((static_cast<int16_t>(a) * b) >> 8);
   }
@@ -554,7 +552,7 @@ class HdVoice {
         continue;
       }
       if (i == kModulationMatrixSize - 1) {
-        amount = S8U8MulShift8(amount, modulation_sources_[kModSourceWheel]);
+        amount = avrlib::S8U8MulShift8(amount, modulation_sources_[kModSourceWheel]);
       }
       uint8_t source = patch.mod[i].source;
       uint8_t destination = patch.mod[i].destination;

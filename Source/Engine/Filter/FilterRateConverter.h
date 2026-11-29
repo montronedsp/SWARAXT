@@ -32,7 +32,7 @@ public:
     }
     void reset() noexcept { history_->input.fill(0); history_->output.fill(0); inputHead_ = outputHead_ = 0; }
     int latency() const noexcept { return factor_ == 1 ? 0 : kLatency; }
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     double coefficientForTests(int tap) const noexcept { return (*kernel_)[static_cast<size_t>(tap)]; }
 #endif
 
