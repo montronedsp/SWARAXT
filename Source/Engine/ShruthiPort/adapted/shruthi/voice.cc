@@ -46,19 +46,21 @@ namespace shruthi {
 #if SWARAXT_USE_AVRLIB_HD_VOICE
 
 void Voice::InitHdVoice() {
-  hd_osc_tables_.waveform_table =
+  avrlib_hd::OscillatorTables osc_tables{};
+  osc_tables.waveform_table =
       reinterpret_cast<const uint8_t* const*>(waveform_table);
-  hd_osc_tables_.sine = wav_res_sine;
-  hd_osc_tables_.waves = wav_res_waves;
-  hd_osc_tables_.wavetables = wav_res_wavetables;
-  hd_osc_tables_.fm_frequency_ratios = lut_res_fm_frequency_ratios;
-  hd_osc_tables_.vowel_data = wav_res_vowel_data;
-  hd_osc_tables_.formant_sine = wav_res_formant_sine;
-  hd_osc_tables_.formant_square = wav_res_formant_square;
-  hd_osc_tables_.bandlimited_triangle_0 = wav_res_bandlimited_triangle_0;
+  osc_tables.sine = wav_res_sine;
+  osc_tables.waves = wav_res_waves;
+  osc_tables.wavetables = wav_res_wavetables;
+  osc_tables.fm_frequency_ratios = lut_res_fm_frequency_ratios;
+  osc_tables.vowel_data = wav_res_vowel_data;
+  osc_tables.formant_sine = wav_res_formant_sine;
+  osc_tables.formant_square = wav_res_formant_square;
+  osc_tables.bandlimited_triangle_0 = wav_res_bandlimited_triangle_0;
 
-  hd_env_tables_.portamento_increments = lut_res_env_portamento_increments;
-  hd_env_tables_.env_expo = wav_res_env_expo;
+  avrlib_hd::EnvelopeTables env_tables{};
+  env_tables.portamento_increments = lut_res_env_portamento_increments;
+  env_tables.env_expo = wav_res_env_expo;
 
   hd_voice_tables_.oscillator_increments = lut_res_oscillator_increments;
   hd_voice_tables_.portamento_increments = lut_res_env_portamento_increments;
@@ -69,12 +71,11 @@ void Voice::InitHdVoice() {
   }
   hd_voice_.Init(&hd_random_);
   hd_voice_.set_tables(&hd_voice_tables_);
-  hd_voice_.set_envelope_tables(hd_env_tables_);
-  hd_voice_.mutable_oscillator(0)->set_tables(hd_osc_tables_);
-  hd_voice_.mutable_oscillator(1)->set_tables(hd_osc_tables_);
+  hd_voice_.set_envelope_tables(env_tables);
+  hd_voice_.mutable_oscillator(0)->set_tables(osc_tables);
+  hd_voice_.mutable_oscillator(1)->set_tables(osc_tables);
   hd_voice_.set_user_wavetable(
       wav_res_waves, avrlib_hd::HdOscillator::kUserWavetableSize);
-  pitch_value_ = hd_voice_.pitch_value();
 }
 
 void Voice::MirrorHdPatchFromPart() {
@@ -142,11 +143,11 @@ void Voice::CopySourcesToHd() {
 void Voice::CopyHdStateToVoice() {
   hd_voice_.export_modulation_sources(modulation_sources_);
   hd_voice_.export_modulation_destinations(modulation_destinations_);
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   hd_voice_.export_dst(dst_);
+#endif
   cutoff_matrix_delta_ = hd_voice_.cutoff_matrix_delta();
   resonance_matrix_delta_ = hd_voice_.resonance_matrix_delta();
-  pitch_value_ = hd_voice_.pitch_value();
-  gate_ = hd_voice_.gate();
   volume_ = hd_voice_.volume();
 }
 
@@ -227,7 +228,6 @@ void Voice::NoteOn(
   const bool fired = trigger || hd_voice_.pitch_value() == 0;
   CopySourcesToHd();
   SyncHdRandomFromClassic();
-  MirrorHdPatchFromPart();
   hd_voice_.NoteOn(pitch, velocity, portamento, trigger);
   if (fired) {
     part_->TriggerLfos();

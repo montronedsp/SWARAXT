@@ -203,11 +203,14 @@ class Voice {
 #if !SWARAXT_USE_AVRLIB_HD_VOICE
   Envelope envelope_[kNumEnvelopes];
   uint8_t disable_envelope_auto_retriggering_[kNumEnvelopes] {};
-#endif
   uint8_t gate_ = 0;
+#endif
+#if !SWARAXT_USE_AVRLIB_HD_VOICE || (defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS)
   int16_t dst_[kNumModulationDestinations] {};
+#endif
   int16_t cutoff_matrix_delta_ = 0;
   int16_t resonance_matrix_delta_ = 0;
+#if !SWARAXT_USE_AVRLIB_HD_VOICE
   int16_t filter_pitch_value_ = 0;
   uint16_t filter_cutoff14_ = 0;
 
@@ -217,6 +220,7 @@ class Voice {
   int16_t pitch_increment_ = 0;
   int16_t pitch_target_ = 0;
   int16_t pitch_value_ = 0;
+#endif
   int16_t pitch_bass_note_ = 0;
 
   // The voice-specific modulation sources are from MOD_SRC_ENV_1 to
@@ -250,8 +254,6 @@ class Voice {
 #if SWARAXT_USE_AVRLIB_HD_VOICE
   avrlib_hd::Random hd_random_;
   avrlib_hd::HdVoice hd_voice_;
-  avrlib_hd::OscillatorTables hd_osc_tables_{};
-  avrlib_hd::EnvelopeTables hd_env_tables_{};
   avrlib_hd::HdVoiceTables hd_voice_tables_{};
   avrlib_hd::HdVoicePatch hd_patch_{};
   avrlib_hd::HdVoiceSystemSettings hd_sys_{};
