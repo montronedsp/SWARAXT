@@ -301,7 +301,6 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     }
     const float master = ParameterCache::load(parameterCache_->master);
     const bool biasGainChanged = terminalFxBias_.has_value() && !dormant_ && master != masterGainTarget_;
-    masterGain_ = master;
     if (snapMasterOnApply_ || dormant_)
     {
         snapMasterGain(master);
@@ -319,15 +318,15 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
         snapPostMixerGain(postMixerLinear);
     else
         setPostMixerTarget(postMixerLinear);
-    filterCutoffHz_ = ParameterCache::load(parameterCache_->filterCutoff);
-    const float unroundedCutoff = shruthiCutoffCodeUnrounded(filterCutoffHz_);
+    const float filterCutoffHz = ParameterCache::load(parameterCache_->filterCutoff);
+    const float unroundedCutoff = shruthiCutoffCodeUnrounded(filterCutoffHz);
     knobCutoffTrimBytes_ = shruthiCutoffTrimBytesFromUnrounded(unroundedCutoff);
-    filterResonance_ = ParameterCache::load(parameterCache_->filterResonance);
+    const float filterResonance = ParameterCache::load(parameterCache_->filterResonance);
     filterKeyTrack_ = ParameterCache::load(parameterCache_->filterKeyTracking);
     auto* patch = part_.mutable_patch();
     patch->filter_cutoff = shruthiCutoffCodeFromUnrounded(unroundedCutoff);
     patch->filter_resonance = static_cast<uint8_t>(juce::jlimit(0, 63,
-        static_cast<int>(std::lround(filterResonance_ * 63.0f))));
+        static_cast<int>(std::lround(filterResonance * 63.0f))));
     const int nextMidiChannel = juce::jlimit(0, 16,
         ParameterCache::loadInt(parameterCache_->midiChannel));
     if (nextMidiChannel != midiChannel_ && (part_.num_notes() != 0 || part_.latched()))
@@ -387,7 +386,6 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
         && sequencerRouteEmitsMidiNotes(route);
     if (sequencerMidiAllowed_ && ! allowed)
         releaseSequencerMidi_ = true;
-    midiOutEnabled_ = enabled;
     sequencerMidiAllowed_ = allowed;
 }
 
@@ -464,8 +462,9 @@ void SwaraXtEngine::resetHostState() noexcept
     expectedNextPpq_ = 0.0;
     fallbackPpq_ = 0.0;
     blockPpqPerSample_ = 0.0;
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     hostClockEventCount_ = 0;
-    lastHostClockOffset_ = -1;
+#endif
     hostTimingKey_ = 0xffffffffu;
 }
 
@@ -1565,8 +1564,9 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             while (dispatched < 2 && hostTickPpq(nextHostClockTick_) <= duePpq)
             {
                 part_.Clock(false);
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
                 ++hostClockEventCount_;
-                lastHostClockOffset_ = i;
+#endif
                 ++nextHostClockTick_;
                 ++dispatched;
             }
@@ -1789,20 +1789,12 @@ void SwaraXtEngine::sequencerNoteOnTap(void* context, uint8_t note, uint8_t velo
 
 void SwaraXtEngine::sequencerNoteOffTap(void* context, uint8_t note) noexcept
 {
-    static_cast<SwaraXtEngine*>(context)->onSequencerNote(false, note, 0);
-}
-
-void SwaraXtEngine::onSequencerNote(bool noteOn, uint8_t note, uint8_t velocity) noexcept
-{
-    if (noteOn)
-        onSequencerNoteOn(note, velocity, note);
-    else
-        onSequencerNoteOff(note);
+    static_cast<SwaraXtEngine*>(context)->onSequencerNoteOff(note);
 }
 
 void SwaraXtEngine::onSequencerNoteOn(uint8_t identity, uint8_t velocity, uint8_t external) noexcept
 {
-    if (! midiOutEnabled_ || ! sequencerMidiAllowed_ || midiOutput_ == nullptr
+    if (! sequencerMidiAllowed_ || midiOutput_ == nullptr
         || identity >= 128 || external >= 128)
         return;
     if (identityExternal_[identity] != 255)

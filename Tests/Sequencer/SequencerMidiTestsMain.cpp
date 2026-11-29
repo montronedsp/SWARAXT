@@ -663,7 +663,7 @@ void testHostSyncTiming()
 namespace swaraxt {
 struct SequencerMidiTestAccess {
     static void on(SwaraXtEngine& e, juce::MidiBuffer& output, uint8_t identity, uint8_t note, int channel) {
-        e.midiOutput_ = &output; e.midiOutEnabled_ = e.sequencerMidiAllowed_ = true;
+        e.midiOutput_ = &output; e.sequencerMidiAllowed_ = true;
         e.midiChannel_ = channel; e.onSequencerNoteOn(identity, 100, note); e.midiOutput_ = nullptr;
     }
     static void off(SwaraXtEngine& e, uint8_t identity) { e.onSequencerNoteOff(identity); }
