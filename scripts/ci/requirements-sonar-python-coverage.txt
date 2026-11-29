@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Python 3.12, GitHub-hosted Ubuntu x86_64.
+coverage==7.13.5 \
+    --hash=sha256:03ccc709a17a1de074fb1d11f217342fb0d2b1582ed544f554fc9fc3f07e95f5

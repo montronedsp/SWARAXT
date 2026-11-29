@@ -69,6 +69,8 @@ jobs:
             --source "$GITHUB_WORKSPACE" --juce "$JUCE_PATH" | tee build/sonar-evidence/database.json
       - name: Generate GCC Debug coverage from production code
         run: xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh bash scripts/ci/run-sonar-coverage.sh
+      - name: Generate Python branch and line coverage
+        run: bash scripts/ci/run-sonar-python-coverage.sh
       - name: Exchange GitHub OIDC identity for the SWARA project token
         id: auth
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
