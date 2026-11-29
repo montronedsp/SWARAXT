@@ -4,7 +4,7 @@
 set -euo pipefail
 : "${GITHUB_WORKSPACE:?}" "${RUNNER_TEMP:?}" "${JUCE_PATH:?}"
 cd "$GITHUB_WORKSPACE"
-build="$RUNNER_TEMP/sonar-coverage"
+build=$(mktemp -d "$RUNNER_TEMP/sonar-coverage.XXXXXXXX")
 evidence="$GITHUB_WORKSPACE/build/sonar-evidence"
 mkdir -p "$evidence"
 targets=(
@@ -26,11 +26,41 @@ tests=("${targets[@]}"
     SwaraXTRestoreCompletion-admission SwaraXTSequencerMidi-post-render
     SwaraXTHostRestoreFault-{decode,tuning,snapshot,parameter,sequence,post,metadata}
 )
+# Selected tests run multiple threads inside a single CTest process.
+coverage_flags="-g1 -O0 --coverage -fprofile-update=atomic"
 cmake --preset qual-linux-gcc-debug -B "$build" -DSWARAXT_JUCE_DIR="$JUCE_PATH" \
     -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF \
-    -DCMAKE_C_FLAGS_DEBUG="-g1 -O0 --coverage" -DCMAKE_CXX_FLAGS_DEBUG="-g1 -O0 --coverage" \
+    -DCMAKE_C_FLAGS_DEBUG="$coverage_flags" -DCMAKE_CXX_FLAGS_DEBUG="$coverage_flags" \
     -DCMAKE_EXE_LINKER_FLAGS=--coverage -DCMAKE_SHARED_LINKER_FLAGS=--coverage
 cmake --build "$build" --parallel 2 --target "${targets[@]}"
+# Verify the effective options of the objects built by the selected targets.
+python - "$build" <<'PYTHON' | tee "$evidence/gcc-coverage-instrumentation.txt"
+from collections import Counter
+import json
+from pathlib import Path
+import shlex
+import sys
+
+build = Path(sys.argv[1])
+counts = Counter()
+for entry in json.loads((build / "compile_commands.json").read_text()):
+    source = Path(entry["file"])
+    if source.suffix.lower() not in (".c", ".cc", ".cpp", ".cxx"):
+        continue
+    args = shlex.split(entry["command"])
+    obj = Path(entry["directory"]) / args[args.index("-o") + 1]
+    if not obj.is_file():
+        continue
+    updates = [arg for arg in args if arg.startswith("-fprofile-update=")]
+    if "--coverage" not in args or updates[-1:] != ["-fprofile-update=atomic"]:
+        sys.exit(f"Missing atomic coverage instrumentation in {obj}")
+    if not obj.with_suffix(".gcno").is_file():
+        sys.exit(f"Missing coverage notes for {obj}")
+    counts["C" if source.suffix == ".c" else "C++"] += 1
+if set(counts) != {"C", "C++"}:
+    sys.exit(f"Incomplete coverage build: {dict(counts)}")
+print(f"Verified --coverage -fprofile-update=atomic in {counts['C']} C and {counts['C++']} C++ object commands")
+PYTHON
 # Check every requested test independently so an absent CTest registration fails.
 for test in "${tests[@]}"; do
     ctest --test-dir "$build" --no-tests=error --output-on-failure -R "^${test}$" \
