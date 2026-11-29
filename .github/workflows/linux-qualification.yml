@@ -39,7 +39,9 @@ jobs:
           cd scripts/ci
           python -m unittest test_common test_native_reference test_dual_svf_reference test_windows_reference_policy
   arith-differential:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/portable-arithmetic'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/feature/portable-arithmetic' || github.ref == 'refs/heads/clean/production-diagnostics')
     needs: preflight
     uses: ./.github/workflows/arith-differential.yml
     with:
@@ -119,13 +121,20 @@ jobs:
           retention-days: 14
   qualification-gate:
     if: always()
-    needs: [preflight, native]
+    needs: [preflight, native, arith-differential]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       PREFLIGHT_RESULT: ${{ needs.preflight.result }}
       NATIVE_RESULT: ${{ needs.native.result }}
     steps:
+      - name: Require extended capture parity on the ARITH and CLEAN candidates
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          (github.ref == 'refs/heads/feature/portable-arithmetic' || github.ref == 'refs/heads/clean/production-diagnostics')
+        env:
+          PARITY_RESULT: ${{ needs.arith-differential.result }}
+        run: test "$PARITY_RESULT" = success
       - name: Require every native profile
         run: test "$PREFLIGHT_RESULT" = success && test "$NATIVE_RESULT" = success
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

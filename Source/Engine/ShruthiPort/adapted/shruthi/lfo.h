@@ -53,7 +53,7 @@ class Lfo {
     // Ramp up the intensity envelope.
     uint16_t i = intensity_;
     if (static_cast<uint8_t>(i >> 8) != 0x3f) {
-      i += intensity_increment_;
+      i = static_cast<uint16_t>(i + intensity_increment_);
       if (static_cast<uint8_t>(i >> 8) >= 0x40) {
         i = 16383;
       }
@@ -95,19 +95,16 @@ class Lfo {
 
       default:
         {
-          uint8_t shape_offset = shape_ - LFO_WAVEFORM_WAVE_1;
-          if (shape_offset == 0) {
-            shape_offset = 3;
-          } else {
-            shape_offset += 16;
-          }
+          const auto shape_offset = shape_ == LFO_WAVEFORM_WAVE_1
+              ? uint8_t{3}
+              : static_cast<uint8_t>(shape_ - LFO_WAVEFORM_WAVE_1 + 16);
           value = ResourcesManager::Lookup<uint8_t, uint8_t>(
               wav_res_waves + U8U8Mul(shape_offset, 129),
               static_cast<uint8_t>(phase_ >> 9));
         }
         break;
     }
-    phase_ += phase_increment_;
+    phase_ = static_cast<uint16_t>(phase_ + phase_increment_);
     if (retrigger_mode_ == LFO_MODE_ONE_SHOT) {
       // The one-shot mode is implemented as follow: we continue running
       // the phase accumulator in the background; but the value is sampled

@@ -192,8 +192,8 @@ class HdOscillator {
     return static_cast<uint8_t>((a << 4) | (a >> 4));
   }
   static uint8_t AddClip(uint8_t value, uint8_t increment, uint8_t maximum) {
-    uint16_t r = static_cast<uint16_t>(value) + increment;
-    return r > maximum ? maximum : static_cast<uint8_t>(r);
+    const int sum = value + increment;
+    return sum > maximum ? maximum : static_cast<uint8_t>(sum);
   }
   static uint8_t U8U8MulShift8(uint8_t a, uint8_t b) {
     return static_cast<uint8_t>(U8U8Mul(a, b) >> 8);
@@ -375,8 +375,7 @@ inline void HdOscillator::RenderBandlimitedPwm(
   wave_index = AddClip(wave_index, 1, static_cast<uint8_t>(kNumZonesPwm));
   const uint8_t* wave_2 = table[kFamilySawPwm + wave_index];
 
-  uint16_t shift = static_cast<uint16_t>(static_cast<uint16_t>(parameter) + 128u)
-                   << 8;
+  const auto shift = static_cast<uint16_t>((parameter + 128u) << 8);
   uint8_t scale = static_cast<uint8_t>(192 - (parameter >> 1));
   if (note > 64) {
     uint8_t w = static_cast<uint8_t>((note - 64) << 2);
@@ -457,7 +456,7 @@ inline void HdOscillator::RenderSweepingWavetableRam(
   uint8_t wave_index = static_cast<uint8_t>(balance_index & 0xf);
   uint8_t gain_2 = static_cast<uint8_t>(balance_index & 0xf0);
   uint8_t gain_1 = static_cast<uint8_t>(~gain_2);
-  uint16_t offset = static_cast<uint16_t>(wave_index << 7) + wave_index;
+  const int offset = wave_index * 129;
   const uint8_t* wave_1 = user_wavetable_ + offset;
   const uint8_t* wave_2 = wave_1;
   if (offset < kUserWavetableSize - 129) {
@@ -909,7 +908,11 @@ inline void HdOscillator::RenderHd(
         y = (t < 0.5f) ? (4.0f * t - 1.0f) : (3.0f - 4.0f * t);
         break;
       }
-      default:
+      case OscWave::kSilence:
+      case OscWave::kSaw:
+      case OscWave::kTriangle:
+      case OscWave::kSquare:
+      case OscWave::kNumWaves:
         break;
     }
     out[i] = y;
@@ -947,7 +950,7 @@ inline void HdOscillator::RenderNaive(
     case OscWave::kTriangleHd:
       RenderHd(wave, note, increment, parameter, num, out);
       break;
-    default:
+    case OscWave::kNumWaves:
       break;
   }
 }

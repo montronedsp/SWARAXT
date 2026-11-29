@@ -75,11 +75,6 @@ struct Parameter {
   uint8_t Scale(uint8_t value_7bits) const;
   uint8_t Clamp(uint8_t value) const;
   uint8_t Increment(uint8_t value, int8_t increment) const;
-  uint8_t RandomValue() const;
-
-  uint8_t is_snapped(uint8_t current_value, uint8_t value_7bits) const;
-
-  void PrintValue(uint8_t value, char* buffer, uint8_t width) const;
 };
 
 typedef Parameter PROGMEM prog_Parameter;

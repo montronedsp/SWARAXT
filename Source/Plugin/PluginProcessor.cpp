@@ -87,6 +87,11 @@ bool SwaraXtAudioProcessor::importTuningFile(const juce::File& file, const juce:
 }
 
 namespace {
+// JUCE stores numeric parameter properties as doubles. Denormalize in float first.
+double stateDefaultValue(const juce::RangedAudioParameter& parameter)
+{
+    return static_cast<double>(parameter.convertFrom0to1(parameter.getDefaultValue()));
+}
 
 constexpr const char* kFilterQualityProperty = "filterQuality";
 
@@ -147,9 +152,9 @@ void canonicaliseLegacyModes(juce::ValueTree& state)
     {
         const auto id = child.getProperty("id").toString();
         if (id == swaraxt::IDs::inputConditioning)
-            child.setProperty("value", 1.0f, nullptr);
+            child.setProperty("value", 1.0, nullptr);
         else if (id == swaraxt::IDs::filterModel || id == swaraxt::IDs::dspBoardRouting)
-            child.setProperty("value", 0.0f, nullptr);
+            child.setProperty("value", 0.0, nullptr);
     }
 }
 
@@ -1063,7 +1068,7 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
                     child.setProperty("id", id, nullptr);
                     tree.addChild(child, -1, nullptr);
                 }
-                child.setProperty("value", apvts_.getRawParameterValue(id)->load(), nullptr);
+                child.setProperty("value", static_cast<double>(apvts_.getRawParameterValue(id)->load()), nullptr);
             }
             if (const auto existing = tree.getChildWithName("SEQUENCE"); existing.isValid())
                 tree.removeChild(existing, nullptr);
@@ -1088,7 +1093,7 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
                 const auto* parameter = apvts_.getParameter(id);
                 juce::ValueTree value("PARAM");
                 value.setProperty("id", id, nullptr);
-                value.setProperty("value", parameter->convertFrom0to1(parameter->getDefaultValue()), nullptr);
+                value.setProperty("value", stateDefaultValue(*parameter), nullptr);
                 tree.addChild(value, -1, nullptr);
             }
         }
@@ -1121,14 +1126,14 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
             {
                 if (child.getProperty("id") != ranged->paramID) continue;
                 if (! child.hasProperty("value"))
-                    child.setProperty("value", ranged->convertFrom0to1(ranged->getDefaultValue()), nullptr);
+                    child.setProperty("value", stateDefaultValue(*ranged), nullptr);
                 found = true;
             }
             if (! found)
             {
                 juce::ValueTree child("PARAM");
                 child.setProperty("id", ranged->paramID, nullptr);
-                child.setProperty("value", ranged->convertFrom0to1(ranged->getDefaultValue()), nullptr);
+                child.setProperty("value", stateDefaultValue(*ranged), nullptr);
                 tree.addChild(child, -1, nullptr);
             }
         }
@@ -1161,7 +1166,7 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
         {
             sequence = swaraxt::SequenceState::defaultSnapshot();
             const auto* pattern = apvts_.getParameter(swaraxt::IDs::arpPattern);
-            juce::var value = pattern->convertFrom0to1(pattern->getDefaultValue());
+            juce::var value = stateDefaultValue(*pattern);
             for (const auto child : tree)
                 if (child.getProperty("id") == swaraxt::IDs::arpPattern)
                     value = child.getProperty("value", value); // JUCE's last duplicate wins.

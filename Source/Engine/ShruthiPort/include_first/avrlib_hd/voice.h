@@ -375,10 +375,6 @@ class HdVoice {
   // Primitives (Classic src/avrlib/op.h, replicated exactly).
   // =========================================================================
 
-  static uint8_t U8AddClip(uint8_t value, uint8_t increment, uint8_t max) {
-    uint16_t r = static_cast<uint16_t>(value) + increment;
-    return r > max ? max : static_cast<uint8_t>(r);
-  }
   static uint8_t U14ShiftRight6(uint16_t v) {
     return static_cast<uint8_t>(v >> 6);
   }
@@ -428,6 +424,11 @@ class HdVoice {
     return static_cast<uint16_t>(
         a * (255 - balance) + b * balance);
   }
+  static uint8_t HalfMix(uint8_t a, uint8_t b) {
+    // Truncate each oscillator separately. The two halved samples sum to at most 254.
+    return static_cast<uint8_t>((a >> 1) + (b >> 1));
+  }
+
   static uint8_t U8Mix(uint8_t a, uint8_t b, uint8_t balance) {
     return static_cast<uint8_t>(U8MixU16(a, b, balance) >> 8);
   }
@@ -811,8 +812,7 @@ class HdVoice {
           break;
         case kMixOpFuzz:
           for (int i = 0; i < kAudioBlockSize; ++i) {
-            buffer_[i] >>= 1;
-            buffer_[i] += (osc2_buffer_[i] >> 1);
+            buffer_[i] = HalfMix(buffer_[i], osc2_buffer_[i]);
             buffer_[i] = U8Mix(
                 buffer_[i],
                 tables_->distortion ? tables_->distortion[buffer_[i]]
@@ -828,8 +828,7 @@ class HdVoice {
           break;
         case kMixOpFold:
           for (int i = 0; i < kAudioBlockSize; ++i) {
-            buffer_[i] >>= 1;
-            buffer_[i] += (osc2_buffer_[i] >> 1);
+            buffer_[i] = HalfMix(buffer_[i], osc2_buffer_[i]);
             buffer_[i] = U8Mix(
                 buffer_[i],
                 static_cast<uint8_t>(buffer_[i] + 128),
@@ -841,8 +840,7 @@ class HdVoice {
           bits_gain >>= 5;
           bits_gain = static_cast<uint8_t>(255 - ((1 << bits_gain) - 1));
           for (int i = 0; i < kAudioBlockSize; ++i) {
-            buffer_[i] >>= 1;
-            buffer_[i] += (osc2_buffer_[i] >> 1);
+            buffer_[i] = HalfMix(buffer_[i], osc2_buffer_[i]);
             buffer_[i] &= bits_gain;
           }
           break;

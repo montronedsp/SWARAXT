@@ -38,17 +38,12 @@ static inline int16_t Clip(int16_t value, int16_t min, int16_t max)
 
 static inline int16_t S16ClipU14(int16_t value)
 {
-    uint8_t msb = static_cast<uint16_t>(value) >> 8;
-    if (msb & 0x80)
-        return 0;
-    if (msb & 0x40)
-        return 16383;
-    return value;
+    return Clip(value, 0, 16383);
 }
 
 static inline uint8_t U8AddClip(uint8_t value, uint8_t increment, uint8_t max)
 {
-    value += increment;
+    value = static_cast<uint8_t>(value + increment);  // Wrap before clipping.
     if (value > max)
         value = max;
     return value;
@@ -56,7 +51,7 @@ static inline uint8_t U8AddClip(uint8_t value, uint8_t increment, uint8_t max)
 
 static inline uint8_t S16ShiftRight8(int16_t value)
 {
-    return static_cast<uint16_t>(value) >> 8;
+    return static_cast<uint8_t>(static_cast<uint16_t>(value) >> 8);
 }
 
 static inline uint24c_t U24AddC(uint24c_t a, uint24_t b)
@@ -180,16 +175,6 @@ static inline uint8_t U14ShiftRight6(uint16_t value) { return static_cast<uint8_
 static inline uint8_t U15ShiftRight7(uint16_t value) { return static_cast<uint8_t>(value >> 7); }
 static inline uint16_t U16ShiftRight4(uint16_t a) { return a >> 4; }
 
-static inline int16_t S16U16MulShift16(int16_t a, uint16_t b)
-{
-    return static_cast<int16_t>((static_cast<int32_t>(a) * static_cast<uint32_t>(b)) >> 16);
-}
-
-static inline int16_t S16U8MulShift8(int16_t a, uint8_t b)
-{
-    return static_cast<int16_t>((static_cast<int32_t>(a) * static_cast<uint32_t>(b)) >> 8);
-}
-
 static inline uint16_t U16U8MulShift8(uint16_t a, uint8_t b)
 {
     return static_cast<uint16_t>((static_cast<uint32_t>(a) * static_cast<uint32_t>(b)) >> 8);
@@ -199,7 +184,7 @@ static inline uint8_t InterpolateSample(const prog_uint8_t* table, uint16_t phas
 {
     return U8Mix(pgm_read_byte(table + (phase >> 8)),
                  pgm_read_byte(1 + table + (phase >> 8)),
-                 phase & 0xff);
+                 static_cast<uint8_t>(phase));
 }
 
 }  // namespace avrlib

@@ -108,7 +108,7 @@ struct ParameterCache {
         c.effect = board::effectFromChoice(loadInt(dspFxProgram));
         c.cv1 = board::BoardControl::nativeCv(std::clamp(loadInt(dspFxParam1), 0, 127) * 2);
         c.cv2 = board::BoardControl::nativeCv(std::clamp(loadInt(dspFxParam2), 0, 63) * 4);
-        c.tempo = board::BoardControl::tempoCode(load(seqTempo));
+        c.tempo = board::BoardControl::tempoCode(static_cast<double>(load(seqTempo)));
         return c;
     }
     std::atomic<float>* dspFxProgram = nullptr;
