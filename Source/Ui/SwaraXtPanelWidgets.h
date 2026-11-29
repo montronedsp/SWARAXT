@@ -147,7 +147,7 @@ inline void setSliderDefault(juce::AudioProcessorValueTreeState& apvts,
 {
     if (auto* parameter = apvts.getParameter(id))
         slider.setDoubleClickReturnValue(true,
-            parameter->convertFrom0to1(parameter->getDefaultValue()));
+            static_cast<double>(parameter->convertFrom0to1(parameter->getDefaultValue())));
 }
 
 inline void layoutRow(juce::Rectangle<int> area,

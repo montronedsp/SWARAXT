@@ -164,62 +164,6 @@ class Part {
     return value;
   }
 
-  inline uint8_t fx_control_byte() const {
-    return static_cast<uint8_t>((patch_.filter_1_mode_ << 4) | patch_.filter_2_mode_);
-  }
-
-  inline uint8_t pvk_routing_byte() const {
-    uint8_t byte = 0;
-    if (patch_.filter_1_mode_ == FILTER_MODE_LP) {
-      byte |= 4;
-    }
-    if (!voice().cv_1()) {
-      byte |= 2;
-    }
-    if (!voice().cv_2()) {
-      byte |= 1;
-    }
-    return byte;
-  }
-
-  inline uint8_t sp_routing_byte() const {
-    return patch_.filter_1_mode_;
-  }
-
-  uint8_t four_pole_routing_byte();
-  uint8_t blinky_eyes();
-
-  inline uint8_t svf_routing_byte() {
-    uint8_t byte = 0;
-    uint8_t filter_1_mode = patch_.filter_1_mode_;
-    if (filter_1_mode >= 3) {
-      filter_1_mode -= 3;
-    }
-    if (filter_1_mode == FILTER_MODE_BP) {
-      byte = 2;
-    } else if (filter_1_mode == FILTER_MODE_HP) {
-      byte = 4;
-    }
-    if (patch_.filter_2_mode_ >= FILTER_MODE_SERIAL_LP &&
-        patch_.filter_2_mode_ <= FILTER_MODE_SERIAL_HP) {
-      byte |= 1;  // Do not mix filter 1 to the output.
-    }
-
-    uint8_t filter_2_mode = patch_.filter_2_mode_;
-    if (filter_2_mode >= 3) {
-      filter_2_mode -= 3;
-    }
-    if (filter_2_mode == FILTER_MODE_BP) {
-      byte |= (2 << 3);
-    } else if (filter_2_mode == FILTER_MODE_HP) {
-      byte |= (4 << 3);
-    }
-    if (patch_.filter_2_mode_ < FILTER_MODE_SERIAL_LP) {
-      byte |= (1 << 3);  // Do not mix filter 1 to the output.
-    }
-    return byte | blinky_eyes();
-  }
-
   inline bool internal_clock() { return sequencer_settings_.internal_clock(); }
   inline bool latched() { return ignore_note_off_messages_; }
   inline void Latch() {
@@ -249,6 +193,8 @@ class Part {
   void InternalNoteOff(uint8_t note);
   void ClockArpeggiator();
   void ClockSequencer();
+  int8_t sequencerTransposition();
+  void setPolyChainSize();
   void clockSequencerFreeCv(uint8_t step_index);
   void NextStep();
 
@@ -289,9 +235,9 @@ class Part {
   uint8_t arp_seq_prescaler_ = 0;
   uint8_t arp_seq_step_ = 0;
   uint8_t playback_step_ = 0xff;
-  int8_t arp_note_ = 0;
-  int8_t arp_octave_ = 0;
-  int8_t arp_direction_ = 1;
+  int arp_note_ = 0;
+  int arp_octave_ = 0;
+  int arp_direction_ = 1;
   uint8_t arp_previous_note_ = 0;
   uint16_t arp_seq_gate_length_counter_ = 0;
   int8_t swing_amount_ = 0;

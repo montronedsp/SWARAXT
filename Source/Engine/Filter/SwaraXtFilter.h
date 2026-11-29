@@ -129,7 +129,8 @@ class SwaraXtFilter {
     bool instrumentTailActive() const noexcept { return instrumentFlushRemaining_ > 0; }
     const Ir3109BoardCore& boardCoreForTests() const noexcept { return boardCore_; }
     void advanceDormantControls(int nativeSamples) noexcept {
-        boardCore_.setTargets(targetControl_.cutoff, targetControl_.resonance, 0, targetControl_.boardCutoffCvVolts);
+        boardCore_.setTargets(targetControl_.cutoff, static_cast<double>(targetControl_.resonance),
+                              0, targetControl_.boardCutoffCvVolts);
         boardCore_.advanceControls(nativeSamples / hostSampleRate_);
     }
 
@@ -146,7 +147,7 @@ private:
             auto initial = target;
             initial.vca = 0;
             controlDelay_.fill(initial);
-            boardCore_.setTargets(initial.cutoff, initial.resonance, 0, initial.boardCutoffCvVolts);
+            boardCore_.setTargets(initial.cutoff, static_cast<double>(initial.resonance), 0, initial.boardCutoffCvVolts);
             boardCore_.reset();
             controlsNeedPrime_ = false;
         }
@@ -154,7 +155,8 @@ private:
         const auto control = oversampleFactor_ > 1 ? controlDelay_[controlHead_] : target;
         controlDelay_[controlHead_] = target;
         controlHead_ = (controlHead_ + 1) % controlDelay_.size();
-        boardCore_.setTargets(control.cutoff, control.resonance, control.vca, control.boardCutoffCvVolts);
+        boardCore_.setTargets(control.cutoff, static_cast<double>(control.resonance),
+                              static_cast<double>(control.vca), control.boardCutoffCvVolts);
         const float out = clampFinite(rateConverter_.process(input,
             [this, control](float sample) noexcept {
                 return boardCore_.process(sample * control.drive, solverIterationLimit_);
@@ -164,7 +166,7 @@ private:
             || boardCore_.outputTailActive();
         instrumentFlushRemaining_ = active ? FilterRateConverter::kSpan : std::max(0, instrumentFlushRemaining_ - 1);
         if constexpr (SWARAXT_FILTER_DIAGNOSTICS != 0)
-            trace_.finalPluginOutput = out;
+            trace_.finalPluginOutput = static_cast<double>(out);
         return out;
     }
 
@@ -224,9 +226,9 @@ public:
         if (params_.boardCutoffCvVolts < 0.0)
         {
             const double modOct = static_cast<double>(params_.matrixCutoffOctaves);
-            const double musical = mapper_.mapCutoffHz(params_.cutoffHz,
-                                                        params_.keyTrack,
-                                                        params_.noteNumber,
+            const double musical = mapper_.mapCutoffHz(cutoff,
+                                                        static_cast<double>(params_.keyTrack),
+                                                        static_cast<double>(params_.noteNumber),
                                                         modOct);
             cutoff = mapper_.stageCutoffFromMusicalCutoff(musical);
         }

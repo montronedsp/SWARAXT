@@ -23,8 +23,6 @@
 #include <avr/pgmspace.h>
 
 #include "avrlib/op.h"
-#include "avrlib/random.h"
-#include "avrlib/string.h"
 
 #include "shruthi/patch.h"
 #include "shruthi/sequencer_settings.h"
@@ -50,24 +48,6 @@ uint8_t Parameter::Scale(uint8_t value_7bits) const {
     }
   }
   return scaled_value;
-}
-
-uint8_t Parameter::is_snapped(
-    uint8_t current_value,
-    uint8_t value_7bits) const {
-  uint8_t scaled_value = Scale(value_7bits);
-  int16_t delta;
-  if (unit == UNIT_INT8) {
-    delta = static_cast<int16_t>(static_cast<int8_t>(current_value)) - \
-        static_cast<int8_t>(scaled_value);
-  } else {
-    delta = static_cast<int16_t>(static_cast<uint8_t>(current_value)) - \
-        static_cast<uint8_t>(scaled_value);
-  }
-  if (delta < 0) {
-    delta = -delta;
-  }
-  return delta <= static_cast<uint8_t>(max_value - min_value) >> 5;
 }
 
 uint8_t Parameter::Clamp(uint8_t value) const {
@@ -107,131 +87,6 @@ uint8_t Parameter::Increment(
     }
   }
   return new_value;
-}
-
-uint8_t Parameter::RandomValue() const {
-  uint8_t range = max_value - min_value + 1;
-  uint8_t value = min_value;
-  // Handle two special cases: min = max ; and range = 256.
-  if (range == 0) {
-    if (max_value == min_value) {
-      return min_value;
-    } else {
-      return value;
-    }
-  }
-  while (value >= range) {
-    value -= range;
-  }
-  return value + min_value;
-}
-
-static const prog_uint16_t units_definitions[UNIT_LAST]
-    PROGMEM = {
-  0,               // UNIT_RAW_UINT8
-  0,               // UNIT_UINT8
-  0,               // UNIT_INT8
-  STR_RES_OFF,     // UNIT_BOOLEAN
-  STR_RES_NONE,    // UNIT_WAVEFORM
-  STR_RES_SQ1,     // UNIT_SUB_OSC_WAVEFORM
-  STR_RES_SUM,     // UNIT_OPERATOR
-  STR_RES_TRI,     // UNIT_LFO_WAVEFORM
-  0,               // UNIT_LFO_RATE
-  0,               // UNIT_INDEX
-  STR_RES_LFO_1,   // UNIT_MODULATION_SOURCE
-  STR_RES_PWM1,  // UNIT_MODULATION_DESTINATION
-  STR_RES_3,       // UNIT_ARPEGGIO_DIRECTION
-  STR_RES_EQUAL,   // UNIT_RAGA
-  0,               // UNIT_TEMPO_WITH_EXTERNAL_CLOCK
-  STR_RES__OFF,    // UNIT_MIDI_MODE
-  STR_RES_STP,     // UNIT_SEQUENCER_MODE
-  STR_RES_1_1,     // UNIT_SEQUENCER_DIVISION
-  STR_RES_SWING,   // UNIT_GROOVE_TEMPLATE
-  0,               // UNIT_ARPEGGIO_PATTERN
-  STR_RES_FREE,    // UNIT_LFO_RETRIGGER_MODE
-  STR_RES_SPLASH,  // UNIT_START_PAGE
-  0,               // UNIT_PAUSE
-  STR_RES__LPF,    // UNIT_FILTER_BOARD
-  STR_RES_LPF,     // UNIT_FILTER_1_MODE
-  STR_RES_SLP,     // UNIT_FILTER_2_MODE
-  STR_RES___OFF,   // UNIT_CV_OPERATOR
-  STR_RES_DISTRT,  // UNIT_FX_PROGRAM
-  STR_RES_LGF,     // UNIT_FILTER_FX_MODE
-  STR_RES_LP4,     // UNIT_FILTER_4P_MODE
-  STR_RES_LIQUID,  // UNIT_FILTER_4P_FLAVOUR
-  STR_RES_LP,      // UNIT_FILTER_SP_MODE
-};  // UNIT_LAST
-
-void Parameter::PrintValue(uint8_t value, char* buffer, uint8_t width) const {
-  ResourceId text = ResourcesManager::Lookup<uint16_t, uint8_t>(
-      units_definitions,
-      unit);
-  char prefix = '\0';
-  switch (unit) {
-    case UNIT_BOOLEAN:
-      if (value > 0) {
-        value = 1;
-      }
-      break;
-    case UNIT_INDEX:
-      value++;
-      break;
-    case UNIT_MODULATION_SOURCE:
-      if (width <= 4) {
-        text = STR_RES_LF1;
-      }
-      break;
-    case UNIT_MODULATION_DESTINATION:
-      if (width <= 4) {
-        text = STR_RES_PW1;
-      }
-      break;
-    case UNIT_LFO_RATE:
-      if (value >= 16) {
-        value = value - 16;
-      } else {
-        ++value;
-        prefix = 'x';
-      }
-      break;
-    case UNIT_LFO_WAVEFORM:
-      if (value >= LFO_WAVEFORM_WAVE_1) {
-        text = ResourceId{0};
-        value = value - LFO_WAVEFORM_WAVE_1 + 1;
-        prefix = '\x05';
-      }
-      break;
-    case UNIT_TEMPO_WITH_EXTERNAL_CLOCK:
-      if (value < 40) {
-        value = 0;
-        text = STR_RES_EXTERN;
-      }
-      break;
-    case UNIT_PAUSE:
-      if (value >= 16) {
-        value = value - 16;
-        prefix = 's';
-      }
-      break;
-    case UNIT_ARPEGGIO_PATTERN:
-      if (value == kNumArpeggiatorPatterns) {
-        value = 0;
-        text = STR_RES_SEQUENCER;
-      } else {
-        ++value;
-      }
-      break;
-  }
-  if (prefix) {
-    *buffer++ = prefix;
-    --width;
-  }
-  if (text) {
-    ResourcesManager::LoadStringResource(text + value, buffer, width);
-  } else {
-    int16_t v = (unit == UNIT_INT8) ? static_cast<int8_t>(value) : value;
-    UnsafeItoa<int16_t>(v, width, buffer);
-  }
 }
 
 static const prog_Parameter parameters[kNumParameters] PROGMEM = {

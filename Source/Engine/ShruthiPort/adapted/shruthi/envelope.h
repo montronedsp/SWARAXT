@@ -60,7 +60,7 @@ class Envelope {
     if (stage == DEAD) {
       value_ = 0;
     }
-    a_ = value_ >> 8;
+    a_ = static_cast<uint8_t>(value_ >> 8);
     b_ = stage_target_[stage];
     stage_ = stage;
     phase_ = 0;
@@ -84,12 +84,12 @@ class Envelope {
         uint16_t, uint8_t>(lut_res_env_portamento_increments, decay);
     stage_phase_increment_[RELEASE] = ResourcesManager::Lookup<
         uint16_t, uint8_t>(lut_res_env_portamento_increments, release);
-    stage_target_[DECAY] = sustain << 1;
+    stage_target_[DECAY] = static_cast<uint8_t>(sustain << 1);
     stage_target_[SUSTAIN] = stage_target_[DECAY];
   }
 
   uint8_t Render() {
-    phase_ += phase_increment_;
+    phase_ = static_cast<uint16_t>(phase_ + phase_increment_);
     if (phase_ < phase_increment_) {
       value_ = U8MixU16(a_, b_, 255);
       Trigger(++stage_);
@@ -98,7 +98,7 @@ class Envelope {
       uint8_t step = InterpolateSample(wav_res_env_expo, phase_);
       value_ = U8MixU16(a_, b_, step);
     }
-    return stage_ == SUSTAIN ? stage_target_[DECAY] : value_ >> 8;
+    return stage_ == SUSTAIN ? stage_target_[DECAY] : static_cast<uint8_t>(value_ >> 8);
   }
 
  private:

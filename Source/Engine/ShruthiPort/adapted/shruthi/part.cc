@@ -45,7 +45,7 @@ namespace shruthi {
 
 namespace {
 uint8_t TransposeSequencerNote(uint8_t note, int8_t transposition) {
-  int16_t transposed = static_cast<int16_t>(note) + transposition;
+  int transposed = note + transposition;
   while (transposed < 0) transposed += 12;
   while (transposed > 127) transposed -= 12;
   return static_cast<uint8_t>(transposed);
@@ -456,7 +456,7 @@ void Part::Clock(bool internal) {
   for (uint8_t i = 0; i < kNumLfos; ++i) {
     uint8_t rate = patch_.lfo[i].rate;
     if (rate < 16 && !host_lfo_sync_[i]) {
-      uint16_t limit = U8U8Mul(step_duration(), rate + 1);
+      const auto limit = static_cast<uint16_t>(step_duration() * (rate + 1));
       while (lfo_step_[i] >= limit) {
         lfo_step_[i] -= limit;
       }
@@ -613,7 +613,7 @@ void Part::ClockArpeggiator() {
   if (sequencer_settings_.mode() == SEQUENCER_MODE_ARP &&
       has_note && num_notes) {
     const uint8_t arp_range = ClampArpeggiatorRange(sequencer_settings_.arp_range);
-    // Update arepggiator note/octave counter.
+    // The signed cursors can cross either end of the held notes or octave range.
     if (num_notes == 1 && arp_range == 1) {
       // This is a corner case for the Up/down pattern code.
       // Get it out of the way.
@@ -623,7 +623,7 @@ void Part::ClockArpeggiator() {
       if (sequencer_settings_.arp_direction == ARPEGGIO_DIRECTION_RANDOM) {
         uint8_t random_byte = random_ != nullptr ? random_->state_msb() : 0;
         arp_octave_ = random_byte & 0xf;
-        arp_note_ = static_cast<int8_t>(random_byte >> 4);
+        arp_note_ = random_byte >> 4;
         while (arp_octave_ >= arp_range) {
           arp_octave_ -= arp_range;
         }
@@ -708,6 +708,14 @@ void Part::ClockArpeggiator() {
   }
 }
 
+int8_t Part::sequencerTransposition() {
+  if (pressed_keys_.size()) {
+    // A MIDI key relative to middle C ranges from -60 to +67.
+    seq_transposition_ = static_cast<int8_t>(pressed_keys_.most_recent_note().note - 60);
+  }
+  return seq_transposition_;
+}
+
 /* static */
 void Part::ClockSequencer() {
   uint8_t n = (arp_seq_step_ + sequencer_settings_.pattern_rotation) & 0x0f;
@@ -732,9 +740,7 @@ void Part::ClockSequencer() {
     } else {
     SequenceStep& step = sequencer_settings_.steps[n];
     if (step.gate()) {
-      int8_t transposition = pressed_keys_.size() ?
-          pressed_keys_.most_recent_note().note - 60 : seq_transposition_;
-      seq_transposition_ = transposition;
+      const int8_t transposition = sequencerTransposition();
       const uint8_t note = TransposeSequencerNote(step.note(), transposition);
       if (!step.legato()) {
         StopSequencerArpeggiatorNotes();
@@ -884,9 +890,8 @@ void Part::UpdateLfoRate(uint8_t i) {
   if (patch_.lfo[i].rate < 16) {
     phase_increment = 0;
   } else {
-    int16_t rate = patch_.lfo[i].rate;
-    rate += voice_.modulation_destination(MOD_DST_LFO_1 + i);
-    rate -= 32;
+    const auto destination = static_cast<uint8_t>(MOD_DST_LFO_1 + i);
+    int rate = patch_.lfo[i].rate + voice_.modulation_destination(destination) - 32;
     if (rate < 0) {
       rate = 0;
     } else if (rate >= 128) {
@@ -902,47 +907,13 @@ void Part::UpdateLfoRate(uint8_t i) {
       patch_.lfo[i].retrigger_mode);
 }
 
-const prog_uint8_t filter_modes[15] PROGMEM = {
-  2, 10, 1, 9, 8, 11, 13, 0, 7, 14, 12, 3, 5, 6, 4
-};
-
-/* static */
-uint8_t Part::blinky_eyes() {
-  uint8_t blinky = 0;
-  if (running() && sequencer_settings_.mode() != SEQUENCER_MODE_STEP) {
-    if (!(arp_seq_step_ & 3)) {
-      blinky = 0xc0;
-    }
-  } else if (modulation_source(0, MOD_SRC_WHEEL) > 224) {
-    uint8_t i = kModulationMatrixSize - 1;
-    uint8_t wheel_mod = patch_.modulation_matrix.modulation[i].source;
-    wheel_mod = voice_.modulation_source(wheel_mod);
-    if (wheel_mod >= 0xc0) {
-      blinky = 0x80;
-    } else if (wheel_mod < 0x40) {
-      blinky = 0x40;
-    }
-  } else if (patch_.filter_resonance > 56) {
-    blinky = 0xc0;
-  }
-  return blinky;
-}
-
-/* static */
-uint8_t Part::four_pole_routing_byte() {
-  uint8_t byte = pgm_read_byte(filter_modes + patch_.filter_1_mode_);
-  byte |= U8ShiftLeft4(patch_.filter_2_mode_);
-  byte |= blinky_eyes();
-  return byte;
-}
-
 /* static */
 void Part::ProcessBlockInternal(bool render_audio) {
   if (sequencer_settings_.internal_clock()) {
     clock_.Tick();
     if (clock_.Wrap(swing_amount_)) {
       const auto groove = ResourcesManager::Lookup<uint16_t, uint8_t>(
-          LUT_RES_GROOVE_SWING + sequencer_settings_.seq_groove_template,
+          static_cast<ResourceId>(LUT_RES_GROOVE_SWING + sequencer_settings_.seq_groove_template),
           arp_seq_step_ & 0x0f);
       const auto entry = SignedByteFromBits(static_cast<uint8_t>(groove));
       const auto swing = S8U8MulShift8(entry, sequencer_settings_.seq_groove_amount);
@@ -960,9 +931,10 @@ void Part::ProcessBlockInternal(bool render_audio) {
 
   // Update the modulation speed if some of the LFO FM parameters have changed.
   for (uint8_t i = 0; i < kNumLfos; ++i) {
-    if (previous_lfo_fm_[i] !=
-       voice_.modulation_destination(MOD_DST_LFO_1 + i)) {
-      previous_lfo_fm_[i] = voice_.modulation_destination(MOD_DST_LFO_1 + i);
+    const auto destination = static_cast<uint8_t>(MOD_DST_LFO_1 + i);
+    const auto modulation = voice_.modulation_destination(destination);
+    if (previous_lfo_fm_[i] != modulation) {
+      previous_lfo_fm_[i] = modulation;
       UpdateLfoRate(i);
     }
   }
@@ -1080,7 +1052,7 @@ void Part::InternalNoteOnFromInput(uint8_t note, uint8_t velocity) {
   if (system_settings_.midi_out_mode >= MIDI_OUT_1_0) {
     input_pitch_[note] = resolved.word;
     input_pitch_valid_[note] = 1;
-    poly_allocator_.set_size(system_settings_.midi_out_mode - MIDI_OUT_1_0 + 1);
+    setPolyChainSize();
     if (poly_allocator_.NoteOn(note) == 0) {
       voice_.NoteOn(resolved.word, velocity, 0, true);
       voice_.set_bass_note(0);
@@ -1116,13 +1088,18 @@ void Part::InternalNoteOnFromInput(uint8_t note, uint8_t velocity) {
   }
 }
 
-/* static */
+void Part::setPolyChainSize() {
+  // The contiguous chain modes select one through eight voices.
+  const auto voices = static_cast<uint8_t>(system_settings_.midi_out_mode - MIDI_OUT_1_0 + 1);
+  poly_allocator_.set_size(voices);
+}
+
 void Part::InternalNoteOn(uint8_t note, uint8_t velocity) {
   midi_dispatcher_->OnInternalNoteOn(note, velocity);
 
   if (system_settings_.midi_out_mode >= MIDI_OUT_1_0) {
     // Polyphonic mode.
-    poly_allocator_.set_size(system_settings_.midi_out_mode - MIDI_OUT_1_0 + 1);
+    setPolyChainSize();
     if (poly_allocator_.NoteOn(note) == 0) {
       voice_.NoteOn(Tune(note), velocity, 0, true);
       voice_.set_bass_note(0);
@@ -1154,7 +1131,7 @@ void Part::InternalNoteOnWithPitch(uint8_t note, uint8_t velocity, uint16_t pitc
     pitch = 128;
 
   if (system_settings_.midi_out_mode >= MIDI_OUT_1_0) {
-    poly_allocator_.set_size(system_settings_.midi_out_mode - MIDI_OUT_1_0 + 1);
+    setPolyChainSize();
     if (poly_allocator_.NoteOn(note) == 0) {
       voice_.NoteOn(pitch, velocity, 0, true);
       voice_.set_bass_note(0);
@@ -1192,9 +1169,7 @@ void Part::clockSequencerScale(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
   if (!step.gate())
     return;
-  int8_t transposition = pressed_keys_.size() ?
-      pressed_keys_.most_recent_note().note - 60 : seq_transposition_;
-  seq_transposition_ = transposition;
+  const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   int degree = scale_degrees_[step_index & 15];
   const auto* tuning = static_cast<const swaraxt::tuning::PublishedTuning*>(scale_tuning_);
@@ -1233,9 +1208,7 @@ void Part::clockSequencerQuantizedCv(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
   if (!step.gate())
     return;
-  int8_t transposition = pressed_keys_.size() ?
-      pressed_keys_.most_recent_note().note - 60 : seq_transposition_;
-  seq_transposition_ = transposition;
+  const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   const int32_t units = swaraxt::FreeCvPitch::clampUnits(
       free_cv_units_[step_index & 15]
@@ -1274,9 +1247,7 @@ void Part::clockSequencerFreeCv(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
   if (!step.gate())
     return;
-  int8_t transposition = pressed_keys_.size() ?
-      pressed_keys_.most_recent_note().note - 60 : seq_transposition_;
-  seq_transposition_ = transposition;
+  const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   const int32_t units = free_cv_units_[step_index & 15]
       + static_cast<int32_t>(transposition) * swaraxt::FreeCvPitch::kUnitsPerSemitone;
@@ -1310,7 +1281,7 @@ void Part::InternalNoteOff(uint8_t note) {
 
   if (system_settings_.midi_out_mode >= MIDI_OUT_1_0) {
     // Polyphonic mode.
-    poly_allocator_.set_size(system_settings_.midi_out_mode - MIDI_OUT_1_0 + 1);
+    setPolyChainSize();
     if (poly_allocator_.NoteOff(note) == 0) {
       clearInputPitch(note);
       voice_.NoteOff();

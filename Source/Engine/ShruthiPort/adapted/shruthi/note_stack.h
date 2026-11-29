@@ -78,8 +78,8 @@ class NoteStack {
   }
   const NoteEntry& played_note(uint8_t index) const {
     uint8_t current = root_ptr_;
-    index = size_ - index - 1;
-    for (uint8_t i = 0; i < index; ++i) {
+    const auto newer_notes = static_cast<uint8_t>(size_ - 1 - index);
+    for (int i = 0; i < newer_notes; ++i) {
       current = pool_[current].next_ptr;
     }
     return pool_[current];

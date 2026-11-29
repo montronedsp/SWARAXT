@@ -844,7 +844,7 @@ void SwaraXtEngine::updateFilterFromShruthi()
     p.matrixCutoffOctaves = trackingTrim;
     p.noteNumber = controlNote;
     p.drive = 1.0f;
-    const double extraOctaves = p.matrixCutoffOctaves;
+    const double extraOctaves = static_cast<double>(p.matrixCutoffOctaves);
     // Transport every native byte directly to the board CV domain; the panel-Hz
     // clamp is not authority for hardware cutoff reconstruction.
     // The knob's sub-semitone remainder joins the firmware byte here (Classic path only;
