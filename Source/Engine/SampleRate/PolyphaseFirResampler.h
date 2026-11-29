@@ -50,7 +50,7 @@ class PolyphaseFirResampler {
         design(stopbandDb_, requestedCutoff_);
     }
 
-    void reset() noexcept;
+    void reset(float previousInput = 0.0f) noexcept;
     void setStep(double internalRate, double hostRate) noexcept;
     void push(float sample) noexcept;
     // Grows with the whole-sample phase debt, exactly like the Hermite reader.
@@ -63,6 +63,7 @@ class PolyphaseFirResampler {
     int queueTargetSize() const noexcept { return kTaps + 8; }
     float readInterpolated() noexcept;
     int size() const noexcept { return size_; }
+    bool isConstant(float level) const noexcept;
     // Discard sounding history without moving either cursor or the fractional phase.
     void silenceQueuedAudio() noexcept;
 
@@ -181,7 +182,7 @@ void PolyphaseFirResampler<T, P, I>::design(double stopbandDb, double cutoffNyqu
 }
 
 template <int T, int P, bool I>
-void PolyphaseFirResampler<T, P, I>::reset() noexcept
+void PolyphaseFirResampler<T, P, I>::reset(float previousInput) noexcept
 {
     data_.fill(0.0f);
     readIndex_ = 0;
@@ -189,10 +190,18 @@ void PolyphaseFirResampler<T, P, I>::reset() noexcept
     size_ = 0;
     fraction_ = 0.0;
 
-    // Silent causal history preserves the complete attack and gives the same
-    // T/2 delay at startup and during streaming. No unreported lookahead.
+    // Causal history preserves the same T/2 delay at startup and during streaming.
+    // A retired FX bias resumes with its established constant history.
     for (int i = 0; i < kTaps - 1; ++i)
-        push(0.0f);
+        push(previousInput);
+}
+
+template <int T, int P, bool I>
+bool PolyphaseFirResampler<T, P, I>::isConstant(float level) const noexcept
+{
+    for (int i = 0; i < size_; ++i)
+        if (at(i) != level) return false;
+    return size_ >= minimumReadableSize();
 }
 
 template <int T, int P, bool I>

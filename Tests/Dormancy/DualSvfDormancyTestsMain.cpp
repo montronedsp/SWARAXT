@@ -175,12 +175,17 @@ ReleaseResult release(int route, int fx, double rate, int size, int offCode, boo
         }
         process(*p, b, m, &result.trace); if (control) process(*control, c, cm);
         const bool asleep = p->engineForTests().dormantForTests();
+        const bool terminalBias = p->engineForTests().terminalFxBiasForTests();
         if (asleep && result.sleepHost < 0) result.sleepHost = pos + size;
         for (int i = 0; i < size; ++i) {
             const float y = b.getSample(0, i); check(std::isfinite(y), "release/FX/DC output remains finite"); result.peak = std::max(result.peak, std::abs(static_cast<double>(y)));
             if (control && !bits(y, c.getSample(0, i))) {
                 maximumDifference = std::max(maximumDifference, std::abs(static_cast<double>(y) - c.getSample(0, i)));
-                if (!(asleep && y == 0 && std::abs(c.getSample(0, i)) <= dcThreshold)) {
+                // A proven constant window can differ by FIR rounding and the
+                // final pole residual. Musical history still compares bitwise.
+                const bool settled = asleep && y == 0 && std::abs(c.getSample(0, i)) <= dcThreshold;
+                const bool constantWindow = terminalBias && std::abs(y - c.getSample(0, i)) < 2.e-6f;
+                if (!settled && !constantWindow) {
                     if (firstMismatch < 0) { firstMismatch = pos + i; std::printf("First mismatch host=%d output=%.9g continuous=%.9g nativeDrain=%lld drainInput=%.9g\n", firstMismatch, y, c.getSample(0, i), static_cast<long long>(result.trace.firstDrain), result.trace.drainInput); }
                     ++mismatches;
                 }
@@ -436,6 +441,177 @@ void envelopeGateContracts() {
         check(Access::tail(a->engineForTests()), "wheel-scaled gates and autonomous envelope retriggers cannot falsely prove silence");
     }
 }
+
+void retriggerDuringTerminalBias()
+{
+    for (const bool dual : {false, true})
+    {
+        auto processor = std::make_unique<SwaraXtAudioProcessor>();
+        setup(*processor, 1, 1);
+        processor->setExperimentalSvfEnabled(dual);
+        set(*processor, IDs::dspFxParam1, 127);
+        set(*processor, IDs::dspFxParam2, 63);
+        constexpr int rate = 48000;
+        constexpr int frames = 64;
+        processor->prepareToPlay(rate, frames);
+        juce::AudioBuffer<float> audio(2, frames);
+        juce::MidiBuffer midi;
+        midi.ensureSize(4096);
+        midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+        auto& engine = processor->engineForTests();
+        bool duringRetirement = false;
+        for (int pos = 0; pos < rate * 4; pos += frames)
+        {
+            if (pos == rate / 4 / frames * frames)
+                midi.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+            process(*processor, audio, midi);
+            if (engine.terminalFxBiasForTests() && !engine.dormantForTests())
+            {
+                duringRetirement = true;
+                break;
+            }
+        }
+        check(duringRetirement, "retrigger fixture observes bias retirement before dormancy");
+        midi.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(110)), 17);
+        process(*processor, audio, midi);
+        check(!engine.dormantForTests() && !engine.terminalFxBiasForTests()
+              && audio.getMagnitude(0, 0, 17) < 3.e-5f,
+              "retrigger cancels retirement without discarding or exposing queued output");
+        float peak = 0.0f;
+        for (int i = 0; i < 96; ++i)
+        {
+            process(*processor, audio, midi);
+            peak = std::max(peak, audio.getMagnitude(0, 0, frames));
+        }
+        check(peak > .01f, "note during bias retirement remains audible");
+        processor.reset();
+        messages();
+    }
+}
+
+void feedbackDelayRetirement()
+{
+    auto processor = std::make_unique<SwaraXtAudioProcessor>();
+    processor->setCurrentProgram(0);
+    set(*processor, IDs::dspFxProgram, 7);
+    set(*processor, IDs::dspFxParam1, 127);
+    set(*processor, IDs::dspFxParam2, 63);
+    constexpr int rate = 48000, frames = 256;
+    processor->prepareToPlay(rate, frames);
+    auto& engine = processor->engineForTests();
+    juce::AudioBuffer<float> audio(2, frames);
+    juce::MidiBuffer midi;
+    midi.ensureSize(4096);
+    const int on = (rate + frames - 1) / frames;
+    const int off = on + (10 * rate + frames - 1) / frames;
+    const int end = off + (6 * rate + frames - 1) / frames;
+    for (int block = 0; block < end; ++block)
+    {
+        if (block == on)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+        if (block == off)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+        process(*processor, audio, midi);
+    }
+    check(engine.dormantForTests() && engine.terminalFxBiasForTests()
+          && audio.getMagnitude(0, 0, frames) == 0.0f,
+          "a mixed fixed-point Classic feedback delay reaches exact dormant silence");
+    const auto nativeBefore = engine.cpuProfileForTests().nativeBlocksRendered;
+    set(*processor, IDs::dspFxParam2, 32);
+    process(*processor, audio, midi);
+    check(!engine.dormantForTests() && engine.cpuProfileForTests().nativeBlocksRendered > nativeBefore,
+          "an FX edit wakes the retired delay and adopts the new control");
+    processor.reset();
+    messages();
+}
+
+void terminalBiasContracts()
+{
+    retriggerDuringTerminalBias();
+    feedbackDelayRetirement();
+    // These effects both emit a nonzero integer code under exact zero input.
+    // Their immediate post-panic response is legitimate. The handoff two
+    // seconds later must not create another transient or keep DSP awake.
+    for (const double rate : {8000., 48000., 384000.})
+        for (const bool dual : {false, true})
+            for (const int fx : {1, 16})
+            {
+                auto processor = std::make_unique<SwaraXtAudioProcessor>();
+                setup(*processor, 1, fx);
+                processor->setExperimentalSvfEnabled(dual);
+                set(*processor, IDs::dspFxParam1, 127);
+                set(*processor, IDs::dspFxParam2, 63);
+                constexpr int blockSize = 256;
+                processor->prepareToPlay(rate, blockSize);
+                juce::AudioBuffer<float> audio(2, blockSize);
+                juce::MidiBuffer midi;
+                midi.ensureSize(4096);
+                const int off = static_cast<int>(rate / 4) / blockSize * blockSize;
+                const int wake = off + static_cast<int>(rate * 4.5) / blockSize * blockSize;
+                float held = 0.0f;
+                float late = 0.0f;
+                float recovered = 0.0f;
+                double lateEnergy = 0.0;
+                auto& engine = processor->engineForTests();
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+                constexpr int irregular[] {1, 113, 31, 251, 64};
+                int partition = 0;
+                for (int pos = 0; pos < wake; )
+                {
+                    if (pos == off)
+                        midi.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+                    const int limit = pos < off ? off : wake;
+                    const int count = std::min(limit - pos,
+                        rate == 48000.0 ? irregular[partition++ % 5] : blockSize);
+                    audio.setSize(2, count, false, false, true);
+                    process(*processor, audio, midi);
+                    const auto* samples = audio.getReadPointer(0);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        if (pos < off)
+                            held = std::max(held, std::abs(samples[i]));
+                        const double elapsed = (pos + i - off) / rate;
+                        if (elapsed >= 2.0 && elapsed < 3.0)
+                        {
+                            late = std::max(late, std::abs(samples[i]));
+                            lateEnergy += static_cast<double>(samples[i]) * samples[i] / rate;
+                        }
+                    }
+                    pos += count;
+                }
+                std::printf("Terminal FX bank=%s fx=%d rate=%.0f latePeak=%.9g energy=%.9g dormant=%d\n",
+                            dual ? "Dual" : "Classic", fx, rate, late, lateEnergy,
+                            engine.dormantForTests() ? 1 : 0);
+                check(held > .01f, "terminal FX fixture sounds before CC120");
+                // A zero-input DC step can leave 1.6e-5 at two seconds.
+                // The bound admits that decay and detects a new drainage step.
+                check(late < 3.e-5f && lateEnergy < 9.e-10,
+                      "terminal FX bias does not produce a second transient");
+                check(engine.dormantForTests() && audio.getMagnitude(0, 0, audio.getNumSamples()) == 0.f,
+                      "settled nonzero terminal FX bias reaches exact dormant silence");
+                const auto nativeBefore = engine.cpuProfileForTests().nativeBlocksRendered;
+                audio.setSize(2, blockSize, false, false, true);
+                set(*processor, IDs::master, .8f);
+                process(*processor, audio, midi);
+                check(engine.cpuProfileForTests().nativeBlocksRendered == nativeBefore
+                      && audio.getMagnitude(0, 0, blockSize) == 0.f,
+                      "changing master over a retired bias requires no native audio rendering or output step");
+                midi.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(110)), 17);
+                for (int i = 0; i < 48; ++i)
+                {
+                    process(*processor, audio, midi);
+                    if (i == 0)
+                        check(audio.getMagnitude(0, 0, 17) == 0.0f && std::abs(audio.getSample(0, 17)) < 2.e-6f,
+                              "wake has no pre-event output or bias step at Note On");
+                    recovered = std::max(recovered, audio.getMagnitude(0, 0, blockSize));
+                }
+                check(recovered > .01f && !engine.dormantForTests(), "retrigger resumes a retired FX path");
+                check(processor->getLatencySamples() == static_cast<int>(std::ceil(384 * rate / nativeRate)),
+                      "terminal FX retirement preserves fixed PDC");
+                processor.reset();
+                messages();
+            }
+}
 }
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init; std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -444,17 +620,19 @@ int main(int argc, char** argv) {
 #endif
     const std::string mode = argc > 1 ? argv[1] : "contracts";
     if (argc > 2) { artifacts = argv[2]; std::filesystem::create_directories(artifacts); }
-    if (mode != "guard" && mode != "fx" && mode != "fx-export" && mode != "clock" && mode != "modulation" && mode != "edit") for (int route = 0; route < 3; ++route) release(route, 0, 48000, 64, 0, true, true);
+    if (mode != "guard" && mode != "fx" && mode != "fx-export" && mode != "clock" && mode != "modulation" && mode != "edit" && mode != "terminal") for (int route = 0; route < 3; ++route) release(route, 0, 48000, 64, 0, true, true);
     if (mode == "contracts") {
         fifoAndFirmwareGuard(); exactVcaGate(); longReleaseAndSwitches(); wakeContracts(); partitionContracts(); cancellationAndFxPrograms(); internalClockContracts(); autonomousVcaContract(); envelopeGateContracts(); drainingControlEditContract();
         for (int fx : {3, 6, 7, 8}) release(2, fx, 48000, 64, 0, false, true);
         for (int code : {120, 123}) release(1, 0, 48000, 64, code, true, true);
+        terminalBiasContracts();
     } else if (mode == "guard") fifoAndFirmwareGuard();
     else if (mode == "fx") release(2, 6, 48000, 64, 0, false, true);
     else if (mode == "fx-export") release(2, 6, 48000, 64, 0, false, false);
     else if (mode == "clock") internalClockContracts();
     else if (mode == "modulation") autonomousVcaContract();
     else if (mode == "edit") drainingControlEditContract();
+    else if (mode == "terminal") terminalBiasContracts();
     else check(mode == "repro", "known fixture mode");
     messages(); check(heapOperations == 0, "no callback allocation, reallocation or free");
 #if defined(_MSC_VER) && defined(_DEBUG)

@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace juce {
@@ -317,6 +318,7 @@ class SwaraXtEngine {
     bool dormantForTests() const noexcept { return dormant_; }
     bool drainingForTests() const noexcept { return drainingToDormant_; }
     bool dcDrainingForTests() const noexcept { return dcDrainingToDormant_; }
+    bool terminalFxBiasForTests() const noexcept { return terminalFxBias_.has_value(); }
     void setDormancyEnabledForTests(bool enabled) noexcept
     {
         dormancyEnabledForTests_ = enabled;
@@ -369,6 +371,7 @@ class SwaraXtEngine {
     float processSelectedFilterSample(float mixer, float vcaTarget) noexcept;
     float selectedFilterVca() const noexcept;
     bool selectedFilterTailActive() const noexcept;
+    bool firmwareVcaStaysClosed() const noexcept;
     void updateBoardAtBlockBoundary() noexcept;
     void resetBoardState() noexcept;
     bool boardRequiresAudio() const noexcept;
@@ -507,6 +510,7 @@ class SwaraXtEngine {
 
     HostRateConverter internalQueue_ SWARAXT_SRC_CONVERTER_INIT;
     DcBlocker dcBlocker_;
+    std::optional<float> terminalFxBias_; // Proven post-DAC level before the settled master gain.
     // Host samples of Classic FX-Off SRC flush still requiring DC protection.
     // Dual and FX-active paths keep this armed; it counts down only while the
     // selected path is Classic with effects genuinely inactive.

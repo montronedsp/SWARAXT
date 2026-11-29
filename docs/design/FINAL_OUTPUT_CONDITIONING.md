@@ -34,3 +34,37 @@ Long native-stage traces show exact filter closure during distortion and pitch t
 The physical trial eliminated the Classic step at the drainage handoff and reached exact final silence in all six twelve-second test cases. The slower C1 decay raised the two-to-three-second peak in Dual and increased native rendering time in Classic. Its effects on the approved FX sound and lifecycle still require separate admission. The draft contains the panic lifecycle correction with the existing DAC reconstruction and final protection.
 
 The candidate removes the raw bypass branch and its per-sample blocker reset. The one-millisecond de-click stores the previous host value and uses a countdown while active. It adds no buffer and introduces no host delay. [Acceptance contract](../audits/OUTPUT_SAFETY_CONTRACT.md)
+
+## Retiring a constant effect output
+
+The qualified starting revision `006a891292de7bc58fa8c94b763da72e31a2ed54`
+used the board's quiet timer for Classic drainage. Distortion could keep emitting a
+nonzero code after the VCA closed. Replacing that stream with zeros injected a second
+step into the host pole. Dual kept processing the same code because its dormancy check
+required exact zero output.
+
+Both paths now require exact zero before feeding zero-input SRC drainage. For a nonzero
+terminal level, the voice must be quiet, the filter and any Dual compensation history
+settled, and the effect at a proven zero-input fixed point. The delay proof covers the
+whole active ring and the live smoothing state. Individual ring codes may differ
+when each reproduces itself and the decoded values leave the smoother fixed.
+Dormant advancement copies those codes at their original decimated write times,
+preserving the history used after a control edit or retrigger. The comb and pitch proofs also cover
+hidden history. A constant output measurement alone cannot establish those conditions.
+Recording, valid loop playback, pending echoes, autonomous excitation and changing
+controls continue through the normal render path.
+
+The SRC must contain a uniform live window before the host pole receives the exact
+constant. Phase-dependent rounding in floating-point interpolation then cease to extend
+settlement. The pole keeps its recurrence until the residual reaches `1e-7`. Dormant
+wake seeds the usual FIR prehistory and pole input reference from the established
+level. It adds no samples to the queue or to host latency. While dormant, the eligible
+FX clocks advance at the existing 40-sample control cadence.
+
+A finite ramp to zero still excites the pole. For bias `b`, pole coefficient `p`, and
+an `N`-sample linear ramp, its peak contribution is
+`abs(b) * (1 - p^N) / (N * (1 - p))`. A 0.1 FS bias would require roughly 38 minutes
+at 0.7 Hz to keep the ramp below `1e-5` FS. Coordinated retirement avoids that tail.
+The C1 coupling stage remains a documented hardware-model difference. The separate
+C1 experiment changed 20 of 22 integrated FX references and serves as a circuit
+comparison. This retirement leaves the active FX transfer unchanged.

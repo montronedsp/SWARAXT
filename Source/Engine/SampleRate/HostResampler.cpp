@@ -19,9 +19,9 @@ void DcBlocker::prepare(double sampleRate) noexcept
     reset();
 }
 
-void DcBlocker::reset() noexcept
+void DcBlocker::reset(float previousInput) noexcept
 {
-    x1_ = 0.0f;
+    x1_ = previousInput;
     y1_ = 0.0f;
 }
 

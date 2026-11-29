@@ -138,10 +138,56 @@ void parityTests()
     std::cout << "Filter/DCA/16 FX/5 routes/control histories: " << cases << " PASS, max diff=0\n";
     std::cout << "Delay FX use the corrected >= ring overlay, not the firmware strict > guard cell.\n";
 }
+
+void constantStateTests()
+{
+    int cases = 0;
+    for (const auto effect : {Effect::distortion, Effect::pitch, Effect::combPositive, Effect::combNegative,
+                             Effect::delay, Effect::delayFeedback, Effect::delayDub,
+                             Effect::crushDelayFeedback, Effect::crushDelayDub,
+                             Effect::delay16, Effect::delay12, Effect::delay8, Effect::delay3_16})
+        for (const std::uint8_t cv : {std::uint8_t{0}, std::uint8_t{127}, std::uint8_t{254}})
+            for (const std::uint8_t tempo : {std::uint8_t{40}, std::uint8_t{120}, std::uint8_t{240}})
+            {
+                BoardEffects continuous;
+                continuous.reset(effect == Effect::pitch);
+                require(continuous.hasConstantZeroInputState(effect, cv, 252, tempo),
+                        "zero input has a fixed effect state");
+                auto advanced = continuous;
+                for (int block = 0; block < 167; ++block)
+                {
+                    Block zero {};
+                    continuous.process(zero, effect, cv, 252, tempo);
+                    advanced.advanceConstantZeroInputState(effect, cv, tempo);
+                }
+                // Re-excite both objects to observe the advanced pointers,
+                // pitch phase and decimation state through the real algorithm.
+                for (int block = 0; block < 2400; ++block)
+                {
+                    Block input {};
+                    if (block < 30) input[7] = 599;
+                    auto reference = input;
+                    continuous.process(reference, effect, cv, 252, tempo);
+                    advanced.process(input, effect, cv, 252, tempo);
+                    require(reference == input, "retired effect resumes bit-identically after fixed-state advancement");
+                }
+                ++cases;
+            }
+
+    BoardEffects delay;
+    Block impulse {};
+    impulse.fill(-2047);
+    delay.process(impulse, Effect::delay, 254, 252, 120);
+    require(!delay.hasConstantZeroInputState(Effect::delay, 254, 252, 120),
+            "a pending echo prevents fixed-state retirement");
+    require(!delay.hasConstantZeroInputState(Effect::looper, 0, 0, 120),
+            "looper recording and playback never use bias retirement");
+    std::cout << "FX fixed-state advancement and resumed output: " << cases << " PASS\n";
+}
 }
 int main()
 {
-    try { arithmeticTests(); resourceTests(); parityTests(); }
+    try { arithmeticTests(); resourceTests(); parityTests(); constantStateTests(); }
     catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
     return 0;
 }

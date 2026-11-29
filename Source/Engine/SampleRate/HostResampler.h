@@ -9,7 +9,7 @@ namespace swaraxt {
 class DcBlocker {
  public:
     void prepare(double sampleRate) noexcept;
-    void reset() noexcept;
+    void reset(float previousInput = 0.0f) noexcept;
     float process(float sample) noexcept;
 
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS)

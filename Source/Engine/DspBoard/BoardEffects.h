@@ -33,6 +33,10 @@ public:
     friend void delayWrapTests();
     bool hasRecordedLoop() const noexcept { return recordedLoop_; }
     bool loopPlaybackHeld() const noexcept { return loopPlaybackHeld_; }
+    bool hasConstantZeroInputState(Effect effect, std::uint8_t cv1, std::uint8_t cv2,
+                                   std::uint8_t tempo) const noexcept;
+    void advanceConstantZeroInputState(Effect effect, std::uint8_t cv1,
+                                       std::uint8_t tempo) noexcept;
 private:
     void distortion(Block&, std::uint8_t, std::uint8_t) noexcept;
     void crush(Block&, std::uint8_t, std::uint8_t) noexcept;

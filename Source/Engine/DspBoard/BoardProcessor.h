@@ -19,6 +19,8 @@ public:
     const BoardInputModel& inputModel() const noexcept { return input_; }
     static double tailSeconds(const BoardControl& controls) noexcept;
     bool needsAudio(const BoardControl& controls) const noexcept;
+    bool canRetireBias(const BoardControl& controls) const noexcept;
+    void advanceRetiredBias(const BoardControl& controls) noexcept;
 private:
     void processEffects(Block& samples, const BoardControl& controls) noexcept;
     void observeTail(const FloatBlock& samples, const BoardControl& controls, bool driven) noexcept;
