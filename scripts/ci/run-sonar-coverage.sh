@@ -23,6 +23,9 @@ targets=(
     SwaraXTSequencePackExactTests SwaraXTQuantizedCvTests SwaraXTMidiInputTuningTests
     SwaraXTMidiCcNrpnAuthorityTests SwaraXTMidiLifecycleTests SwaraXTPublicationStressTests
     SwaraBoardGuiTests
+    SwaraXTPlaybackRegressionTests SwaraXTBooleanParameterTests SwaraXTSequenceNotificationTests
+    SwaraXTControlIntegrityTests SwaraXTCurrentStateContractTests SwaraXTFilterQualityOwnershipTests
+    SwaraXTDspControlRegressionTests SwaraXTHostSrcExactParityTests SwaraBoardIntegrationTests
 )
 # Additional modes exercise restore stage rollback and post-render MIDI delivery.
 tests=("${targets[@]}"
@@ -30,6 +33,9 @@ tests=("${targets[@]}"
     SwaraXTRestoreCompletion-root SwaraXTRestoreCompletion-allocation
     SwaraXTRestoreCompletion-admission SwaraXTSequencerMidi-post-render
     SwaraXTHostRestoreFault-{decode,tuning,snapshot,parameter,sequence,post,metadata}
+    SwaraXTControlIntegrity_{arp,parity,factory-import,upstream,files}
+    SwaraXTControlIntegrity_{files-write-failure,files-publish-failure,linkFailure,cleanupFailure,partial-writeFailure}
+    SwaraXTStepSourceRegression SwaraXTInputModeRegression SwaraXTMidiOutputLifecycle
 )
 # Selected tests run multiple threads inside a single CTest process.
 coverage_flags="-g1 -O0 --coverage -fprofile-update=atomic"
