@@ -4,8 +4,21 @@
 set -euo pipefail
 : "${RUNNER_TEMP:?}" "${GITHUB_SHA:?}" "${REVIEWED_SHA:?}" "${GITHUB_WORKSPACE:?}"
 [[ "$GITHUB_ACTIONS" == true && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
-base=5ea04adbca92503e76df60cbc17000aa80af91e3
-tree=77dbb03debb8bd25973135c49783fe94439c684d
+baseline_profile=${DIFFERENTIAL_BASELINE:-dc-final-r-v1}
+case "$baseline_profile" in
+    dc-final-r-v1)
+        base=5ea04adbca92503e76df60cbc17000aa80af91e3
+        tree=77dbb03debb8bd25973135c49783fe94439c684d
+        ;;
+    clean-pr58-v1)
+        base=3efbf61f51794b408bcda9414c8fee02d1e12fa2
+        tree=606ba25d08ecf213bc3947de08b35fe5d5bc4dc7
+        ;;
+    *)
+        printf 'Unknown differential baseline %s\n' "$baseline_profile" >&2
+        exit 1
+        ;;
+esac
 root="$RUNNER_TEMP/arith-differential"
 evidence="$root/evidence"
 mkdir -p "$evidence"
@@ -13,6 +26,7 @@ cd "$GITHUB_WORKSPACE"
 [[ "$(git rev-parse HEAD)" == "$REVIEWED_SHA" && "$base" != "$REVIEWED_SHA" ]]
 [[ "$(git rev-parse "$base^{tree}")" == "$tree" ]]
 git merge-base --is-ancestor "$base" "$REVIEWED_SHA"
+printf '%s\n' "$baseline_profile" > "$evidence/baseline-profile.txt"
 git diff --exit-code "$base" HEAD -- Tests/DcAudit/OutputConditioningCapture.cpp \
     Tests/DspBoard/DelayWrapTests.cpp Tests/DspBoard/AlgorithmTests.cpp \
     Source/Engine/ShruthiPort/adapted/avrlib/random.h \

@@ -10,9 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact reviewed ARITH revision
+        description: Exact reviewed candidate revision
         required: true
         type: string
+      comparison_baseline:
+        description: Immutable comparison baseline
+        required: true
+        type: choice
+        default: dc-final-r-v1
+        options: [dc-final-r-v1, clean-pr58-v1]
 permissions:
   contents: read
 jobs:
@@ -21,6 +27,7 @@ jobs:
     timeout-minutes: 150
     env:
       REVIEWED_SHA: ${{ inputs.source_sha }}
+      DIFFERENTIAL_BASELINE: ${{ inputs.comparison_baseline || 'dc-final-r-v1' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -36,7 +43,7 @@ jobs:
           test "$REVIEWED_SHA" = "$GITHUB_SHA"
           python -m pip install --only-binary :all: --require-hashes -r scripts/ci/requirements-frontend.txt
           bash scripts/ci/setup-linux.sh gcc
-      - name: Compare DC-FINAL-R and candidate captures
+      - name: Compare the selected immutable baseline and candidate captures
         shell: bash
         run: xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh bash scripts/ci/run-arith-differential.sh
       - name: Retain source identities, terminal tests, paired hashes and discrepancies
