@@ -661,7 +661,9 @@ if(MSVC)
         ENVIRONMENT "ASAN_OPTIONS=halt_on_error=1"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${swara_tuning_compiler_directory}")
 endif()
-target_compile_definitions(SwaraXTScaleSequencerTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+target_compile_definitions(SwaraXTScaleSequencerTests PRIVATE
+    JUCE_MODAL_LOOPS_PERMITTED=1 SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS=1
+    SWARAXT_ENABLE_SEQUENCE_NOTIFICATION_TESTS=1)
 swaraxt_add_plugin_console_test(SwaraXTQuantizedCvTests Sequencer/QuantizedCvTestsMain.cpp)
 target_compile_definitions(SwaraXTQuantizedCvTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
 swaraxt_add_plugin_console_test(SwaraXTMidiInputTuningTests Sequencer/MidiInputTuningTestsMain.cpp)

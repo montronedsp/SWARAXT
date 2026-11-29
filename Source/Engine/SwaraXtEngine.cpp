@@ -248,17 +248,20 @@ void SwaraXtEngine::touchModulationRates() noexcept
 
 void SwaraXtEngine::applyParameters()
 {
-    auto sequence = appliedSequence_;
-    auto revision = appliedSequenceRevision_;
+    SequenceSnapshot sequence;
+    uint32_t revision;
     captureSequence(sequence, revision);
     applyParameters(sequence, revision);
 }
 
 bool SwaraXtEngine::captureSequence(SequenceSnapshot& sequence, uint32_t& revision) const noexcept
 {
+    if (sequenceState_ != nullptr && sequenceState_->capture(sequence, revision))
+        return true;
+
     sequence = appliedSequence_;
     revision = appliedSequenceRevision_;
-    return sequenceState_ == nullptr || sequenceState_->capture(sequence, revision);
+    return sequenceState_ == nullptr;
 }
 
 void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t revision)
@@ -293,7 +296,6 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
                                    quantizedRouteActive_ ? sequence.freePitch.data() : nullptr);
             appliedSequenceRevision_ = revision;
             appliedSequence_ = sequence;
-            appliedPitchMode_ = sequence.pitchMode;
         }
         part_.mutable_sequencer_settings()->arp_pattern = sequenceState_->arpPattern();
     }
@@ -379,7 +381,7 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     const int mode = parameterCache_ != nullptr
         ? ParameterCache::loadInt(parameterCache_->seqMode) : 0;
     const auto route = routeFromStoredPitchMode(
-        sequenceState_ != nullptr ? appliedPitchMode_ : 0);
+        sequenceState_ != nullptr ? appliedSequence_.pitchMode : 0);
     const bool allowed = enabled
         && mode == shruthi::SEQUENCER_MODE_SEQ
         && sequencerRouteEmitsMidiNotes(route);
