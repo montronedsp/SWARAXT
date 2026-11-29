@@ -86,7 +86,7 @@ class SwaraXtFilter {
     CutoffMapper& cutoffMapper() noexcept { return mapper_; }
     const CutoffMapper& cutoffMapper() const noexcept { return mapper_; }
     const Trace& lastTrace() const noexcept { return trace_; }
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     const SwaraXtFilterParams& paramsForTests() const noexcept { return params_; }
     double boardCutoffCvForTests() const noexcept { return boardCore_.cutoffCv(); }
 #endif

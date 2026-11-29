@@ -27,6 +27,7 @@
 #include <avr/pgmspace.h>
 
 #include "avrlib/base.h"
+#include "avrlib/signed_byte.h"
 
 namespace avrlib {
 
@@ -159,11 +160,6 @@ static inline uint8_t U8Swap4(uint8_t a) { return static_cast<uint8_t>((a << 4) 
 static inline uint8_t U8U8MulShift8(uint8_t a, uint8_t b)
 {
     return static_cast<uint8_t>((a * b) >> 8);
-}
-
-static inline int8_t S8U8MulShift8(int8_t a, uint8_t b)
-{
-    return static_cast<int8_t>((a * b) >> 8);
 }
 
 static inline int16_t S8U8Mul(int8_t a, uint8_t b) { return static_cast<int16_t>(a * b); }

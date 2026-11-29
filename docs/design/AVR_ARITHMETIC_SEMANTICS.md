@@ -1,0 +1,15 @@
+# AVR arithmetic semantics
+
+The compatibility reference for byte gain is Shruthi firmware `56bfe78a27cd7430ab4531439d4efc2834353b17` with avrlib `af7266e5b48ae20c0f83d4352c75c1068545cffc`. The AVR MULSU instruction leaves a two-byte product in r1:r0. Reading r1 as a signed byte yields the floor of the mathematical product divided by 256. For example, −1 × 1 has high byte 0xff and decodes to −1. A signed C++ division by 256 would return zero.
+
+## Production implementation
+
+The byte product fits a signed 16-bit integer throughout its domain of −32,640 through 32,385. The helper converts that product to an unsigned 16-bit word, extracts its high byte and decodes the byte as `int(bits ^ 0x80) - 128`. The resulting value fits int8_t. The operations have defined C++17 semantics and require no wider integer multiply. [Signed byte arithmetic](../../Source/Engine/ShruthiPort/include_first/avrlib/signed_byte.h)
+
+The HD voice uses this gain for modulation-wheel scaling. The vowel oscillator sums the three formant bytes modulo 256, decodes the resulting byte, then scales it with the same helper. Modulo addition preserves the historical sum even when a formant crosses the signed byte boundary. The internal clock reads the groove table's unsigned word and decodes its low byte. Applying the same helper with gain 128 expresses the additional floor division by two. For every signed product, floor(floor(product / 256) / 2) equals floor(product / 512). The production call order and event schedule are preserved. [Voice](../../Source/Engine/ShruthiPort/include_first/avrlib_hd/voice.h) · [Oscillator](../../Source/Engine/ShruthiPort/include_first/avrlib_hd/oscillator.h) · [Internal sequencer](../../Source/Engine/ShruthiPort/adapted/shruthi/part.cc)
+
+The firmware API still exports the same helper name through avrlib/op.h. The Board FX implementation already realizes floor division in its feedback path and retains its separate arithmetic implementation. For a signed wrapped smoother difference d and positive gain g, an update leaves the state fixed exactly when 0 ≤ d ≤ floor(255/g). Gain zero preserves the existing state for every d. Earlier exhaustive checks covered all 16,777,216 signed-difference and gain pairs. The terminal regression also exercises pending echoes and a control change followed by a retrigger. [Board arithmetic](../../Source/Engine/DspBoard/BoardArithmetic.h) · [Algorithm tests](../../Tests/DspBoard/AlgorithmTests.cpp) · [Delay wrap and wake](../../Tests/DspBoard/DelayWrapTests.cpp)
+
+## Independent checks
+
+The register oracle decodes the unsigned residue of the mathematical product, independently of the implementation. Each of the 65,536 operand pairs was checked for the signed high byte and for the sequencer's additional halving. Optimized x86-64 GCC 15.1.1 and Clang 20.1.8 each emitted a single multiply with no conditional branch or integer divide for either operation. The permanent HD unit test independently computes the expected floor with quotient and negative remainder. [Unit regression](../../Tests/avrlib_hd/AvrlibHdUnitTestsMain.cpp)

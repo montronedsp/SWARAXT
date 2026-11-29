@@ -17,5 +17,9 @@ endfunction()
 function(swaraxt_enable_warnings_as_errors target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /WX)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+        # Falling off a non-void function is undefined in C++. Keep this
+        # diagnostic fatal even in targets that also compile vendor sources.
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Werror=return-type>")
     endif()
 endfunction()

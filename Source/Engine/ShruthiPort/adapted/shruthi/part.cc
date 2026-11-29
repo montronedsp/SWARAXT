@@ -944,11 +944,12 @@ void Part::ProcessBlockInternal(bool render_audio) {
   if (sequencer_settings_.internal_clock()) {
     clock_.Tick();
     if (clock_.Wrap(swing_amount_)) {
-      swing_amount_ = static_cast<int8_t>(S8U8MulShift8(
-          static_cast<int8_t>(ResourcesManager::Lookup<int16_t, uint8_t>(
-              LUT_RES_GROOVE_SWING + sequencer_settings_.seq_groove_template,
-              arp_seq_step_ & 0x0f)),
-          sequencer_settings_.seq_groove_amount) >> 1);
+      const auto groove = ResourcesManager::Lookup<uint16_t, uint8_t>(
+          LUT_RES_GROOVE_SWING + sequencer_settings_.seq_groove_template,
+          arp_seq_step_ & 0x0f);
+      const auto entry = SignedByteFromBits(static_cast<uint8_t>(groove));
+      const auto swing = S8U8MulShift8(entry, sequencer_settings_.seq_groove_amount);
+      swing_amount_ = S8U8MulShift8(swing, 128);  // Arithmetic half, rounded down.
       Clock(true);
       clock_.Update(sequencer_settings_.seq_tempo);
     }

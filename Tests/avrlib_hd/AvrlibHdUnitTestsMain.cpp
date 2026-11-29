@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "avrlib/signed_byte.h"
 #include "avrlib_hd/avrlib_hd.h"
 
 namespace {
@@ -54,6 +55,20 @@ inline uint16_t ref_lfsr_update(uint16_t& s) {
 inline uint8_t ref_lfsr_byte(uint16_t& s) {
   ref_lfsr_update(s);
   return static_cast<uint8_t>(s >> 8);
+}
+
+void test_signed_byte_gain() {
+  for (int value = -128; value <= 127; ++value) {
+    const auto bits = static_cast<std::uint8_t>(value);
+    CHECK(avrlib::SignedByteFromBits(bits) == value);
+    for (int gain = 0; gain <= 255; ++gain) {
+      const int product = value * gain;
+      const auto high = avrlib::S8U8MulShift8(static_cast<std::int8_t>(value),
+                                               static_cast<std::uint8_t>(gain));
+      CHECK(high == product / 256 - (product % 256 < 0));
+      CHECK(avrlib::S8U8MulShift8(high, 128) == product / 512 - (product % 512 < 0));
+    }
+  }
 }
 
 void test_mix_characterization() {
@@ -241,6 +256,7 @@ void test_norm_random_stats() {
 }  // namespace
 
 int main() {
+  test_signed_byte_gain();
   std::printf("AvrlibHdUnitTests start\n");
   test_mix_characterization();
   test_mix4_characterization();

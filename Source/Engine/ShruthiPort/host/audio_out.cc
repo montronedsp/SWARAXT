@@ -13,7 +13,7 @@ void HostAudioRing::Init()
 
 uint16_t HostAudioRing::writable() const
 {
-    return static_cast<uint16_t>((readPtr_ - writePtr_ - 1u) & (buffer_size - 1));
+    return static_cast<uint16_t>(buffer_size - 1 - readable());
 }
 
 uint16_t HostAudioRing::writable_block() const

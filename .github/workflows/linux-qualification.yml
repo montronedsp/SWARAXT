@@ -38,6 +38,12 @@ jobs:
           test "$REVIEWED_SHA" = "$GITHUB_SHA"
           cd scripts/ci
           python -m unittest test_common test_native_reference test_dual_svf_reference test_windows_reference_policy
+  arith-differential:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/portable-arithmetic'
+    needs: preflight
+    uses: ./.github/workflows/arith-differential.yml
+    with:
+      source_sha: ${{ inputs.source_sha }}
   native:
     needs: preflight
     runs-on: ubuntu-24.04
