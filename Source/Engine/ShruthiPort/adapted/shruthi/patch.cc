@@ -26,22 +26,16 @@ namespace shruthi {
 
 void Patch::PrepareForWrite() {
   version_ = '%';
-  filter_topology_ = (filter_1_mode_ << 4) | filter_2_mode_;
-  op_data_[0] = ops_[0].operands[0];
-  op_data_[1] = (ops_[0].operands[1] << 3) | (ops_[0].op & 0x7);
-  op_data_[2] = ops_[1].operands[0];
-  op_data_[3] = (ops_[1].operands[1] << 3) | (ops_[1].op & 0x7);
-  if (ops_[0].op & 0x8) {
-    op_data_[0] |= 0x80;
-  }
-  if (ops_[1].op & 0x8) {
-    op_data_[2] |= 0x80;
-  }
-  if (ops_[0].operands[1] & 0x20) {
-    op_data_[0] |= 0x40;
-  }
-  if (ops_[1].operands[1] & 0x20) {
-    op_data_[2] |= 0x40;
+  filter_topology_ = static_cast<uint8_t>((filter_1_mode_ << 4) | filter_2_mode_);
+  for (int i = 0; i < 2; ++i) {
+    const auto& op = ops_[i];
+    // Bits 6 and 7 of the first byte extend the operand and opcode. The
+    // second byte holds the low five operand bits and three opcode bits.
+    uint8_t first = op.operands[0];
+    if (op.op & 0x08) first |= 0x80;
+    if (op.operands[1] & 0x20) first |= 0x40;
+    op_data_[2 * i] = first;
+    op_data_[2 * i + 1] = static_cast<uint8_t>(((op.operands[1] & 0x1f) << 3) | (op.op & 0x07));
   }
 }
 

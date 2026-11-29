@@ -261,7 +261,7 @@ void Voice::ProcessBlock() {
   SyncClassicRandomFromHd();
   CopyHdStateToVoice();
   WriteHdOutputToRing();
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   std::memcpy(debug_osc1_buffer_, hd_voice_.osc1_buffer(), kAudioBlockSize);
   std::memcpy(debug_osc2_buffer_, hd_voice_.osc2_buffer(), kAudioBlockSize);
   ++debug_process_block_count_;
@@ -756,7 +756,7 @@ void Voice::ProcessBlock() {
   ProcessControlBlock();
   RenderOscillators();
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   memcpy(debug_osc1_buffer_, buffer_, kAudioBlockSize);
   memcpy(debug_osc2_buffer_, osc2_buffer_, kAudioBlockSize);
   ++debug_process_block_count_;

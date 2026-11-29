@@ -217,7 +217,7 @@ class Oscillator {
     secondary_parameter_ = secondary_parameter;
   }
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   uint16_t phase_increment_for_tests() const { return phase_increment_.integral; }
   uint8_t secondary_parameter_for_tests() const { return secondary_parameter_; }
   uint8_t shape_for_tests() const { return shape_; }

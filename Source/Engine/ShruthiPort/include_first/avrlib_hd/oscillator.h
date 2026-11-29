@@ -827,10 +827,9 @@ inline void HdOscillator::RenderVowel(uint32_t increment, int num, float* out) {
     // accumulates phase_increment_.integral), skipping the fractional part.
     phase = (phase + (static_cast<uint32_t>(
         static_cast<uint16_t>(increment >> 8)) << 8)) & 0xffffffu;
-    int8_t phase_msb = random_ != nullptr
-        ? static_cast<int8_t>(random_->state_msb()) : 0;
-    int phase_noise = static_cast<int>(phase_msb) *
-        static_cast<int>(static_cast<int8_t>(state_.vw.noise_modulation));
+    const int8_t phase_msb = random_ != nullptr
+        ? avrlib::SignedByteFromBits(random_->state_msb()) : 0;
+    const int phase_noise = phase_msb * avrlib::SignedByteFromBits(state_.vw.noise_modulation);
     // AVR int is 16 bits, so uint16 phase + int16 noise wraps modulo 65536.
     // A signed widening add resets on the wrong side of zero and changes the
     // breath of vowels whose noise byte is non-zero (ROM entries 7 and 8).

@@ -71,6 +71,18 @@ void test_signed_byte_gain() {
   }
 }
 
+void test_ring_modulation_bytes() {
+  for (int left = 0; left < 256; ++left) {
+    for (int right = 0; right < 256; ++right) {
+      const int a = avrlib::CenteredByte(static_cast<std::uint8_t>(left));
+      const int b = avrlib::CenteredByte(static_cast<std::uint8_t>(right));
+      const int product = (left - 128) * (right - 128);
+      CHECK(a == left - 128 && b == right - 128);
+      CHECK(avrlib::SignedHighByte(a * b) == product / 256 - (product % 256 < 0));
+    }
+  }
+}
+
 void test_mix_characterization() {
   float max_err = 0.0f;
   for (int aa = 0; aa < 256; ++aa) {
@@ -257,6 +269,7 @@ void test_norm_random_stats() {
 
 int main() {
   test_signed_byte_gain();
+  test_ring_modulation_bytes();
   std::printf("AvrlibHdUnitTests start\n");
   test_mix_characterization();
   test_mix4_characterization();

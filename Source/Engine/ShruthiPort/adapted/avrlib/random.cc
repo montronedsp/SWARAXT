@@ -19,9 +19,3 @@
 // Random number generator.
 
 #include "avrlib/random.h"
-
-namespace avrlib {
-namespace {
-const int kRandomTranslationUnitAnchor = 1;
-}
-}  // namespace avrlib

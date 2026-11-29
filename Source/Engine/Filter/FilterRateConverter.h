@@ -42,8 +42,9 @@ public:
         if (--inputHead_ < 0) inputHead_ = kSpan;
         auto& inputHistory = history_->input;
         auto& outputHistory = history_->output;
-        inputHistory[static_cast<size_t>(inputHead_)] = input;
-        inputHistory[static_cast<size_t>(inputHead_ + kSpan + 1)] = input;
+        const double inputSample = static_cast<double>(input);
+        inputHistory[static_cast<size_t>(inputHead_)] = inputSample;
+        inputHistory[static_cast<size_t>(inputHead_ + kSpan + 1)] = inputSample;
         double result = 0;
         const int taps = factor_ * kSpan + 1;
         for (int phase = 0; phase < factor_; ++phase) {
@@ -56,7 +57,7 @@ public:
                 for (int j = 0, tap = phase; tap < taps; ++j, tap += factor_)
                     interpolated += inputHistory[static_cast<size_t>(inputHead_ + j)] * (*kernel_)[static_cast<size_t>(tap)];
             }
-            const double processed = nonlinear(static_cast<float>(interpolated * factor_));
+            const double processed = static_cast<double>(nonlinear(static_cast<float>(interpolated * factor_)));
             if (--outputHead_ < 0) outputHead_ = taps - 1;
             outputHistory[static_cast<size_t>(outputHead_)] = processed;
             outputHistory[static_cast<size_t>(outputHead_ + taps)] = processed;

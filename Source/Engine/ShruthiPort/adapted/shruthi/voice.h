@@ -76,19 +76,19 @@ class Voice {
 
   // Called whenever a write to the CV analog outputs has to be made.
   inline uint8_t cutoff() const {
-    return modulation_destinations_[MOD_DST_FILTER_CUTOFF];
+    return modulation_destination(MOD_DST_FILTER_CUTOFF);
   }
   inline uint8_t vca() const {
-    return modulation_destinations_[MOD_DST_VCA];
+    return modulation_destination(MOD_DST_VCA);
   }
   inline uint8_t resonance() const {
-    return modulation_destinations_[MOD_DST_FILTER_RESONANCE];
+    return modulation_destination(MOD_DST_FILTER_RESONANCE);
   }
   inline uint8_t cv_1() const {
-    return modulation_destinations_[MOD_DST_CV_1];
+    return modulation_destination(MOD_DST_CV_1);
   }
   inline uint8_t cv_2() const {
-    return modulation_destinations_[MOD_DST_CV_2];
+    return modulation_destination(MOD_DST_CV_2);
   }
   inline uint8_t modulation_source(uint8_t i) const {
     return modulation_sources_[i];
@@ -101,7 +101,7 @@ class Voice {
 #endif
   }
   uint8_t modulation_destination(uint8_t i) const {
-    return modulation_destinations_[i];
+    return static_cast<uint8_t>(modulation_destinations_[i]);
   }
   int16_t cutoff_matrix_delta() const { return cutoff_matrix_delta_; }
   uint16_t filter_cutoff14() const {
@@ -153,7 +153,7 @@ class Voice {
   void PitchBend(uint16_t value);
   void ResetAllControllers();
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   const uint8_t* debug_osc1_buffer() const { return debug_osc1_buffer_; }
   const uint8_t* debug_osc2_buffer() const { return debug_osc2_buffer_; }
   int16_t debug_destination14(uint8_t i) const { return dst_[i]; }
@@ -237,7 +237,7 @@ class Voice {
   uint8_t trigger_count_ = 0;
 #endif
 
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   uint8_t debug_osc1_buffer_[kAudioBlockSize] {};
   uint8_t debug_osc2_buffer_[kAudioBlockSize] {};
   uint32_t debug_process_block_count_ = 0;

@@ -15,7 +15,7 @@
 #include <cstring>
 #include <filesystem>
 
-#if JUCE_WINDOWS
+#if defined(JUCE_WINDOWS) && JUCE_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -826,7 +826,7 @@ bool SwaraXtAudioProcessor::saveUserPreset(const juce::String& name,
 #endif
     if (overwrite)
     {
-#if JUCE_WINDOWS
+#if defined(JUCE_WINDOWS) && JUCE_WINDOWS
         // ReplaceFileW rejects symlinks. Rename the complete same-directory
         // temporary over the entry itself, without a copy/delete fallback.
         bool published = false;
@@ -900,7 +900,7 @@ void SwaraXtAudioProcessor::endBulkPublication() noexcept
 
 void SwaraXtAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-  #if JUCE_ANDROID
+  #if defined(JUCE_ANDROID) && JUCE_ANDROID
     juce::ignoreUnused(destData);
   #else
     for (;;)
@@ -929,7 +929,7 @@ void SwaraXtAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void SwaraXtAudioProcessor::writeStateInformation(juce::MemoryBlock& destData)
 {
-  #if JUCE_ANDROID
+  #if defined(JUCE_ANDROID) && JUCE_ANDROID
     juce::ignoreUnused(destData);
   #else
     auto state = apvts_.copyState();
