@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Engine/Filter/SwaraXtFilter.h"
 #include <array>
+#include <cfenv>
 #include <complex>
 #include <cstdint>
 #include <cstdio>
@@ -81,6 +82,37 @@ void orderedClassicConvolution() {
     }
 }
 
+void sparseDecimationSignedZero() {
+    using swaraxt::FilterRateConverter;
+    FilterRateConverter generic, finite;
+    const int previousMode = std::fegetround();
+    for (int factor : {2, 4}) {
+        generic.prepare(factor);
+        finite.prepare(factor);
+        if (previousMode == -1 || std::fesetround(FE_DOWNWARD) != 0) {
+            check(false, "cannot exercise downward rounding");
+            return;
+        }
+        float dense = 0.0f, sparse = 0.0f;
+        for (int sample = 0; sample <= FilterRateConverter::kSpan; ++sample) {
+            int phase = 0;
+            const auto nextZero = [&](float) {
+                const int age = (FilterRateConverter::kSpan - sample) * factor - phase++;
+                if (age < 0) return 0.0f;
+                const double coefficient = generic.coefficientForTests(age);
+                // All nonzero taps produce +0. Only skipped taps contribute -0.
+                return std::fpclassify(coefficient) == FP_ZERO ? -0.0f
+                    : std::copysign(0.0f, static_cast<float>(coefficient));
+            };
+            dense = generic.process(0.0f, nextZero);
+            phase = 0;
+            sparse = finite.process<true>(0.0f, nextZero);
+        }
+        const bool restored = std::fesetround(previousMode) == 0;
+        check(restored && std::signbit(dense) && std::memcmp(&dense, &sparse, sizeof(float)) == 0,
+              "downward-rounded Classic decimation preserves negative zero");
+    }
+}
 double db(double x) { return 20 * std::log10(std::max(std::abs(x), 1.e-15)); }
 void cvSteps(std::ostream& csv) {
     csv << "factor,seconds,cutoff_cv,resonance_cv,vca_cv\n";
@@ -216,6 +248,7 @@ void explicitByteCv() {
 }
 int main(int argc, char** argv) {
     orderedClassicConvolution();
+    sparseDecimationSignedZero();
     const std::string prefix = argc > 1 ? argv[1] : "ir3109-board";
     std::ofstream cv(prefix + "-cv.csv"), audio(prefix + "-audio.csv");
     check(cv.good() && audio.good(), "measurement outputs open");
