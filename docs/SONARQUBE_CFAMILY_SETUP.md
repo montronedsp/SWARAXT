@@ -31,7 +31,10 @@ A second Ninja tree uses the native GCC Debug preset. Production sources linked 
 | avrlib_hd unit and parity tests | Fixed-point arithmetic, oscillators, modulation matrix, envelopes and LFOs |
 | IR3109, Dual SVF and board tests | Filter processing, effects, delay wrap and exact feedback state after retirement and retrigger |
 | Streaming SRC and tuning tables | Sample-rate conversion and microtuning |
-| MIDI CC120 and preset restore | Emergency silence with live feedback, MIDI lifecycle and plugin state handling |
+| MIDI CC120, live engine, manual filter and dormancy | Emergency silence, route changes, note lifecycle and terminal retirement |
+| Preset restore, completion and publication | Transaction rejection, recovery, and retained audio and state during contention |
+| Tuning ownership, Scala and sequence snapshots | Bounded ownership, input conversion and coherent sequencer generations |
+| GUI sync, Dual SVF GUI and layout | Host-to-editor synchronization, control ownership, skin switches and panel lifetime |
 
 Pinned gcovr 8.3 writes SonarQube Generic Coverage XML. Before import, CI checks that reported files resolve inside the checkout and that executed lines exist in the plugin, board and Shruthi paths. The first import establishes the measured coverage baseline. Native qualification, differential comparisons and long factory investigations have their own workflows.
 
@@ -39,7 +42,7 @@ The first hosted GCC run recorded 5,843,864,832 interpolation tap executions and
 
 ### Voice coverage variants
 
-The GCC coverage build compiles the HD implementation of `shruthi::Voice::Init` in the three shared production test libraries and in the MIDI CC120 test. The failed run built these HD objects as `SwaraXTTestProduction_1401b232cef4`, `SwaraXTTestProduction_09fe06c0ff5a`, `SwaraXTTestProduction_b0314f9d672d` and `SwaraXTMidiCc120EmergencySilenceTests`. Their console targets set `SWARAXT_USE_AVRLIB_HD_VOICE=1`. The modulation parity test also links `AvrlibHdClassicVoiceObj`, which compiles the Classic voice. The oscillator, envelope/LFO and modulation parity tests link the Classic oscillator reference library. All twelve test executables still run. [Coverage build and failure log](https://github.com/montronedsp/SWARAXT/actions/runs/46267070611/job/141359385011) · [Test targets](../Tests/CMakeLists.txt) · [Production object sharing](../Tests/Qualification.cmake)
+The GCC coverage build compiles the HD implementation of `shruthi::Voice::Init` in the three shared production test libraries and in the MIDI CC120 test. The failed run built these HD objects as `SwaraXTTestProduction_1401b232cef4`, `SwaraXTTestProduction_09fe06c0ff5a`, `SwaraXTTestProduction_b0314f9d672d` and `SwaraXTMidiCc120EmergencySilenceTests`. Their console targets set `SWARAXT_USE_AVRLIB_HD_VOICE=1`. The modulation parity test also links `AvrlibHdClassicVoiceObj`, which compiles the Classic voice. The oscillator, envelope/LFO and modulation parity tests link the Classic oscillator reference library. All twelve tests from the first coverage run are still selected. [Coverage build and failure log](https://github.com/montronedsp/SWARAXT/actions/runs/46267070611/job/141359385011) · [Test targets](../Tests/CMakeLists.txt) · [Production object sharing](../Tests/Qualification.cmake)
 
 gcovr 8.3 merges functions in each source file by symbol name. Its default strict mode rejects the same function at different definition lines. In the failed run, HD and Classic defined `Voice::Init` at lines 200 and 273. The line-0, minimum and maximum modes combine function counts under a single line. The separate mode retains each definition’s count, while line and branch coverage still merge independently. Sonar’s Generic Coverage XML uses those line and branch results, so a mixed report would include Classic-only lines in the production coverage. [gcovr 8.3 merge modes](https://gcovr.com/en/8.3/guide/merging.html)
 
@@ -47,12 +50,16 @@ The coverage configuration filters raw `.gcda` counters and `.gcno` notes under 
 
 The two shared test libraries `SwaraXTTestJuce0` and `SwaraXTTestJuce1` compile external JUCE modules for the two modal-loop configurations. The coverage collector skips their object directories before invoking gcov. HarfBuzz references generated Ragel sources absent from JUCE, which made gcov fail before source filtering in the hosted build. The regression fixture removes a generated header and checks that strict collection still admits the same production lines and branches. [Shared library definitions](../Tests/Qualification.cmake) · [Failed main run](https://github.com/montronedsp/SWARAXT/actions/runs/46269932569)
 
-## Verify the first main analysis
+### Python coverage
+
+The same workflow measures qualification and factory-generator tests under Python 3.12 with hash-locked coverage.py. The separate Cobertura report contains executed lines and branches, including Python subprocesses, and is imported with `sonar.python.coverage.reportPaths`. The exporter checks checkout-relative paths and requires hits in CI validation and the factory generator. Test modules are omitted from the coverage report because Sonar already indexes them as tests. The C++ report, coverage threshold and source scope follow the existing policy. [Python coverage step](../scripts/ci/run-sonar-python-coverage.sh)
+
+## Verify the main analysis
 
 1. Open the **SonarQube Cloud CFamily** run for the merge or subsequent push. Match the GitHub head SHA to the source SHA in the evidence artifact and to the revision in the dashboard's analysis activity. Record the run URL and timestamp.
 2. Verify that the OIDC exchange succeeded for `montronedsp_SWARAXT`. Record the project identity and outcome. Keep token values out of reports.
 3. Open `database.json` in the evidence artifact. Record its database digest, built production TU count and generated headers. Read the scanner's CFamily sensor log and record the **actual number of analyzed translation units** separately. Check engine and firmware files in the dashboard. If the counts differ, use indexed source scope, external and generated units, suffixes and any skipped-file diagnostics to explain the difference.
-4. Check the 12 named test results, the coverage XML and the scanner's Generic Coverage import log. Inspect coverage on representative plugin, board and firmware files. Record import status and the measured percentage with its scope.
+4. Check every named CTest result, both coverage reports and the Generic Coverage and Python Cobertura import logs. Inspect coverage on representative plugin, board and firmware files. Record import status and the measured percentage with its scope.
 5. Record the dashboard Quality Gate status and counts for reliability, security and maintainability on the analyzed main revision. Include metric mode, overall versus new-code scope and failed conditions where applicable. A successful upload alone does not establish the gate result. [Main dashboard](https://sonarcloud.io/dashboard?id=montronedsp_SWARAXT)
 6. Preserve the first inventory for Mission CLEAN. Classify findings by production correctness, arithmetic portability, memory safety, realtime behavior, maintainability, dead code and duplication. Identify intentional AVR behavior, unsupported domains, dependency findings and false positives separately. Remediation requires maintainer direction.
 

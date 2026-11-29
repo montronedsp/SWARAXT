@@ -12,6 +12,16 @@ targets=(
     AvrlibHdEnvLfoParityTests SwaraXTIR3109BoardTests SwaraXTDualSvfSection2Tests
     SwaraBoardAlgorithmTests SwaraBoardDelayWrapTests SwaraXTStreamingSrcTests
     SwaraXTMidiCc120EmergencySilenceTests SwaraXTPresetStateRestoreTests SwaraXTTuningTableTests
+    SwaraXTGuiSyncTests SwaraXTDualSvfGuiTests SwaraXTGuiIndexLayoutTests
+    SwaraXTRestoreTransactionTests SwaraXTRestoreCompletionTests SwaraXTStatePublicationTests
+    SwaraXTTuningOwnershipTests SwaraXTDirectScalaTests SwaraXTSequenceSnapshotTests
+    SwaraXTLiveEngineTests SwaraXTManualFilterSwitchTests SwaraXTDcDormancyTests
+)
+# These CTest entries exercise distinct restore paths in a binary already built above.
+tests=("${targets[@]}"
+    SwaraXTRestoreCompletion-listeners SwaraXTRestoreCompletion-preempt
+    SwaraXTRestoreCompletion-root SwaraXTRestoreCompletion-allocation
+    SwaraXTRestoreCompletion-admission
 )
 cmake --preset qual-linux-gcc-debug -B "$build" -DSWARAXT_JUCE_DIR="$JUCE_PATH" \
     -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF \
@@ -19,9 +29,9 @@ cmake --preset qual-linux-gcc-debug -B "$build" -DSWARAXT_JUCE_DIR="$JUCE_PATH" 
     -DCMAKE_EXE_LINKER_FLAGS=--coverage -DCMAKE_SHARED_LINKER_FLAGS=--coverage
 cmake --build "$build" --parallel 2 --target "${targets[@]}"
 # Check every requested test independently so an absent CTest registration fails.
-for target in "${targets[@]}"; do
-    ctest --test-dir "$build" --no-tests=error --output-on-failure -R "^${target}$" \
-        --output-junit "$evidence/$target.xml"
+for test in "${tests[@]}"; do
+    ctest --test-dir "$build" --no-tests=error --output-on-failure -R "^${test}$" \
+        --output-junit "$evidence/$test.xml"
 done
 python -m venv "$RUNNER_TEMP/sonar-gcovr"
 gcovr="$RUNNER_TEMP/sonar-gcovr/bin/gcovr"
