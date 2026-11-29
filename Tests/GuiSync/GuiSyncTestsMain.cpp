@@ -421,6 +421,33 @@ juce::Label* comboTextLabel(juce::ComboBox& combo)
     return nullptr;
 }
 
+void testSkinPaletteOverrides()
+{
+    using namespace swaraxt::ui;
+    const auto original = SkinRegistry::pastel().palette;
+    auto partial = original;
+    const auto applied = SkinColourCatalog::applyText(
+        "; theme\n# comment\n// comment\n PRIMARY_TEXT = #f03\n"
+        "outline = #80445566\ncombo_text = #xy99aa\nframe = #12345\n"
+        "unknown_key = #445566\nline without equals\n", partial);
+    expect(applied == 2, "partial palette accepts only valid known keys");
+    expect(partial.primaryText == juce::Colour::fromRGB(255, 0, 51)
+               && partial.outline == juce::Colour::fromRGBA(68, 85, 102, 128),
+           "palette parser preserves shorthand RGB and explicit alpha");
+    expect(partial.comboText == original.comboText && partial.frame == original.frame,
+           "malformed overrides preserve the active skin's colours");
+
+    auto restored = SkinRegistry::midnightGold().palette;
+    expect(SkinColourCatalog::applyText(SkinColourCatalog::toText(original), restored)
+               == SkinColourCatalog::count, "all exported colour keys load");
+    for (int i = 0; i < SkinColourCatalog::count; ++i)
+    {
+        const auto& entry = SkinColourCatalog::entries()[i];
+        expect((restored.*entry.member).getARGB() == (original.*entry.member).withAlpha(1.0f).getARGB(),
+               entry.id);
+    }
+}
+
 void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
 {
     SwaraXtAudioProcessor processor;
@@ -775,6 +802,7 @@ int main(int argc, char** argv)
     testLfoRateIndependence();
     testLfoRetrigger();
     testUserPresets();
+    testSkinPaletteOverrides();
     testEditorAndScreenshots(outputRoot);
     std::printf(failures == 0 ? "Swara XT GUI/sync tests: PASSED\n"
                               : "Swara XT GUI/sync tests: FAILED (%d)\n",

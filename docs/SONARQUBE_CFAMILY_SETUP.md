@@ -64,3 +64,9 @@ The same workflow measures qualification and factory-generator tests under Pytho
 6. Preserve the first inventory for Mission CLEAN. Classify findings by production correctness, arithmetic portability, memory safety, realtime behavior, maintainability, dead code and duplication. Identify intentional AVR behavior, unsupported domains, dependency findings and false positives separately. Remediation requires maintainer direction.
 
 Pre-merge checks exercise the validator fixtures, workflow syntax, pinned action interfaces, main-only condition, permissions, presets and coverage selection. OIDC exchange, scanner execution, coverage import and gate adjudication first occur on main.
+
+### Measuring a proposed test selection
+
+Manually dispatch this workflow with `coverage_report_only=true` and the desired branch. The coverage job uses the same native and Python test commands as main. It uploads both XML reports and source/toolchain provenance with read-only repository permissions. The scanner and OIDC action run exclusively in the main analysis job. The two modes have separate concurrency groups. A report rehearsal can measure changes to executed lines and branches before a maintainer merge. Sonar determines the new-code measures and Quality Gate on main.
+
+The expanded selection adds invalid host-state and rollback cases, PNG budget and filesystem handling, skin and editor workflow checks, scale and sequence publication, and scheduled MIDI delivery. The 13 additional CTest invocations took 22.4 seconds total in the CLEAN Clang Release run. Instrumented GCC build and test time is measured separately. The palette regression checks malformed, shorthand and alpha-preserving overrides and an exported RGB round trip. The Python controls check qualification failure reporting and the six-preset generator's ordering, depth migration and input rejection.
