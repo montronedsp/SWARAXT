@@ -719,6 +719,7 @@ swaraxt_enable_warnings_as_errors(SwaraXTCutoffContractTests)
 set_tests_properties(SwaraXTCutoffContractTests PROPERTIES TIMEOUT 60)
 
 add_executable(SwaraXTIR3109BoardTests Architecture/Ir3109BoardTests.cpp)
+target_compile_definitions(SwaraXTIR3109BoardTests PRIVATE SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1)
 target_include_directories(SwaraXTIR3109BoardTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
 swaraxt_enable_warnings(SwaraXTIR3109BoardTests)
 add_test(NAME SwaraXTIR3109BoardTests COMMAND SwaraXTIR3109BoardTests)

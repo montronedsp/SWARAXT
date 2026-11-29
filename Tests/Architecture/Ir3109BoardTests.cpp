@@ -1,16 +1,86 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Engine/Filter/SwaraXtFilter.h"
+#include <array>
 #include <complex>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <vector>
 
 namespace {
 constexpr double native = 20000000.0 / 510.0;
 int failures = 0;
 void check(bool ok, const char* what) { if (!ok) { ++failures; std::printf("FAIL: %s\n", what); } }
+// Compare each input presented to the nonlinear stage with a serial convolution.
+// The oldest history entry is addressed modulo the ring, independently of the
+// production doubled history and its descending write cursor.
+void orderedClassicConvolution() {
+    using swaraxt::FilterRateConverter;
+    FilterRateConverter converter;
+    std::array<float, FilterRateConverter::kSpan + 1> history{};
+    std::uint32_t seed = 43;
+    for (int factor : {4, 2, 1, 8, 4}) {
+        converter.prepare(factor);
+        history.fill(0.0f);
+        std::vector<float> outputs(static_cast<size_t>(factor * FilterRateConverter::kSpan + 1), 0.0f);
+        size_t outputWrite = 0;
+        size_t write = 0;
+        for (int i = 0; i < 3072; ++i) {
+            if (i == 701) {
+                converter.reset();
+                history.fill(0.0f);
+                std::fill(outputs.begin(), outputs.end(), 0.0f);
+                outputWrite = 0;
+                write = 0;
+            }
+            seed = seed * 1664525u + 1013904223u;
+            float sample = static_cast<float>(static_cast<int>(seed >> 8) - 8388608) / 2097152.0f;
+            if (i % 31 == 0) sample = -0.0f;
+            if (i % 643 == 0) sample = std::numeric_limits<float>::denorm_min();
+            history[write] = sample;
+            int phase = 0;
+            float expectedOutput = 0.0f;
+            const float actualOutput = converter.process<true>(sample, [&](float actual) {
+                double sum = 0.0;
+                if (factor == 1) {
+                    sum = sample;
+                } else if (phase == 0) {
+                    const size_t age = FilterRateConverter::kInputDelay;
+                    sum = history[(write + history.size() - age) % history.size()]
+                        * converter.coefficientForTests(factor * FilterRateConverter::kInputDelay);
+                } else {
+                    for (int age = 0; age < FilterRateConverter::kSpan; ++age) {
+                        const size_t index = (write + history.size() - static_cast<size_t>(age)) % history.size();
+                        sum += history[index] * converter.coefficientForTests(phase + factor * age);
+                    }
+                }
+                const float expected = static_cast<float>(sum * factor);
+                check(std::memcmp(&expected, &actual, sizeof(actual)) == 0, "ordered Classic nonlinear phase input bits");
+                const float processed = actual * 0.5f;
+                outputs[outputWrite] = processed;
+                if (factor == 1) {
+                    expectedOutput = processed;
+                } else if (phase == 0) {
+                    double dense = 0.0;
+                    for (size_t tap = 0; tap < outputs.size(); ++tap) {
+                        const size_t index = (outputWrite + outputs.size() - tap) % outputs.size();
+                        dense += outputs[index] * converter.coefficientForTests(static_cast<int>(tap));
+                    }
+                    expectedOutput = static_cast<float>(dense);
+                }
+                outputWrite = (outputWrite + 1) % outputs.size();
+                ++phase;
+                return processed;
+            });
+            check(std::memcmp(&actualOutput, &expectedOutput, sizeof(float)) == 0, "dense Classic decimation output bits");
+            check(phase == factor, "one nonlinear evaluation per Classic phase");
+            write = (write + 1) % history.size();
+        }
+    }
+}
+
 double db(double x) { return 20 * std::log10(std::max(std::abs(x), 1.e-15)); }
 void cvSteps(std::ostream& csv) {
     csv << "factor,seconds,cutoff_cv,resonance_cv,vca_cv\n";
@@ -145,6 +215,7 @@ void explicitByteCv() {
 }
 }
 int main(int argc, char** argv) {
+    orderedClassicConvolution();
     const std::string prefix = argc > 1 ? argv[1] : "ir3109-board";
     std::ofstream cv(prefix + "-cv.csv"), audio(prefix + "-audio.csv");
     check(cv.good() && audio.good(), "measurement outputs open");
