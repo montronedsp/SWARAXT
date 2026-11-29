@@ -38,7 +38,14 @@ counter = once(counter, '            estimate += .72 * residual;', '''          
                 else ++r2Stationary;
             }''')
 counter = '#include <cstring>\n' + counter
-versions = [('original',src),('table',table),('count',counter)]
+begin = src.index('        for (int k = 1; k <= 20; ++k)')
+end = src.index('        const int scale', begin)
+step = """        term = multiplyExact(term, y);
+        term = multiplyExact(term, DoubleDouble { 1.0 / divisor, 0.0 });
+        sum = addExact(sum, term);
+"""
+expanded = src[:begin] + ''.join(step.replace('divisor', str(k) + '.0') for k in range(1,21)) + src[end:]
+versions = [('original',src),('expanded',expanded)]
 for kind, header in versions:
     d = out/kind/rel
     d.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +72,6 @@ for scene in ('exp','boundaries','settled','modulated','envelope','resonance'):
     if scene == 'boundaries':
         continue
     for repeat in range(9):
-        for kind in (('original','table') if repeat%2==0 else ('table','original')):
+        for kind in (('original','expanded') if repeat%2==0 else ('expanded','original')):
             line=subprocess.check_output([out/(kind+'.exe'),scene,'-'], text=True).strip()
             print(f'time,{kind},{repeat},{line}', flush=True)
