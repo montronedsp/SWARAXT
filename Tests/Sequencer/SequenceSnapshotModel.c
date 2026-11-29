@@ -1,7 +1,8 @@
 // Copyright 2026 MontroneDSP.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // GenMC C11-operation model of the C++17 sequence protocol. PROTOCOL=0 is
-// original, 1 paired fences, 2 reader fence only, 3 one gate attempt. REV_MASK=3
+// original, 1 paired fences, 2 reader fence only, 3 one gate attempt, 4 ordinary
+// payload and revision under the gate. REV_MASK=3
 // reduces the counter to two observed bits to enumerate rollover. Writer RMW
 // serialization and constructor publication are retained in every variant.
 // CHECK_CONTROL adds the independent host ARP scalar. CHECK_APPLY=1 models
@@ -12,6 +13,10 @@
 // genmc --rc11 --disable-estimation -- -DPROTOCOL=0 SequenceSnapshotModel.c
 // genmc --rc11 --disable-estimation -- -DPROTOCOL=3 SequenceSnapshotModel.c
 // genmc --imm --disable-estimation -- -DPROTOCOL=3 -DMULTI_WRITER=1 -DREV_MASK=3 -DCHECK_CONTROL=1 -DCHECK_APPLY=2 SequenceSnapshotModel.c
+// PROTOCOL=4 and CHECK_CONTROL=2 exercise edits concurrent with independent ARP.
+// The normal run must pass and each of SKIP_CAPTURE_GATE, RELAX_CAPTURE_GATE
+// and OVERWRITE_CONTROL must fail when set to 1 as independent controls:
+// genmc --rc11 --disable-estimation -- -DPROTOCOL=4 -DMULTI_WRITER=1 -DREV_MASK=3 -DCHECK_CONTROL=2 -DCHECK_APPLY=2 SequenceSnapshotModel.c
 // REV_MASK abstracts observed tag reuse, not a change to payload ordering.
 #include <assert.h>
 #include <pthread.h>
@@ -32,24 +37,51 @@
 #ifndef MULTI_WRITER
 #define MULTI_WRITER 0
 #endif
+#ifndef SKIP_CAPTURE_GATE
+#define SKIP_CAPTURE_GATE 0
+#endif
+#ifndef RELAX_CAPTURE_GATE
+#define RELAX_CAPTURE_GATE 0
+#endif
+#ifndef OVERWRITE_CONTROL
+#define OVERWRITE_CONTROL 0
+#endif
 static atomic_flag writer = ATOMIC_FLAG_INIT;
+#if PROTOCOL == 4
+static uint32_t revision;
+static int x, y;
+#else
 static _Atomic uint32_t revision;
 static _Atomic int x, y;
+#endif
 #if CHECK_CONTROL
 static _Atomic int control;
 #endif
 static void publish(int generation) {
     while (atomic_flag_test_and_set_explicit(&writer, memory_order_acquire)) {}
+#if PROTOCOL == 4
+    ++revision;
+    x = generation;
+#else
     atomic_fetch_add_explicit(&revision, 1, memory_order_acq_rel);
 #if PROTOCOL == 1
     atomic_thread_fence(memory_order_release);
 #endif
     atomic_store_explicit(&x, generation, memory_order_relaxed);
-#if CHECK_CONTROL
-    atomic_store_explicit(&control, generation, memory_order_relaxed);
 #endif
+#if CHECK_CONTROL == 1
+    atomic_store_explicit(&control, generation, memory_order_relaxed);
+#elif CHECK_CONTROL == 2
+    if (generation == 0 || OVERWRITE_CONTROL)
+        atomic_store_explicit(&control, 1, memory_order_relaxed);
+#endif
+#if PROTOCOL == 4
+    y = generation;
+    ++revision;
+#else
     atomic_store_explicit(&y, generation, memory_order_relaxed);
     atomic_fetch_add_explicit(&revision, 1, memory_order_release);
+#endif
     atomic_flag_clear_explicit(&writer, memory_order_release);
 }
 static void *producer(void *arg) {
@@ -70,31 +102,45 @@ static void *automation(void *arg) {
 #endif
 static void *consumer(void *arg) {
     (void)arg;
-#if PROTOCOL == 3
-    if (atomic_flag_test_and_set_explicit(&writer, memory_order_acquire)) return 0;
+#if PROTOCOL >= 3
+    if (!SKIP_CAPTURE_GATE && atomic_flag_test_and_set_explicit(
+            &writer, RELAX_CAPTURE_GATE ? memory_order_relaxed : memory_order_acquire))
+        return 0;
 #else
     const uint32_t before = atomic_load_explicit(&revision, memory_order_acquire) & REV_MASK;
     if (before & 1) return 0;
 #endif
+#if PROTOCOL == 4
+    const int a = x;
+    const int b = y;
+#else
     const int a = atomic_load_explicit(&x, memory_order_relaxed);
+    const int b = atomic_load_explicit(&y, memory_order_relaxed);
+#endif
 #if CHECK_CONTROL
     const int c = atomic_load_explicit(&control, memory_order_acquire);
 #endif
-    const int b = atomic_load_explicit(&y, memory_order_relaxed);
 #if PROTOCOL == 1 || PROTOCOL == 2
     atomic_thread_fence(memory_order_acquire);
 #endif
-#if PROTOCOL == 3
+#if PROTOCOL >= 3
+#if PROTOCOL == 4
+    const uint32_t after = revision & REV_MASK;
+#else
     const uint32_t after = atomic_load_explicit(&revision, memory_order_relaxed) & REV_MASK;
-    atomic_flag_clear_explicit(&writer, memory_order_release);
+#endif
+    if (!SKIP_CAPTURE_GATE)
+        atomic_flag_clear_explicit(&writer, memory_order_release);
     (void)after;
 #else
     const uint32_t after = atomic_load_explicit(&revision, memory_order_acquire) & REV_MASK;
     if (before != after || (after & 1)) return 0;
 #endif
     assert(a == b);
-#if CHECK_CONTROL
+#if CHECK_CONTROL == 1
     assert(c == 7 || c == a);
+#elif CHECK_CONTROL == 2
+    assert(c == 7 || c == 1);
 #endif
 #if CHECK_APPLY
     /* Engine starts with generation zero applied, whose revision is two. */
@@ -126,6 +172,9 @@ int main(void) {
 #endif
 #if MULTI_WRITER
     pthread_join(c,0);
+#endif
+#if CHECK_CONTROL == 2
+    assert(atomic_load_explicit(&control, memory_order_acquire) == 7);
 #endif
     return 0;
 }

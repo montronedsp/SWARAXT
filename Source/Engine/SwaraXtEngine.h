@@ -182,7 +182,7 @@ class SwaraXtEngine {
     void applyParameters();
     bool captureSequence(SequenceSnapshot& sequence, uint32_t& revision) const noexcept;
     void applyParameters(const SequenceSnapshot& sequence, uint32_t revision);
-    uint8_t appliedSequencerPitchModeForTests() const noexcept { return appliedPitchMode_; }
+    uint8_t appliedSequencerPitchModeForTests() const noexcept { return appliedSequence_.pitchMode; }
 #if defined(SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS)
     const SequenceSnapshot& appliedSequenceForTests() const noexcept { return appliedSequence_; }
 #endif
@@ -506,7 +506,6 @@ class SwaraXtEngine {
     SequenceSnapshot appliedSequence_;
     // Last pitch mode taken from a capture that succeeded. Audio routing uses
     // this when a later capture finds a writer in progress.
-    uint8_t appliedPitchMode_ = 0;
 
     HostRateConverter internalQueue_ SWARAXT_SRC_CONVERTER_INIT;
     DcBlocker dcBlocker_;

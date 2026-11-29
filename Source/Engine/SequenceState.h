@@ -17,13 +17,12 @@
 
 namespace swaraxt {
 
-struct SequenceSnapshot {
+struct SequencePayload {
     static constexpr int kNumSteps = 16;
 
     uint8_t length = 16;
     uint8_t rotation = 0;
     uint8_t grooveTemplate = 0;
-    uint8_t arpPattern = 1;
     std::array<uint16_t, kNumSteps> steps {
         0x70b0, 0xd0b0, 0x50bc, 0xd0bc,
         0x7fb0, 0xdfb0, 0x5fbc, 0x5f3c,
@@ -38,6 +37,10 @@ struct SequenceSnapshot {
     std::array<int32_t, kNumSteps> freePitch {};
     // Signed scale degree. Independent of packed notes and free CV.
     std::array<int16_t, kNumSteps> scaleDegree {};
+};
+
+struct SequenceSnapshot : SequencePayload {
+    uint8_t arpPattern = 1;
 
     static constexpr uint16_t pack(uint8_t dataA, uint8_t dataB) noexcept
     {
@@ -62,10 +65,6 @@ struct SequenceSnapshot {
 class SequenceState {
  public:
     static_assert(std::atomic<uint8_t>::is_always_lock_free);
-    static_assert(std::atomic<uint16_t>::is_always_lock_free);
-    static_assert(std::atomic<int16_t>::is_always_lock_free);
-    static_assert(std::atomic<int32_t>::is_always_lock_free);
-    static_assert(std::atomic<uint32_t>::is_always_lock_free);
 
 #if defined(SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS)
     enum class SnapshotPoint { readerAdmitted, writerMidpoint, writerContended, editBeforeCommit };
@@ -79,7 +78,7 @@ class SequenceState {
     {
         jassert((evenRevision & 1u) == 0u);
         beginWrite();
-        revision_.store(evenRevision, std::memory_order_relaxed);
+        revision_ = evenRevision;
         writer_.clear(std::memory_order_release);
     }
     // Public test entry to private revise(). Pass an out-of-line mutator so
@@ -321,23 +320,9 @@ class SequenceState {
         snapshotPoint(SnapshotPoint::readerAdmitted);
 #endif
 
-        snapshot.length = length_.load(std::memory_order_relaxed);
-        snapshot.rotation = rotation_.load(std::memory_order_relaxed);
-        snapshot.grooveTemplate = grooveTemplate_.load(std::memory_order_relaxed);
-        // Host automation publishes this independent scalar without the gate.
-        // The other fields remain stable throughout its single atomic load.
-        snapshot.arpPattern = arpPattern_.load(std::memory_order_acquire);
-        snapshot.pitchMode = pitchMode_.load(std::memory_order_relaxed);
-        snapshot.freePitchReady = freePitchReady_.load(std::memory_order_relaxed);
-        snapshot.scaleReady = scaleReady_.load(std::memory_order_relaxed);
-        for (size_t i = 0; i < steps_.size(); ++i)
-        {
-            snapshot.steps[i] = steps_[i].load(std::memory_order_relaxed);
-            snapshot.freePitch[i] = freePitch_[i].load(std::memory_order_relaxed);
-            snapshot.scaleDegree[i] = scaleDegree_[i].load(std::memory_order_relaxed);
-        }
+        loadUnlocked(snapshot);
 
-        revision = revision_.load(std::memory_order_relaxed);
+        revision = revision_;
         writer_.clear(std::memory_order_release);
         return true;
     }
@@ -366,8 +351,8 @@ class SequenceState {
             notifyListeners();
     }
 
-    // Test writer. Holds the revision odd until release so an audio capture fails
-    // without the audio thread waiting on this thread.
+#if defined(SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS)
+    // Hold the payload gate so the test can require a failed, non-waiting audio capture.
     void holdWriteForTest(std::atomic<bool>& entered, const std::atomic<bool>& release)
     {
         beginWrite();
@@ -378,6 +363,9 @@ class SequenceState {
         endWrite();
     }
 
+#endif
+
+#if defined(SWARAXT_ENABLE_SEQUENCE_NOTIFICATION_TESTS)
     struct NotifyStats
     {
         uint32_t asyncSchedules = 0;
@@ -392,25 +380,31 @@ class SequenceState {
         };
     }
 
+#endif
+
     void setLength(int length)
     {
-        updateAtomic(length_, static_cast<uint8_t>(juce::jlimit(1, 16, length)));
+        update(payload_.length, static_cast<uint8_t>(juce::jlimit(1, 16, length)));
     }
 
     void setRotation(int rotation)
     {
-        updateAtomic(rotation_, static_cast<uint8_t>(juce::jlimit(0, 15, rotation)));
+        update(payload_.rotation, static_cast<uint8_t>(juce::jlimit(0, 15, rotation)));
     }
 
     void setGrooveTemplate(int grooveTemplate)
     {
-        updateAtomic(grooveTemplate_,
-                     static_cast<uint8_t>(juce::jlimit(0, 5, grooveTemplate)));
+        update(payload_.grooveTemplate, static_cast<uint8_t>(juce::jlimit(0, 5, grooveTemplate)));
     }
 
     void setArpPattern(int arpPattern)
     {
-        updateAtomic(arpPattern_, static_cast<uint8_t>(juce::jlimit(0, 15, arpPattern)));
+        {
+            WriterGate gate(*this);
+            arpPattern_.store(static_cast<uint8_t>(juce::jlimit(0, 15, arpPattern)),
+                              std::memory_order_relaxed);
+        }
+        notifyListeners();
     }
 
     void setArpPatternFromParameter(int arpPattern) noexcept
@@ -425,7 +419,7 @@ class SequenceState {
     {
         if (! juce::isPositiveAndBelow(index, SequenceSnapshot::kNumSteps))
             return;
-        updateAtomic(steps_[static_cast<size_t>(index)], SequenceSnapshot::pack(dataA, dataB));
+        update(payload_.steps[static_cast<size_t>(index)], SequenceSnapshot::pack(dataA, dataB));
     }
 
     void setFreePitch(int index, int32_t units)
@@ -609,11 +603,10 @@ class SequenceState {
         // deliver start"; armed means a drain is scheduled or running.
         std::atomic<bool> pending { false };
         std::atomic<bool> armed { false };
-        // Test/observability only. Not read by production audio paths.
-        std::atomic<uint32_t> asyncSchedules { 0 };
-        std::atomic<uint32_t> asyncDeliveries { 0 };
         juce::ListenerList<Listener> listeners;
 #if defined(SWARAXT_ENABLE_SEQUENCE_NOTIFICATION_TESTS)
+        std::atomic<uint32_t> asyncSchedules { 0 };
+        std::atomic<uint32_t> asyncDeliveries { 0 };
         NotificationHook hook = nullptr;
         void* hookContext = nullptr;
         std::atomic<bool> rejectPosts { false };
@@ -638,48 +631,33 @@ class SequenceState {
 
     void loadUnlocked(SequenceSnapshot& snapshot) const noexcept
     {
-        snapshot.length = length_.load(std::memory_order_relaxed);
-        snapshot.rotation = rotation_.load(std::memory_order_relaxed);
-        snapshot.grooveTemplate = grooveTemplate_.load(std::memory_order_relaxed);
+        static_cast<SequencePayload&>(snapshot) = payload_;
+        // Host automation publishes ARP independently of the payload gate.
         snapshot.arpPattern = arpPattern_.load(std::memory_order_acquire);
-        snapshot.pitchMode = pitchMode_.load(std::memory_order_relaxed);
-        snapshot.freePitchReady = freePitchReady_.load(std::memory_order_relaxed);
-        snapshot.scaleReady = scaleReady_.load(std::memory_order_relaxed);
-        for (size_t i = 0; i < steps_.size(); ++i)
-        {
-            snapshot.steps[i] = steps_[i].load(std::memory_order_relaxed);
-            snapshot.freePitch[i] = freePitch_[i].load(std::memory_order_relaxed);
-            snapshot.scaleDegree[i] = scaleDegree_[i].load(std::memory_order_relaxed);
-        }
     }
 
     void storeUnlocked(const SequenceSnapshot& snapshot, bool writeArp) noexcept
     {
-        length_.store(static_cast<uint8_t>(juce::jlimit(1, 16, static_cast<int>(snapshot.length))),
-                      std::memory_order_relaxed);
-        rotation_.store(static_cast<uint8_t>(snapshot.rotation & 0x0f),
-                        std::memory_order_relaxed);
-        grooveTemplate_.store(static_cast<uint8_t>(juce::jlimit(0, 5,
-                                      static_cast<int>(snapshot.grooveTemplate))),
-                              std::memory_order_relaxed);
+        payload_.length = static_cast<uint8_t>(juce::jlimit(1, 16, static_cast<int>(snapshot.length)));
+        payload_.rotation = static_cast<uint8_t>(snapshot.rotation & 0x0f);
+        payload_.grooveTemplate = static_cast<uint8_t>(juce::jlimit(0, 5,
+                                                static_cast<int>(snapshot.grooveTemplate)));
         if (writeArp)
             arpPattern_.store(static_cast<uint8_t>(juce::jlimit(0, 15,
                                       static_cast<int>(snapshot.arpPattern))),
                               std::memory_order_relaxed);
-        const uint8_t mode = snapshot.pitchMode <= 3 ? snapshot.pitchMode : 1;
-        pitchMode_.store(mode, std::memory_order_relaxed);
-        freePitchReady_.store(snapshot.freePitchReady != 0 ? 1 : 0, std::memory_order_relaxed);
-        scaleReady_.store(snapshot.scaleReady != 0 ? 1 : 0, std::memory_order_relaxed);
-        for (size_t i = 0; i < steps_.size(); ++i)
+        payload_.pitchMode = snapshot.pitchMode <= 3 ? snapshot.pitchMode : 1;
+        payload_.freePitchReady = snapshot.freePitchReady != 0 ? 1 : 0;
+        payload_.scaleReady = snapshot.scaleReady != 0 ? 1 : 0;
+        for (size_t i = 0; i < payload_.steps.size(); ++i)
         {
-            steps_[i].store(snapshot.steps[i], std::memory_order_relaxed);
-            freePitch_[i].store(FreeCvPitch::clampUnits(snapshot.freePitch[i]),
-                                std::memory_order_relaxed);
+            payload_.steps[i] = snapshot.steps[i];
+            payload_.freePitch[i] = FreeCvPitch::clampUnits(snapshot.freePitch[i]);
             const int degree = juce::jlimit(-kScaleDegreeLimit, kScaleDegreeLimit,
                                             static_cast<int>(snapshot.scaleDegree[i]));
-            scaleDegree_[i].store(static_cast<int16_t>(degree), std::memory_order_relaxed);
+            payload_.scaleDegree[i] = static_cast<int16_t>(degree);
 #if defined(SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS)
-            if (i == steps_.size() / 2 - 1)
+            if (i == payload_.steps.size() / 2 - 1)
                 snapshotPoint(SnapshotPoint::writerMidpoint);
 #endif
         }
@@ -706,14 +684,14 @@ class SequenceState {
             notifyListeners();
     }
 
-    template <typename Atomic, typename Value>
-    void updateAtomic(Atomic& target, Value value, bool notify = true)
+    template <typename Value>
+    void update(Value& target, Value value)
     {
-        beginWrite();
-        target.store(value, std::memory_order_relaxed);
-        endWrite();
-        if (notify)
-            notifyListeners();
+        {
+            WriterGate gate(*this);
+            target = value;
+        }
+        notifyListeners();
     }
 
     void notifyListeners()
@@ -745,7 +723,9 @@ class SequenceState {
 
         if (! manager->isThisTheMessageThread())
         {
+#if defined(SWARAXT_ENABLE_SEQUENCE_NOTIFICATION_TESTS)
             hub->asyncSchedules.fetch_add(1, std::memory_order_relaxed);
+#endif
             try
             {
                 if (
@@ -793,8 +773,8 @@ class SequenceState {
                 hub->armed.store(false, std::memory_order_seq_cst);
                 throw;
             }
-            hub->asyncDeliveries.fetch_add(1, std::memory_order_relaxed);
 #if defined(SWARAXT_ENABLE_SEQUENCE_NOTIFICATION_TESTS)
+            hub->asyncDeliveries.fetch_add(1, std::memory_order_relaxed);
             notificationPoint(hub, NotificationPoint::delivered);
 #endif
             hub->armed.store(false, std::memory_order_seq_cst);
@@ -811,12 +791,6 @@ class SequenceState {
         }
     }
 
-    // Kept for tests that assert a single delivery step under the hub lock.
-    static void deliverListeners(const std::shared_ptr<ListenerHub>& hub)
-    {
-        drainListeners(hub);
-    }
-
     void beginWrite() noexcept
     {
         while (writer_.test_and_set(std::memory_order_acquire))
@@ -825,27 +799,20 @@ class SequenceState {
             snapshotPoint(SnapshotPoint::writerContended);
 #endif
         }
-        revision_.fetch_add(1u, std::memory_order_acq_rel);
+        ++revision_;
     }
 
     void endWrite() noexcept
     {
-        revision_.fetch_add(1u, std::memory_order_release);
+        ++revision_;
         writer_.clear(std::memory_order_release);
     }
 
     mutable std::atomic_flag writer_ = ATOMIC_FLAG_INIT;
-    std::atomic<uint32_t> revision_ { 0 };
-    std::atomic<uint8_t> length_ { 16 };
-    std::atomic<uint8_t> rotation_ { 0 };
-    std::atomic<uint8_t> grooveTemplate_ { 0 };
+    // The payload and revision are accessed only by holders of writer_.
+    SequencePayload payload_;
+    uint32_t revision_ = 0;
     std::atomic<uint8_t> arpPattern_ { 1 };
-    std::atomic<uint8_t> pitchMode_ { 0 };
-    std::atomic<uint8_t> freePitchReady_ { 0 };
-    std::atomic<uint8_t> scaleReady_ { 0 };
-    std::array<std::atomic<uint16_t>, SequenceSnapshot::kNumSteps> steps_ {};
-    std::array<std::atomic<int32_t>, SequenceSnapshot::kNumSteps> freePitch_ {};
-    std::array<std::atomic<int16_t>, SequenceSnapshot::kNumSteps> scaleDegree_ {};
 #if defined(SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS)
     void snapshotPoint(SnapshotPoint point) const noexcept
     {

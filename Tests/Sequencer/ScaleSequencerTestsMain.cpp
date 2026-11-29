@@ -817,7 +817,7 @@ void testWorkerNotificationOverlapsListenerDestruction()
     worker.join();
     juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     // Success is survival: no hang on removeListener and no use-after-free in
-    // deliverListeners. Call count may be zero if every attach missed a store.
+    // Listener delivery. Call count may be zero if every attach missed a store.
     std::printf("L1 overlap notify/destroy calls=%d\n", totalCalls.load());
 }
 
