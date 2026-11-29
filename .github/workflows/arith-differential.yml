@@ -18,7 +18,7 @@ on:
         required: true
         type: choice
         default: dc-final-r-v1
-        options: [dc-final-r-v1, clean-pr58-v1]
+        options: [dc-final-r-v1, clean-pr58-v1, opt-clean-v1]
 permissions:
   contents: read
 jobs:
