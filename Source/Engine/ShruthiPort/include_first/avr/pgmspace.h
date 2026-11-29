@@ -79,11 +79,6 @@ static inline int strcmp_P(const char* a, const char* b)
     return strcmp(a, b);
 }
 
-static inline size_t strlen_P(const char* s)
-{
-    return strlen(s);
-}
-
 static inline void* memcpy_P(void* dest, const void* src, size_t n)
 {
     return memcpy(dest, src, n);
