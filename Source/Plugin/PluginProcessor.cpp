@@ -129,13 +129,9 @@ bool decodeStoredTuning(const juce::String& encoded, juce::MemoryBlock& decoded)
 
 class StateUpdateScope {
 public:
-    StateUpdateScope(std::atomic_flag& gate, bool wait) noexcept : gate_(gate)
+    explicit StateUpdateScope(std::atomic_flag& gate) noexcept
+        : gate_(gate), acquired_(!gate_.test_and_set(std::memory_order_acquire))
     {
-        do {
-            acquired_ = !gate_.test_and_set(std::memory_order_acquire);
-            if (acquired_ || !wait) break;
-            juce::Thread::yield();
-        } while (true);
     }
     ~StateUpdateScope() { if (acquired_) gate_.clear(std::memory_order_release); }
     explicit operator bool() const noexcept { return acquired_; }
@@ -143,7 +139,7 @@ public:
     StateUpdateScope& operator=(const StateUpdateScope&) = delete;
 private:
     std::atomic_flag& gate_;
-    bool acquired_ = false;
+    const bool acquired_;
 };
 
 void canonicaliseLegacyModes(juce::ValueTree& state)
@@ -279,7 +275,7 @@ void SwaraXtAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     const auto transport = captureHostTransport();
     // Keep restoration excluded through this render. Audio never waits; a failed
     // admission retains the complete preceding working cohort, including tuning.
-    const StateUpdateScope publication(stateUpdateGate_, false);
+    const StateUpdateScope publication(stateUpdateGate_);
     swaraxt::SequenceSnapshot sequence;
     uint32_t revision = 0;
     const bool captured = publication && engine_.captureSequence(sequence, revision);
@@ -637,7 +633,7 @@ SwaraXtAudioProcessor::PresetMetadata SwaraXtAudioProcessor::presetMetadata() co
 {
     for (;;)
     {
-        if ((bulkPublicationEpoch_.load(std::memory_order_acquire) & 1u) != 0u)
+        if (bulkPublicationActive_.load(std::memory_order_acquire))
         {
             const juce::ScopedLock committed(committedStateLock_);
             return committedMetadata_;
@@ -878,7 +874,7 @@ bool SwaraXtAudioProcessor::saveUserPreset(const juce::String& name,
 void SwaraXtAudioProcessor::beginBulkPublication()
 {
     jassert(stateWriterActive_);
-    jassert((bulkPublicationEpoch_.load(std::memory_order_relaxed) & 1u) == 0u);
+    jassert(! bulkPublicationActive_.load(std::memory_order_relaxed));
     juce::MemoryBlock fresh;
     // copyState flushes pending parameter values before mutation starts. Its
     // reentrant saves still serialize this unchanged generation under the
@@ -890,9 +886,9 @@ void SwaraXtAudioProcessor::beginBulkPublication()
         committedMetadata_ = { currentProgram_, currentUserPresetName_ };
     }
     ++stateWriterGeneration_;
-    bulkPublicationEpoch_.fetch_add(1u, std::memory_order_release);
+    bulkPublicationActive_.store(true, std::memory_order_release);
 #if defined(SWARAXT_ENABLE_STATE_PUBLICATION_TESTS)
-    statePublicationPoint(StatePublicationPoint::bulkEpochPublished);
+    statePublicationPoint(StatePublicationPoint::bulkPreimagePublished);
 #endif
 }
 
@@ -900,7 +896,7 @@ void SwaraXtAudioProcessor::endBulkPublication() noexcept
 {
     // The cache is the transaction's preimage. The next writer refreshes it;
     // completed saves serialize live state, so teardown needs no allocation.
-    bulkPublicationEpoch_.fetch_add(1u, std::memory_order_release);
+    bulkPublicationActive_.store(false, std::memory_order_release);
 }
 
 void SwaraXtAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
@@ -910,7 +906,7 @@ void SwaraXtAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
   #else
     for (;;)
     {
-        if ((bulkPublicationEpoch_.load(std::memory_order_acquire) & 1u) != 0u)
+        if (bulkPublicationActive_.load(std::memory_order_acquire))
         {
             const juce::ScopedLock lock(committedStateLock_);
             destData = committedState_;
@@ -920,7 +916,7 @@ void SwaraXtAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
         statePublicationPoint(StatePublicationPoint::stateReadBeforeLock);
 #endif
         // A notification callback may hold a parameter listener lock that the
-        // writer needs. Recheck the epoch instead of waiting on publication.
+        // writer needs. Recheck the publication marker instead of waiting on publication.
         const juce::ScopedTryLock publication(publicationLock_);
         if (publication.isLocked())
         {
