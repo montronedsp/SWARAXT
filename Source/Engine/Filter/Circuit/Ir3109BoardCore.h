@@ -111,7 +111,7 @@ public:
         }
         // The input and output op-amp inversions cancel at the output jack.
         // Alternating inverting IR stages are expressed in sign-normalized states.
-        const double mixer = inputPole_.low(inputAc_.high(input * kSourceVoltsPerUnit));
+        const double mixer = inputPole_.low(inputAc_.high(static_cast<double>(input) * kSourceVoltsPerUnit));
         const double compensation = compensationAc_.high(mixer) * kCompensationDivider;
         const double biasCurrent = resonanceCv_ / 33000; // R24 ideal servo, Q2
         const auto feedback = [&](double output) noexcept {

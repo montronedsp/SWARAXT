@@ -41,7 +41,7 @@ class ApvtsFactoryPresets {
             }
             if (auto* asBool = dynamic_cast<juce::AudioParameterBool*>(parameter))
             {
-                *asBool = params[i].value >= 0.5f;
+                *asBool = params[i].value >= 0.5;
                 continue;
             }
             if (auto* asChoice = dynamic_cast<juce::AudioParameterChoice*>(parameter))

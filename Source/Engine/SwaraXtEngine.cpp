@@ -1667,7 +1667,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         else if (hostDcProtectionRemaining_ > 0)
             --hostDcProtectionRemaining_;
 
-#if SWARAXT_FORCE_HOST_DC_BLOCKER
+#if defined(SWARAXT_FORCE_HOST_DC_BLOCKER) && SWARAXT_FORCE_HOST_DC_BLOCKER
         // Baseline reconstruction only. Production builds leave this undefined.
         const bool requireHostDcProtection = true;
 #else

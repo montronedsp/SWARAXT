@@ -52,7 +52,9 @@ bool BoardEffects::hasConstantZeroInputState(Effect effect, std::uint8_t cv1, st
     {
         const auto cell = line_.front();
         const auto feedback = S8U8MulShift8(cell, cv2);
-        return cell == S16ClipS8(effect == Effect::combPositive ? feedback : -feedback) && uniform(1024);
+        const int16_t signedFeedback = effect == Effect::combPositive ? static_cast<int16_t>(feedback)
+            : static_cast<int16_t>(-feedback);  // negating -128 produces +128
+        return cell == S16ClipS8(signedFeedback) && uniform(1024);
     }
     if (effect < Effect::delay || effect > Effect::delay3_16) return false;
 

@@ -61,7 +61,7 @@ void BoardProcessor::processClassicFx(FloatBlock& samples, const BoardControl& c
     bool driven = false;
     for (std::size_t i = 0; i < blockSize; ++i)
     {
-        const double x = std::isfinite(samples[i]) ? samples[i] : 0.0;
+        const double x = static_cast<double>(std::isfinite(samples[i]) ? samples[i] : 0.0f);
         integer[i] = static_cast<std::int16_t>(std::clamp(std::round(x * 2048), -2048.0, 2047.0));
         // Only samples that reach the integer effect can extend its input tail.
         driven = driven || integer[i] != 0;

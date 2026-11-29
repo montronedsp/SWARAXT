@@ -24,8 +24,9 @@ def scenarios(suite):
                 for i in range(57)}
     if suite != "effects":
         raise ValueError(suite)
+    # Capture requests 0/127 for both controls. The APVTS ranges are 0..127 and 0..63.
     return {f"{bank}-{effect}-{cv}": dict(preset=0, note=48, velocity=100, route=route,
-                                          effect=effect, cv1=cv, cv2=cv)
+                                          effect=effect, cv1=cv, cv2=min(cv, 63))
             for bank, route in (("classic", -1), ("dual", 0))
             for effect in range(17) for cv in (0, 127)}
 
@@ -57,7 +58,7 @@ def read_manifest(directory, suite):
             if any(int(row[field]) != value for field, value in fixed.items()):
                 raise ValueError(f"{directory}: unexpected stimulus or timeline for {key}: {row}")
             if not (0 <= int(row["effect"]) <= 16 and
-                    all(0 <= int(row[f]) <= 127 for f in ("cv1", "cv2"))):
+                    0 <= int(row["cv1"]) <= 127 and 0 <= int(row["cv2"]) <= 63):
                 raise ValueError(f"{directory}: invalid effective controls for {key}")
             rows[key] = row
     if list(rows) != list(expected):

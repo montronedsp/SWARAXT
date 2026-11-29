@@ -24,6 +24,7 @@
 #include <cstring>
 
 #include "avrlib/signed_byte.h"
+#include "avrlib/signed_word.h"
 #include "avrlib_hd/envelope.h"
 #include "avrlib_hd/mod_matrix.h"
 #include "avrlib_hd/oscillator.h"
@@ -192,7 +193,7 @@ class HdVoice {
     if (pitch == 0) {
       return;
     }
-    pitch_target_ = pitch;
+    pitch_target_ = avrlib::SignedWordFromBits(pitch);
     if (trigger || pitch_value_ == 0) {
       for (int i = 0; i < 2; ++i) {
         if (!disable_envelope_auto_retriggering_[i]) {
@@ -210,13 +211,13 @@ class HdVoice {
       osc_[1].Reset();
     }
     if (portamento) {
-      int16_t delta = pitch_target_ - pitch_value_;
-      uint16_t increment =
+      const auto delta = avrlib::SignedWordFromBits(static_cast<uint16_t>(pitch_target_ - pitch_value_));
+      const uint16_t increment =
           tables_ && tables_->portamento_increments
               ? tables_->portamento_increments[portamento]
               : 0;
-      pitch_increment_ = static_cast<int16_t>(
-          (static_cast<int32_t>(delta) * increment) >> 16);
+      const auto product = static_cast<uint32_t>(static_cast<int32_t>(delta) * increment);
+      pitch_increment_ = avrlib::SignedWordFromBits(static_cast<uint16_t>(product >> 16));
       if (pitch_increment_ == 0) {
         pitch_increment_ = (delta < 0) ? -1 : 1;
       }
@@ -238,7 +239,7 @@ class HdVoice {
   }
 
   void ControlChange(uint8_t controller, uint8_t value) {
-    value <<= 1;
+    value = static_cast<uint8_t>(value << 1);
     switch (controller) {
       case kMidiAssignableCcA:
         modulation_sources_[kModSourceCcA] = value;
@@ -405,11 +406,8 @@ class HdVoice {
   static int16_t S8S8Mul(int8_t a, int8_t b) {
     return static_cast<int16_t>(a * b);
   }
-  static int8_t S8S8MulShift8(int8_t a, int8_t b) {
-    return static_cast<int8_t>((static_cast<int16_t>(a) * b) >> 8);
-  }
   static uint8_t S16ShiftRight8(int16_t v) {
-    return static_cast<uint8_t>(v >> 8);
+    return static_cast<uint8_t>(static_cast<uint16_t>(v) >> 8);
   }
   static uint8_t S16ClipU14Byte(int16_t value) {
     uint8_t msb = static_cast<uint8_t>(static_cast<uint16_t>(value) >> 8);
@@ -417,11 +415,10 @@ class HdVoice {
     if (msb & 0x40) return 255;
     return static_cast<uint8_t>(value >> 6);
   }
-  static int16_t S16ClipU14(int16_t value) {
-    uint8_t msb = static_cast<uint8_t>(static_cast<uint16_t>(value) >> 8);
-    if (msb & 0x80) return 0;
-    if (msb & 0x40) return 16383;
-    return value;
+  static int16_t S16ClipU14(int sum) {
+    // The firmware stores the accumulator in a signed word before clamping.
+    const auto value = avrlib::SignedWordFromBits(static_cast<uint16_t>(sum));
+    return Clip(value, 0, 16383);
   }
   static uint16_t U16U8MulShift8(uint16_t a, uint8_t b) {
     return static_cast<uint16_t>(
@@ -485,10 +482,8 @@ class HdVoice {
         modulation_sources_[kModSourceOp1 + i] =
             static_cast<uint8_t>(x & mask);
       } else if (op == kOpCvLagProcessor) {
-        uint8_t yy = static_cast<uint8_t>((y >> 2) + 1);
-        uint16_t v = static_cast<uint16_t>(
-            modulation_sources_[kModSourceOp1 + i]) * (256 - yy);
-        v += static_cast<uint16_t>(x) * yy;
+        const int weight = (y >> 2) + 1;
+        const int v = modulation_sources_[kModSourceOp1 + i] * (256 - weight) + x * weight;
         modulation_sources_[kModSourceOp1 + i] = static_cast<uint8_t>(v >> 8);
       }
     }
@@ -563,11 +558,10 @@ class HdVoice {
       }
       uint8_t source_value = modulation_sources_[source];
       if (destination != kModDestVca) {
-        int16_t modulation = dst_[destination];
+        int modulation = dst_[destination];
         if (source <= kModSourceLfo2 || source == kModSourcePitchBend ||
             source == kModSourceNote || source == kModSourceAudio) {
-          modulation += S8S8Mul(amount, static_cast<int8_t>(
-              static_cast<uint8_t>(source_value + 128)));
+          modulation += S8S8Mul(amount, avrlib::CenteredByte(source_value));
         } else {
           modulation += S8U8Mul(amount, source_value);
         }
@@ -599,33 +593,22 @@ class HdVoice {
   void UpdateDestinations(const HdVoicePatch& patch,
                           const HdVoiceSystemSettings& sys) {
     filter_pitch_value_ = pitch_value_;
-    uint16_t cutoff = static_cast<uint16_t>(dst_[kModDestFilterCutoff]);
+    int16_t cutoff = dst_[kModDestFilterCutoff];
     if (patch.osc[0].option != kMixOpDuo) {
-      if (sys.expansion_filter_board == kFilterBoardPvk) {
-        cutoff = S16ClipU14(static_cast<int16_t>(
-            cutoff + pitch_value_ - 8192 + (16 << 7)));
-      } else {
-        cutoff = S16ClipU14(static_cast<int16_t>(
-            cutoff + pitch_value_ - 8192));
-      }
+      const int offset = sys.expansion_filter_board == kFilterBoardPvk ? (16 << 7) : 0;
+      cutoff = S16ClipU14(cutoff + pitch_value_ - 8192 + offset);
     }
-    cutoff = S16ClipU14(static_cast<int16_t>(
-        cutoff + S8U8Mul(patch.filter_env,
-            modulation_sources_[kModSourceEnv1])));
-    cutoff = S16ClipU14(static_cast<int16_t>(
-        cutoff + S8S8Mul(patch.filter_lfo,
-            static_cast<int8_t>(static_cast<uint8_t>(
-                modulation_sources_[kModSourceLfo2] + 128)))));
+    cutoff = S16ClipU14(cutoff + S8U8Mul(patch.filter_env, modulation_sources_[kModSourceEnv1]));
+    cutoff = S16ClipU14(cutoff + S8S8Mul(patch.filter_lfo,
+        avrlib::CenteredByte(modulation_sources_[kModSourceLfo2])));
 
     if (sys.expansion_filter_board == kFilterBoardSvf &&
         patch.filter_1_mode >= kFilterModeLpCoupled) {
-      dst_[kModDestCv1] = S16ClipU14(static_cast<int16_t>(
-          dst_[kModDestCv1] + cutoff - 8192));
+      dst_[kModDestCv1] = S16ClipU14(dst_[kModDestCv1] + cutoff - 8192);
     }
 
-    filter_cutoff14_ = cutoff;
-    modulation_destinations_[kModDestFilterCutoff] =
-        U14ShiftRight6(cutoff);
+    filter_cutoff14_ = static_cast<uint16_t>(cutoff);
+    modulation_destinations_[kModDestFilterCutoff] = U14ShiftRight6(filter_cutoff14_);
     modulation_destinations_[kModDestFilterResonance] =
         U14ShiftRight6(static_cast<uint16_t>(dst_[kModDestFilterResonance]));
 
@@ -642,7 +625,7 @@ class HdVoice {
       if (!modulation_destinations_[kModDestTriggerEnv1]) {
         envelope_[0].Trigger(kEnvelopeAttack);
       }
-      modulation_destinations_[kModDestTriggerEnv1] = -1;
+      modulation_destinations_[kModDestTriggerEnv1] = 0xff;
     } else {
       modulation_destinations_[kModDestTriggerEnv1] = 0;
     }
@@ -651,7 +634,7 @@ class HdVoice {
       if (!modulation_destinations_[kModDestTriggerEnv2]) {
         envelope_[1].Trigger(kEnvelopeAttack);
       }
-      modulation_destinations_[kModDestTriggerEnv2] = -1;
+      modulation_destinations_[kModDestTriggerEnv2] = 0xff;
     } else {
       modulation_destinations_[kModDestTriggerEnv2] = 0;
     }
@@ -701,44 +684,34 @@ class HdVoice {
   // =========================================================================
   void RenderOscillators(const HdVoicePatch& patch,
                          const HdVoiceSystemSettings& sys) {
-    int16_t base_pitch = pitch_value_ + pitch_increment_;
+    auto base_pitch = avrlib::SignedWordFromBits(static_cast<uint16_t>(pitch_value_ + pitch_increment_));
     if ((pitch_increment_ > 0) ^ (base_pitch < pitch_target_)) {
       base_pitch = pitch_target_;
       pitch_increment_ = 0;
     }
     pitch_value_ = base_pitch;
 
-    base_pitch += static_cast<int16_t>(
-        (dst_[kModDestVco1_2Coarse] - 8192) >> 4);
-    base_pitch += static_cast<int16_t>(
-        (dst_[kModDestVco1_2Fine] - 8192) >> 7);
-    base_pitch += sys.master_tuning;
+    // All three pitch destinations start at 8192 and are clipped to 0..16383.
+    // Divide before subtracting the exactly divisible centre to preserve floor.
+    const int coarse = static_cast<uint16_t>(dst_[kModDestVco1_2Coarse]) >> 4;
+    const int fine = static_cast<uint16_t>(dst_[kModDestVco1_2Fine]) >> 7;
+    const int tuning = (coarse - 512) + (fine - 64) + sys.master_tuning;
 
     for (int i = 0; i < 2; ++i) {
-      int16_t pitch = base_pitch;
-
-      if (patch.osc[0].option == kMixOpDuo && i == 0 && pitch_bass_note_) {
-        pitch -= pitch_value_;
-        pitch += pitch_bass_note_;
-      }
-
-      int8_t range = 0;
-      if (patch.osc[i].shape != kRealFm) {
-        range += patch.osc[i].range;
-      }
-      range += static_cast<int8_t>(sys.octave * 12);
-      pitch = static_cast<int16_t>(pitch + S8U8Mul(range, 128));
-      if (i == 1) {
-        pitch += patch.osc[1].option;
-      }
-      pitch += static_cast<int16_t>((dst_[kModDestVco1 + i] - 8192) >> 2);
+      const bool use_bass = patch.osc[0].option == kMixOpDuo && i == 0 && pitch_bass_note_;
+      const int note_pitch = use_bass ? pitch_bass_note_ : base_pitch;
+      const int osc_range = patch.osc[i].shape == kRealFm ? 0 : patch.osc[i].range;
+      const auto range = avrlib::SignedByteFromBits(static_cast<uint8_t>(osc_range + sys.octave * 12));
+      const int detune = i == 1 ? patch.osc[1].option : 0;
+      const int osc_mod = static_cast<uint16_t>(dst_[kModDestVco1 + i]) >> 2;
+      int pitch = avrlib::SignedWordFromBits(static_cast<uint16_t>(
+          note_pitch + tuning + S8U8Mul(range, 128) + detune + (osc_mod - 2048)));
 
       while (pitch >= kVoiceHighestNote) {
         pitch -= kVoiceOctave;
       }
 
-      int16_t ref_pitch = static_cast<int16_t>(
-          pitch - kVoicePitchTableStart);
+      int ref_pitch = avrlib::SignedWordFromBits(static_cast<uint16_t>(pitch - kVoicePitchTableStart));
       uint8_t num_shifts = 0;
       while (ref_pitch < 0) {
         ref_pitch += kVoiceOctave;
@@ -761,7 +734,7 @@ class HdVoice {
         }
       }
 
-      int8_t midi_note = U15ShiftRight7(static_cast<uint16_t>(pitch));
+      int8_t midi_note = avrlib::SignedByteFromBits(U15ShiftRight7(static_cast<uint16_t>(pitch)));
       if (midi_note < 12) {
         midi_note = 12;
       }
@@ -831,10 +804,8 @@ class HdVoice {
       switch (op) {
         case kMixOpRingMod:
           for (int i = 0; i < kAudioBlockSize; ++i) {
-            uint8_t ring_mod = static_cast<uint8_t>(
-                S8S8MulShift8(
-                    static_cast<int8_t>(static_cast<uint8_t>(buffer_[i] + 128)),
-                    static_cast<int8_t>(static_cast<uint8_t>(osc2_buffer_[i] + 128))) + 128);
+            const int product = avrlib::CenteredByte(buffer_[i]) * avrlib::CenteredByte(osc2_buffer_[i]);
+            const auto ring_mod = static_cast<uint8_t>(avrlib::SignedHighByte(product) + 128);
             buffer_[i] = U8Mix(buffer_[i], ring_mod, osc_1_gain, osc_2_gain);
           }
           break;
@@ -953,7 +924,7 @@ class HdVoice {
   int16_t pitch_bass_note_ = 0;
 
   uint8_t modulation_sources_[kNumModulationSources]{};
-  int8_t modulation_destinations_[kNumModulationDestinations]{};
+  uint8_t modulation_destinations_[kNumModulationDestinations]{};
 
   uint8_t buffer_[kAudioBlockSize]{};
   uint8_t osc1_premix_[kAudioBlockSize]{};

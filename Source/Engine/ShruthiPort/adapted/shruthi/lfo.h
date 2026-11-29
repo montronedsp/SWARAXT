@@ -33,6 +33,7 @@
 #include "shruthi/shruthi.h"
 #include "avrlib/random.h"
 #include "avrlib/op.h"
+#include "avrlib/signed_word.h"
 
 using avrlib::Random;
 
@@ -64,7 +65,7 @@ class Lfo {
     // Compute the LFO value.
     switch (shape_) {
       case LFO_WAVEFORM_RAMP:
-        value = phase_ >> 8;
+        value = static_cast<uint8_t>(phase_ >> 8);
         break;
 
       case LFO_WAVEFORM_S_H:
@@ -86,9 +87,9 @@ class Lfo {
 
       case LFO_WAVEFORM_STEP_SEQUENCER:
         {
-          uint8_t phase_to_step = phase_ >> 8;
+          uint8_t phase_to_step = static_cast<uint8_t>(phase_ >> 8);
           phase_to_step = U8U8MulShift8(phase_to_step, sequence.pattern_size);
-          value = sequence.steps[phase_to_step].controller() << 4;
+          value = U8ShiftLeft4(sequence.steps[phase_to_step].controller());
         }
         break;
 
@@ -102,7 +103,7 @@ class Lfo {
           }
           value = ResourcesManager::Lookup<uint8_t, uint8_t>(
               wav_res_waves + U8U8Mul(shape_offset, 129),
-              phase_ >> 9);
+              static_cast<uint8_t>(phase_ >> 9));
         }
         break;
     }
@@ -135,26 +136,21 @@ class Lfo {
     }
 
     // Apply the intensity envelope.
-    return S8U8MulShift8(
-        static_cast<int8_t>(value) - 128,
-        avrlib::U14ShiftRight6(intensity_)
-    ) + 128;
+    const auto scaled = S8U8MulShift8(avrlib::CenteredByte(value), avrlib::U14ShiftRight6(intensity_));
+    return static_cast<uint8_t>(scaled + 128);
   }
 
   inline void set_target_phase(uint16_t step, uint16_t increment) {
     // PLL for aligning the LFO to the phase dictated by the MIDI sync.
-    uint16_t phi = phase_;
-    int16_t d_error = increment - (phi - previous_phase_);
-    // Keep the low 16 phase bits, then decode a representable signed error.
-    const uint16_t error_bits = static_cast<uint16_t>(
-        static_cast<uint32_t>(step) * increment - phi);
-    int16_t p_error = static_cast<int16_t>(error_bits < 0x8000u
-        ? static_cast<int32_t>(error_bits)
-        : static_cast<int32_t>(error_bits) - 65536);
-    int32_t error = 0;
-    error += d_error;
-    error += p_error;
-    int32_t new_increment = phase_increment_ + (error >> 8);
+    const uint16_t phi = phase_;
+    const auto d_error = avrlib::SignedWordFromBits(static_cast<uint16_t>(
+        increment - (phi - previous_phase_)));
+    const auto p_error = avrlib::SignedWordFromBits(static_cast<uint16_t>(
+        static_cast<uint32_t>(step) * increment - phi));
+    // The sum lies in [-65536, 65534]. Offset by 256 whole quanta before
+    // division to retain arithmetic right-shift rounding for negative errors.
+    const int32_t error = static_cast<int32_t>(d_error) + p_error;
+    int32_t new_increment = phase_increment_ + ((error + 65536) / 256 - 256);
     // The tracking range is 15 BPM .. 960 BPM.
     if (new_increment < 6) {
       new_increment = 6;

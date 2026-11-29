@@ -165,7 +165,7 @@ class Part {
   }
 
   inline uint8_t fx_control_byte() const {
-    return (patch_.filter_1_mode_ << 4) | patch_.filter_2_mode_;
+    return static_cast<uint8_t>((patch_.filter_1_mode_ << 4) | patch_.filter_2_mode_);
   }
 
   inline uint8_t pvk_routing_byte() const {
@@ -292,7 +292,7 @@ class Part {
   int8_t arp_note_ = 0;
   int8_t arp_octave_ = 0;
   int8_t arp_direction_ = 1;
-  int8_t arp_previous_note_ = 0;
+  uint8_t arp_previous_note_ = 0;
   uint16_t arp_seq_gate_length_counter_ = 0;
   int8_t swing_amount_ = 0;
   uint8_t internal_clock_blank_ticks_ = 0;

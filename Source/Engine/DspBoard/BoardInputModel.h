@@ -28,7 +28,7 @@ public:
     }
     std::uint8_t process(float sample, float hardwareMix = 1.0f) noexcept
     {
-        const double in = std::isfinite(sample) ? sample : 0.0;
+        const double in = static_cast<double>(std::isfinite(sample) ? sample : 0.0f);
         const double analog = analogProcess(in);
         const double mix = hardwareMix <= 0.0f ? 0.0 : hardwareMix >= 1.0f ? 1.0
             : static_cast<double>(hardwareMix);

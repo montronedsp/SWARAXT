@@ -39,9 +39,9 @@ uint8_t Parameter::Scale(uint8_t value_7bits) const {
   if (unit == UNIT_RAW_UINT8) {
     scaled_value = value_7bits;
   } else {
-    uint8_t range = max_value - min_value + 1;
-    scaled_value = U8U8MulShift8(range, value_7bits << 1);
-    scaled_value += min_value;
+    const auto range = static_cast<uint8_t>(max_value - min_value + 1);  // firmware byte span
+    scaled_value = U8U8MulShift8(range, static_cast<uint8_t>(value_7bits << 1));
+    scaled_value = static_cast<uint8_t>(scaled_value + min_value);
     if (unit == UNIT_TEMPO_WITH_EXTERNAL_CLOCK) {
       if (scaled_value >= 239) {
         scaled_value = 240;
@@ -91,13 +91,13 @@ uint8_t Parameter::Clamp(uint8_t value) const {
 uint8_t Parameter::Increment(
     uint8_t current_value,
     int8_t increment) const {
-  int16_t value = current_value;
+  int value = current_value;
   uint8_t new_value = current_value;
   if (unit == UNIT_INT8) {
-    value = static_cast<int16_t>(static_cast<int8_t>(value));
+    value = SignedByteFromBits(current_value);
     value += increment;
-    if (value >= static_cast<int8_t>(min_value) &&
-        value <= static_cast<int8_t>(max_value)) {
+    if (value >= SignedByteFromBits(min_value) &&
+        value <= SignedByteFromBits(max_value)) {
       new_value = static_cast<uint8_t>(value);
     }
   } else {
@@ -161,10 +161,6 @@ static const prog_uint16_t units_definitions[UNIT_LAST]
   STR_RES_LIQUID,  // UNIT_FILTER_4P_FLAVOUR
   STR_RES_LP,      // UNIT_FILTER_SP_MODE
 };  // UNIT_LAST
-
-static const prog_char arp_pattern_prefix[4] PROGMEM = {
-  0x03, 0x04, 0x05, '?'  // Up, Down, UpDown, Random
-};
 
 void Parameter::PrintValue(uint8_t value, char* buffer, uint8_t width) const {
   ResourceId text = ResourcesManager::Lookup<uint16_t, uint8_t>(

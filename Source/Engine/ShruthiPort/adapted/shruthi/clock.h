@@ -55,7 +55,7 @@ class Clock {
   }
 
  private:
-#if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   friend struct ClockTestAccess;
 #endif
   uint16_t bpm_ = 0;

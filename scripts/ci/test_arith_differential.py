@@ -40,12 +40,15 @@ class CaptureControls(unittest.TestCase):
 
     def test_effects(self):
         self.manifest("effects")
-        self.assertEqual(len(arith.read_manifest(self.root, "effects")), 68)
+        rows = arith.read_manifest(self.root, "effects")
+        self.assertEqual(len(rows), 68)
+        self.assertEqual((rows["classic-0-127"]["cv1"], rows["classic-0-127"]["cv2"]), ("127", "63"))
+        self.assertEqual((rows["dual-16-0"]["cv1"], rows["dual-16-0"]["cv2"]), ("0", "0"))
 
     def test_invalid_inventory_and_stimulus(self):
         for change in (lambda rows: rows.pop(), lambda rows: rows.append(rows[0]),
                        lambda rows: rows.reverse(), lambda rows: rows[0].update(on=0),
-                       lambda rows: rows[-1].update(cv1=0)):
+                       lambda rows: rows[-1].update(cv1=0), lambda rows: rows[1].update(cv2=127)):
             with self.subTest(change=change):
                 self.manifest("effects", change)
                 with self.assertRaises(ValueError):

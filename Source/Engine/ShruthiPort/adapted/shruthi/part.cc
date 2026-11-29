@@ -29,6 +29,7 @@
 #include "Tuning/ScalePitch.h"
 
 #include "avrlib/op.h"
+#include "avrlib/signed_word.h"
 #include "avrlib/random.h"
 #include "avrlib/resources_manager.h"
 
@@ -319,7 +320,8 @@ void Part::ControlChange(uint8_t controller, uint8_t value) {
       break;
 
     case midi::kDataEntryMsb:
-      data_entry_msb_ = value << 7;
+      // These firmware NRPN registers retain one MSB bit in an 8-bit value.
+      data_entry_msb_ = static_cast<uint8_t>((value & 1u) << 7);
       break;
 
     case midi::kNrpnLsb:
@@ -328,7 +330,7 @@ void Part::ControlChange(uint8_t controller, uint8_t value) {
       data_entry_msb_ = 0;
       break;
     case midi::kNrpnMsb:
-      nrpn_parameter_number_msb_ = value << 7;
+      nrpn_parameter_number_msb_ = static_cast<uint8_t>((value & 1u) << 7);
       data_entry_msb_ = 0;
       break;
 
@@ -421,11 +423,6 @@ void Part::Reset() {
   }
   AllNotesOff();
 }
-
-static const prog_uint16_t lfo_phase_increment[] PROGMEM = {
-  10922,  5461,  3640,  2730,  2184,  1820,  1560,  1365,
-  1213,   1092,   992,   910,   840,   780,   728,   682
-};
 
 /* static */
 void Part::Clock(bool internal) {
@@ -626,7 +623,7 @@ void Part::ClockArpeggiator() {
       if (sequencer_settings_.arp_direction == ARPEGGIO_DIRECTION_RANDOM) {
         uint8_t random_byte = random_ != nullptr ? random_->state_msb() : 0;
         arp_octave_ = random_byte & 0xf;
-        arp_note_ = (random_byte & 0xf0) >> 4;
+        arp_note_ = static_cast<int8_t>(random_byte >> 4);
         while (arp_octave_ >= arp_range) {
           arp_octave_ -= arp_range;
         }
@@ -665,16 +662,16 @@ void Part::ClockArpeggiator() {
     // reproduce this all notes from the previous steps are cleared...
     // except one.
     StopSequencerArpeggiatorNotes();
-    const NoteEntry* arpeggio_note = \
-      sequencer_settings_.arp_direction == ARPEGGIO_DIRECTION_PLAYED ?
-      &pressed_keys_.played_note(arp_note_) :
-      &pressed_keys_.sorted_note(arp_note_);
-    uint8_t note = arpeggio_note->note;
-    uint8_t velocity = arpeggio_note->velocity & 0x7f;
-    note += 12 * arp_octave_;
-    while (note > 127) {
-      note -= 12;
+    // The direction/rollover logic above returns a valid held-key index.
+    const auto key_index = static_cast<uint8_t>(arp_note_);
+    const NoteEntry& key = sequencer_settings_.arp_direction == ARPEGGIO_DIRECTION_PLAYED
+        ? pressed_keys_.played_note(key_index) : pressed_keys_.sorted_note(key_index);
+    int transposed = key.note + 12 * arp_octave_;
+    while (transposed > 127) {
+      transposed -= 12;
     }
+    const auto note = static_cast<uint8_t>(transposed);
+    const uint8_t velocity = key.velocity & 0x7f;
     generated_notes_.NoteOn(note, velocity);
     if (midi_input_mode_ == 0)
       InternalNoteOn(note, velocity);
@@ -717,13 +714,13 @@ void Part::ClockSequencer() {
   playback_step_ = n;
   voice_.set_modulation_source(
       MOD_SRC_SEQ,
-      sequencer_settings_.steps[n].controller() << 4);
+      U8ShiftLeft4(sequencer_settings_.steps[n].controller()));
   voice_.set_modulation_source(
       MOD_SRC_SEQ_1,
-      sequencer_settings_.steps[n & 0x7].controller() << 4);
+      U8ShiftLeft4(sequencer_settings_.steps[n & 0x7].controller()));
   voice_.set_modulation_source(
       MOD_SRC_SEQ_2,
-      sequencer_settings_.steps[(n & 0x7) + 8].controller() << 4);
+      U8ShiftLeft4(sequencer_settings_.steps[(n & 0x7) + 8].controller()));
 
     if (sequencer_settings_.mode() == SEQUENCER_MODE_SEQ) {
     if (quantized_cv_active_) {
@@ -1037,11 +1034,11 @@ void Part::ReleaseLatchedNotes() {
 /* static */
 uint16_t Part::Tune(uint8_t note) {
   if (system_settings_.raga) {
-    int16_t pitch_shift = ResourcesManager::Lookup<int16_t, uint8_t>(
-        ResourceId(LUT_RES_SCALE_JUST + system_settings_.raga - 1),
-        note % 12);
+    const auto word = ResourcesManager::Lookup<uint16_t, uint8_t>(
+        ResourceId(LUT_RES_SCALE_JUST + system_settings_.raga - 1), note % 12);
+    const auto pitch_shift = SignedWordFromBits(word);
     if (pitch_shift != 32767) {
-      return U8U8Mul(note, 128) + pitch_shift;
+      return static_cast<uint16_t>(U8U8Mul(note, 128) + pitch_shift);
     } else {
       // Some scales/raga settings might have muted notes. Do not trigger
       // anything in this case!
@@ -1108,7 +1105,7 @@ void Part::InternalNoteOnFromInput(uint8_t note, uint8_t velocity) {
       uint8_t bass_note = mono_allocator_.least_recent_note().note;
       const uint16_t bass = bass_note != after.note && bass_note < 128 && input_pitch_valid_[bass_note]
           ? input_pitch_[bass_note] : 0;
-      voice_.set_bass_note(bass);
+      voice_.set_bass_note(SignedWordFromBits(bass));
     } else if (alreadyHeld) {
       input_pitch_[note] = previousWord;
       input_pitch_valid_[note] = 1;
@@ -1144,7 +1141,7 @@ void Part::InternalNoteOn(uint8_t note, uint8_t velocity) {
           !system_settings_.legato || legato ? system_settings_.portamento : 0,
           !system_settings_.legato || !legato);
       uint8_t bass_note = mono_allocator_.least_recent_note().note;
-      voice_.set_bass_note(bass_note != after.note ? Tune(bass_note) : 0);
+      voice_.set_bass_note(bass_note != after.note ? SignedWordFromBits(Tune(bass_note)) : 0);
     }
   }
 }
@@ -1177,7 +1174,7 @@ void Part::InternalNoteOnWithPitch(uint8_t note, uint8_t velocity, uint16_t pitc
           !system_settings_.legato || legato ? system_settings_.portamento : 0,
           !already && (!system_settings_.legato || !legato));
       uint8_t bass_note = mono_allocator_.least_recent_note().note;
-      voice_.set_bass_note(bass_note != after.note ? Tune(bass_note) : 0);
+      voice_.set_bass_note(bass_note != after.note ? SignedWordFromBits(Tune(bass_note)) : 0);
     }
   }
 }
