@@ -111,13 +111,16 @@ resumes when more input is needed.
 `processBlock()` makes one non-waiting `stateUpdateGate_` admission attempt and
 holds successful admission through engine rendering. A busy gate retains the
 previous working control cohort, including tuning. State writers acquire the
-publication lock before waiting for this gate; the callback takes no control-side mutex.
+publication lock before waiting for this gate. The callback takes no
+control-side mutex. The [state ownership and publication
+design](design/STATE_OWNERSHIP_AND_PUBLICATION.md) details these boundaries
+and the tuning, restore and voice handoffs.
 
 `SequenceState::capture()` similarly makes one `atomic_flag` attempt, copies
-the fixed sixteen-step payload with revisioned writers excluded, then releases.
-Revision is bookkeeping, not a seqlock consistency proof. Failed audio capture
-retains the previous sequence; independent arpeggiator pattern automation uses
-its separate atomic scalar. Control-side writers may wait.
+the guarded sixteen-step payload and revision, then releases. The acquire and
+release on the gate synchronize the ordinary payload fields. The engine reads
+independent arpeggiator automation through its separate atomic scalar. Failed
+audio capture retains the previous sequence. Control-side writers may wait.
 
 `Part` owns sequencer/arpeggiator playback and clocks. LEGACY uses integer
 notes, LINEAR continuous CV, SCALE signed tuning degrees, and QUANTIZED CV
@@ -170,12 +173,14 @@ sequence-related parameters, steps and tuning during preset loading.
 `StateWriterScope` serializes writers. Restore validates and stages incoming
 data, reserves tuning publication before mutation, then applies APVTS,
 sequence, quality and metadata under `BulkPublicationScope`. Recoverable
-validation/admission failures reject before mutation. Replacement-time
-parameter listeners must not throw; listener side effects are not rolled back.
-The void host restore API records its result internally. Legacy handling and
-checked fallback decisions live in `restoreState()`.
+validation and admission failures reject before mutation. On builds with
+the JUCE restore-completion boundary, a parameter or sequence notification
+failure can leave controls needing a refresh while the prepared cohort is
+completed. Listener side effects remain observable. The void host restore
+API records its result internally. Legacy handling and checked fallback
+decisions live in `restoreState()`.
 
-An odd bulk-publication epoch makes reentrant saves return the committed
+While bulk publication is active, reentrant saves return the committed
 pre-transaction blob and metadata. Completed saves serialize accepted live
 state. User-preset writes use same-directory temporary files with checked
 publication; metadata completion is generation-checked. Serialization and
