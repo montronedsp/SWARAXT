@@ -1,6 +1,6 @@
 # OPT-EXACT performance investigation
 
-The direct comparison source is merged CLEAN revision `26f930d456b34cbef4621646fa2653872b34c0c0`. Its complete tree `fafccab0837860d3d5f49b26c83f5cfc7bffabe2` also identifies the artifacts produced from CLEAN candidate `e29d3ba5488fbf2303f3a22ead103737c9ce9d45`. The results below come from isolated experiments. Production admission requires the remaining native baseline gates and a separately frozen OPT candidate.
+The direct comparison source is merged CLEAN revision `26f930d456b34cbef4621646fa2653872b34c0c0`. Its complete tree `fafccab0837860d3d5f49b26c83f5cfc7bffabe2` also identifies the artifacts produced from CLEAN candidate `e29d3ba5488fbf2303f3a22ead103737c9ce9d45`. The initial experiments below precede baseline admission. The final research and integrated 1.4.0 measurements appear in the last section.
 
 Both CLEAN extended comparisons passed. The post-merge Sonar analysis of this revision failed its Quality Gate on new-code coverage at 69.5%. Reliability, security and maintainability were A, duplication was 1.0%, and security hotspot review was 100%. [Direct differential](https://github.com/montronedsp/SWARAXT/actions/runs/46303449956) · [Historical differential](https://github.com/montronedsp/SWARAXT/actions/runs/46303491858) · [Windows](https://github.com/montronedsp/SWARAXT/actions/runs/46303488576) · [Linux](https://github.com/montronedsp/SWARAXT/actions/runs/46303486152) · [Sonar](https://github.com/montronedsp/SWARAXT/actions/runs/46305229860)
 
@@ -172,11 +172,11 @@ cmp "$work/base.f32" "$work/candidate.f32" && cmp "$work/base.f32.state" "$work/
 
 CSV columns are sample rate, frames, stimulus, measured callbacks, instances, reported latency frames, median, p95, p99, p99.9 and maximum µs, observed misses, peak, render digest, gross thread CPU ns/frame/instance, median wall timer ns and median CPU timer bracket ns. Use 10,000 or more observations to interpret p99.9. The raw ordered-run records and binary hashes remain on BUILD in `SWARAXT-OPT-builds/evidence`. To reproduce the isolated kernel trials on this checkout, run `python3 build.py`, `python3 compare.py` and `python3 firbench.py` from the saved `experiments` directory with its existing variant headers and BUILD temporary environment. Production LTO module timings and non-LTO kernel timings answer different questions.
 
-## Admission
+## Initial admission checkpoint
 
 The Windows Release, Debug and ASan jobs and Linux GCC Debug, ASan/UBSan, TSan, RTSan and fuzz were still outstanding at the measurement checkpoint. Linux GCC Release and Clang Debug and Release passed.
 
-The two candidates for production review are the continuously protected tuning copy and ordered independent 4× FIR phases. The draft currently contains the measurement host and investigation. No OPT shipping revision or immutable comparison selector has been admitted. Native Windows, remaining Linux configurations, direct OPT and historical comparisons, sanitizers and final source-bound fuzz, validator, CodeQL and REUSE results belong to the eventual candidate. Real-DAW, macOS and ARM runtime acceptance remain open. The established SRC, solver, oscillator, numerical policies and 384-native-sample latency continue to define the qualification contract.
+The two candidates for production review are the continuously protected tuning copy and ordered independent 4× FIR phases. The draft currently contains the measurement host and investigation. No OPT shipping revision or immutable comparison selector has been admitted. Native Windows, remaining Linux configurations, direct OPT and historical comparisons, sanitizers and final source-bound fuzz, validator, CodeQL and REUSE results belong to the eventual candidate. Listening and real-DAW acceptance remain separate. This repository builds Windows and Linux. The established SRC, solver, oscillator, numerical policies and 384-native-sample latency continue to define the qualification contract.
 
 ### Identical-binary deadline controls
 
@@ -196,3 +196,83 @@ Set `SWARAXT_BENCH_CALLBACK_TRACE` to a file path when invoking the callback hos
 ### Eight-phase interpolation
 
 Shipping Classic selects 4× at its internal rate. High quality raises the solver budget from four to eight iterations. The 8× converter is used by the explicit factor overrides in the solver, IR3109 and sonic-quality tests. An isolated seven-accumulator implementation preserved all 1,507,351 nonlinear inputs, 393,222 outputs and callback states bitwise on each of GCC and Clang, across factor changes and resets. In twelve alternating 180,000-sample trials per compiler, the median 8× FIR cost fell from 7,313 to 5,162 ns/sample on GCC and from 6,921 to 5,104 ns/sample on Clang. These are converter-only timings from a shared workstation. The absence of a shipping 8× path leaves no instrument-level benefit to justify that specialization.
+
+
+## Final bounded numerical research
+
+The CLEAN qualification candidate `e29d3ba5488fbf2303f3a22ead103737c9ce9d45` and merged CLEAN `26f930d456b34cbef4621646fa2653872b34c0c0` share tree `fafccab0837860d3d5f49b26c83f5cfc7bffabe2`. All three MSVC and eight Linux native profiles and both aggregate gates passed. The two standalone differentials each matched 57 factory and 68 effects captures, including serialized state. Main through the atomic-coverage repair has the same production Source tree. [Windows](https://github.com/montronedsp/SWARAXT/actions/runs/46303488576) · [Linux](https://github.com/montronedsp/SWARAXT/actions/runs/46303486152) · [Direct differential](https://github.com/montronedsp/SWARAXT/actions/runs/46303449956) · [Historical differential](https://github.com/montronedsp/SWARAXT/actions/runs/46303491858)
+
+### Ordered sparse decimation
+
+The materialized 2×, 4× and 8× banks have 513, 1,025 and 2,049 taps respectively. Each contains 256 positive zeros, all at integer phase and outside the centre. Every centre is positive. The smallest nonzero coefficient magnitude in the two shipping banks exceeds 2⁻²³. These checks read the actual normalized binary64 banks. Eco selects 2×. Normal and High select 4× with four and eight solver iterations respectively.
+
+On the board path, the nonlinear stage clamps its output to a finite float before promotion into double history. Even the smallest nonzero product of a binary32 subnormal and a nonzero shipping coefficient is a normal binary64 number. All products and their sums remain far from binary64 overflow and underflow, including exact cancellation residuals. Removing a zero product therefore cannot alter a nonzero sum. Starting from positive zero, ordinary nearest rounding, upward rounding and rounding toward zero keep the same zero sign through exact cancellation and zero additions. Downward rounding can select negative zero from an omitted product. When the sparse double result is zero in that mode, the converter replays the dense calculation. The generic callback, latency identity fixture and research factors keep their dense decimator, including multiplication by zero for nonfinite callback outputs.
+
+The portable specialization visits groups of one or three nonzero products in the original order on each side of the centre. It adds the centre once and calls the nonlinear stage in its original order. It uses the existing kernel and history storage. Alternatives included indexing past zeros with a predicate, grouping at runtime, preparing products independently, and explicit SSE2 and AVX2. No horizontal reduction or new processor dispatch is needed in production.
+
+| Complete converter, ns per input | Ordered interpolation | Ordered interpolation and sparse decimation |
+| --- | ---: | ---: |
+| g++, 2× | 856 | 556 |
+| g++, 4× | 1454 | 1114 |
+| clang++, 2× | 830 | 562 |
+| clang++, 4× | 1417 | 1157 |
+
+The independent serial oracle checked each callback input, callback result, recurrence state, both doubled histories, both cursors and the returned float. Each compiler/configuration compared 302,400 finite callback cases across four rounding modes, gradual underflow and FTZ/DAZ, reset, reprepare, factors 1/2/4/8, signed zeros, subnormals, cancellation and bounded excitation. Deliberately reading the coefficient after the centre failed on both compilers. Separate independently built drivers compared the complete generic byte stream with original CLEAN, including infinity and signed NaNs, under GCC and Clang with contraction off and fast. A same-process mixed-NaN comparison can change which NaN sign the compiler propagates even in a duplicated unmodified loop. The independently built generic streams matched in all four configurations. The permanent test uses its own modulo-addressed history and dense convolution.
+
+| Loaded GCC VST3, 48 kHz | CLEAN median µs | Existing OPT pair µs | OPT with sparse decimation µs | Existing / sparse p99 µs |
+| --- | ---: | ---: | ---: | ---: |
+| Eco held / 64 | 167.86 | 168.38 | 151.63 | 366.6 / 337.9 |
+| High resonance / 64 | 517.26 | 491.21 | 479.87 | 1129.9 / 1102.6 |
+| Normal held / 64 | 308.96 | 280.44 | 269.96 | 651.2 / 613.3 |
+| Two held instances / 129 | 1629.64 | 1509.48 | 1425.26 | 2166.4 / 2094.7 |
+| Long release / 32 | 264.72 | 245.83 | 232.22 | 369.0 / 359.2 |
+| Eco retrigger / 127 | 442.29 | 419.89 | 394.68 | 608.7 / 606.0 |
+| Settled idle / 32 | 2.43 | 1.49 | 1.43 | 4.8 / 4.0 |
+
+Each value is the median of six run statistics. All 126 captures matched stereo samples, complete component state and reported latency within each scene. Tail misses still occurred in high resonance and with two instances. Raw records include the wall and thread-CPU deadline classifications. These paired measurements use the experimental modules. The integrated release measurement and native qualification have separate source and binary identities.
+
+### Circuit candidates
+
+Native MSVC Release on the Windows 2022 runner evaluated cutoff once per 65,536 settled or high-resonance board samples, 65,497 times for alternating cutoff and 65,536 times for an evolving envelope. At the runner's default rounding mode, a compile-time reciprocal table matched all original outputs and board-state bytes across four trajectories, 65,536 evenly spaced CVs and 65,536 samples near integer and half-integer octave boundaries. Across nine alternating runs, isolated cutoff evaluation changed from 332.8 to 332.0 ns. Continuously modulated board processing changed from 1,397.9 to 1,400.0 ns. The series, FMA calls, scaling and Debug runtime path remain as qualified. [MSVC study and generated assembly](https://github.com/montronedsp/SWARAXT/actions/runs/46319395671)
+
+The shipping-stage trial used the board's linear buffer, unit buffer gain and unit saturation softness. It retained the first stage's distinct attenuation, per-stage slew admission, finite recovery and feedback order. Both compilers produced identical original and specialized internal-state/trace hashes for 256,000 steps per compiler. Eight-iteration board medians increased on GCC and Clang. Complete-filter timings varied with quality and compiler. The generic production pole remains in use.
+
+The solver starts each solve from a clamped pole output. Its previews stay in [−8, 8] and the update moves the estimate toward the preview. With a residual of at least 10⁻⁹, an update of 0.72 times that residual is hundreds of thousands of binary64 spacings at either bound. A finite estimate cannot keep its exact bits in that case. The counted Windows and Linux trajectories observed zero stationary updates before the existing convergence condition in 1,310,704 preview iterations per platform across four scenes. The original iteration and final commit remain intact.
+
+Expanding all twenty double-double terms replaced the loop with straight-line code. Native MSVC medians across nine alternating runs moved from 332.7 to 328.7 ns for isolated cutoff, and from 1,397.3 to 1,392.9 ns for modulated board processing. The matched source/assembly listings show that the expansion zeroes the loop divides and increases static FMA call sites and stack accesses. All six output/state streams matched. The small marginal benefit does not justify the code footprint. [Exact expansion study](https://github.com/montronedsp/SWARAXT/actions/runs/46320726108)
+
+Exposing immutable board traits increased the generated board processing function from 4,003 to 7,037 bytes on GCC and from 3,963 to 4,449 bytes on Clang. The extra inlining changed code layout even where a generic branch disappeared. The four shipping stages and the generic circuit tests share the original implementation.
+
+### Explicit SIMD evaluation
+
+The isolated x86 study compiled the same independent phases at the baseline SSE2 target and at AVX2 with GCC and Clang. Under matched AVX2 flags and disabled contraction, Clang produced the same packed and scalar multiply/add loop for portable C++ and SSE2 intrinsics. GCC's portable AVX2 build used shuffles and permutations to distribute products across independent sums. The explicit three-phase AVX implementation used a broadcast, one packed multiply/add chain and an unused fourth lane. The ordered decimator still requires a dependent sequential addition for every retained product. Preparing products ahead provided inconsistent marginal gains across the two compilers. An embedded AArch64 freestanding assembly check showed vector double multiplication and ordered additions in portable C++. No macOS build or runtime measurement was part of this repository study.
+
+For the loaded comparison, a single research module selected portable, SSE2 or AVX2 phase functions during module initialization. The direct portable module provided a control for the indirect call itself. All modes matched full stereo and state hashes. Hardware cycle and reference-cycle counts include the complete process, plugin and host. Their ratio also varies with system power management.
+
+| Confirmatory 48 kHz median µs | Direct portable | Dispatched portable | SSE2 | AVX2 |
+| --- | ---: | ---: | ---: | ---: |
+| Held, 64 frames | 273.5 | 272.9 | 314.9 | 282.4 |
+| High resonance, 64 frames | 574.3 | 576.1 | 531.1 | 523.7 |
+| Two instances, 129 frames | 1512.1 | 1457.4 | 1493.0 | 1493.3 |
+
+The explicit phase kernels did not deliver a repeatable loaded-plugin improvement across the measured workloads. The shipping implementation uses portable C++ at its existing CPU baseline. No target-specific function or CPU-feature selection enters the shipping audio path.
+
+### Integrated 1.4.0 candidate
+
+The measured production Source tree is `6e03fe8b1592c3d53953e98d749a27405baa1959`. The loaded GCC Release module SHA-256 is `a4dafb3c166005d87d9c222a512662713fd76b735823692fb3c7c87a0c0e7891`. The final review also restores the authenticated Windows audit driver byte-for-byte and exercises the independent convolution regression in the standalone IR3109 board target. Removing the directed-rounding replay from a control build failed the targeted negative-zero test on both compilers. The source and binary hashes tie local timing to the reviewed implementation. Hosted reports use the full Git revision.
+
+| Integrated 48 kHz workload | CLEAN median / p99 µs | Existing OPT pair median / p99 µs | Final median / p99 µs | Final / CLEAN median change | Final / CLEAN misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Settled idle | 2.23 / 8.31 | 1.31 / 3.84 | 1.30 / 4.43 | -41.8% | 0 / 0 |
+| Held | 304.70 / 727.45 | 281.17 / 667.87 | 269.99 / 637.04 | -11.4% | 3 / 4 |
+| Held, two instances | 1843.73 / 2918.31 | 1576.61 / 2434.45 | 1503.52 / 2468.50 | -18.5% | 123 / 625 |
+| Wake/retrigger | 805.73 / 1132.03 | 744.45 / 1061.67 | 711.83 / 1022.97 | -11.7% | 5 / 4 |
+| Eco | 469.55 / 684.57 | 476.37 / 664.12 | 426.64 / 641.75 | -9.1% | 1 / 1 |
+| High resonance | 1489.65 / 2155.36 | 1419.93 / 2176.88 | 1333.41 / 1871.10 | -10.5% | 10 / 53 |
+| Long release | 916.75 / 1409.38 | 819.50 / 1219.86 | 749.58 / 1192.34 | -18.2% | 2 / 6 |
+
+One longer two-instance run favored the prior OPT pair at the tail. The integrated candidate recorded 442 misses in 11,200 callbacks against 229 for the pair, with 293 versus 145 callbacks over budget on the audio thread itself. Identical-binary labels and cycle ratios showed substantial run variance. A separate order-balanced isolation trial compared the pair, the pair plus sparse decimation, and the integrated candidate. Their 129-frame medians were 1,489.1, 1,409.5 and 1,409.9 µs, and p99s were 2,187.2, 2,130.4 and 2,099.2 µs. The two identical pair labels combined for 49 misses in 14,400 callbacks, including one run with 30 misses. The sparse-only and integrated modules recorded 12 and 11 misses out of 7,200 each. Audio digests matched. The earlier tail penalty did not reproduce. Both sets remain in the evidence.
+
+Six order-balanced trials per module covered ten matrix points and six restored scenes. The records retain p50, p95, p99, p99.9, maximum, misses, thread CPU, clock overhead, AC state and temperature. Short runs have limited p99.9 resolution. Separate untimed byte captures matched stereo, component state and latency for all sixteen configurations. Native latency remains 384 samples. The full native, historical and direct differential artifacts must name the frozen candidate before release admission.
+
+The workstation evidence is under `SWARAXT-OPT-builds/r2` and `SWARAXT-OPT-builds/final/evidence` on BUILD. From the R2 directory, `python -B build.py`, `python -B verify.py`, `python -B independent.py` and `python -B isa.py` reproduce the compiler and numerical studies. The recorded headers are independent of checkout head. `loaded.py` and `simd-confirm.py` reproduce the loaded comparisons from the saved measurement modules. The final `performance.py` authenticates the module and host before collecting the three-way matrix. The audit excludes research binaries from distribution.
