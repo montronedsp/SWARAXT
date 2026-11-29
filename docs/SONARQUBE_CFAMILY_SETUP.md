@@ -35,6 +35,8 @@ A second Ninja tree uses the native GCC Debug preset. Production sources linked 
 
 Pinned gcovr 8.3 writes SonarQube Generic Coverage XML. Before import, CI checks that reported files resolve inside the checkout and that executed lines exist in the plugin, board and Shruthi paths. The first import establishes the measured coverage baseline. Native qualification, differential comparisons and long factory investigations have their own workflows.
 
+The first hosted GCC run recorded 5,843,864,832 interpolation tap executions and 7,445,731,183 decimation tap executions. These match the production loop bounds. Each nonzero interpolation phase has 256 taps. The 22,827,597 nonzero phases and 6,232,943 input calls give exactly `256 × (22,827,597 + 6,232,943) + 6,232,943` decimation taps. The largest loop counter, including the terminating checks, was 7,451,964,126. gcovr's default suspicious-hit threshold is 2³². The coverage command uses 2³³, the next power of two above the measured count, and retains the other parser checks. [First hosted run](https://github.com/montronedsp/SWARAXT/actions/runs/46264136347) · [FIR implementation](../Source/Engine/Filter/FilterRateConverter.h)
+
 ## Verify the first main analysis
 
 1. Open the **SonarQube Cloud CFamily** run for the merge or subsequent push. Match the GitHub head SHA to the source SHA in the evidence artifact and to the revision in the dashboard's analysis activity. Record the run URL and timestamp.
