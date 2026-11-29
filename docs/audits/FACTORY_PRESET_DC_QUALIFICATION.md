@@ -81,3 +81,18 @@ The authentic pass produced 20 passes and 37 inconclusive sustain or release out
 Reproduce the broader sweeps by substituting `variants 10 6`, `effects 10 6`, `routes 10 6`, `worst 60 16`, `panic 2 3` or `panic-stages 2 12` for `factory 60 10`. The file format stores one little-endian row per host sample with pre-protection, emitted output, flags and effect. The `.native` traces also store the host cursor at each native frame, allowing stage comparison without treating differently delayed signals as sample-aligned.
 
 These measurements establish the baseline corpus. The model and intermediate processor trials have separate provenance. No reference or golden audio changes are derived from this corpus. [Design review](../design/FINAL_OUTPUT_CONDITIONING.md)
+
+## Extended factory review
+
+The 120-second sustain renders initially left 33 dry-DC results inconclusive.
+The follow-up used overlapping Hann-squared windows from 10 to 60 seconds and
+checked slow components with a full-rate spectrum. Fourteen more captures met
+the observed `1e-4` FS dry criterion. Nineteen remain inconclusive because
+resolved low-frequency variation limits separation of a stationary offset from
+the musical signal. The largest absolute 60-second tapered estimate among
+these 19 was `4.0e-6` FS. These are measurements of the specified notes and
+velocities, with no claim for all notes or settings.
+
+Separate extended release captures reached exact idle for Flo bass, ElectroB
+and Pong Fun. These releases retain their factory duration. Sustain samples,
+release settings and serialized factory content are evaluated independently.

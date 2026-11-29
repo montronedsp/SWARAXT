@@ -13,7 +13,7 @@ class InternalSampleQueue {
  public:
     static constexpr int kCapacity = 16384;
 
-    void reset() noexcept;
+    void reset(float previousInput = 0.0f) noexcept;
     void setStep(double internalRate, double hostRate) noexcept;
     void push(float sample) noexcept;
     int minimumReadableSize() const noexcept;
@@ -23,6 +23,7 @@ class InternalSampleQueue {
     int queueTargetSize() const noexcept;
     float readInterpolated() noexcept;
     int size() const noexcept { return size_; }
+    bool isConstant(float level) const noexcept;
     // Discard sounding history without moving either cursor or the fractional phase.
     void silenceQueuedAudio() noexcept;
 
@@ -37,13 +38,21 @@ class InternalSampleQueue {
     double step_ = 1.0;
 };
 
-inline void InternalSampleQueue::reset() noexcept
+inline void InternalSampleQueue::reset(float) noexcept
 {
+    // The cubic study converter has no causal FIR prehistory to prime.
     data_.fill(0.0f);
     readIndex_ = 0;
     writeIndex_ = 0;
     size_ = 0;
     fraction_ = 0.0;
+}
+
+inline bool InternalSampleQueue::isConstant(float level) const noexcept
+{
+    for (int i = 0; i < size_; ++i)
+        if (at(i) != level) return false;
+    return size_ >= minimumReadableSize();
 }
 
 inline void InternalSampleQueue::setStep(double internalRate, double hostRate) noexcept

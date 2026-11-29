@@ -127,6 +127,7 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
     juce::ignoreUnused(maxBlockSize);
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     dcBlocker_.prepare(hostSampleRate_);
+    terminalFxBias_.reset();
     const double boundedRate = std::isfinite(hostSampleRate_) ? hostSampleRate_ : 44100.0;
     panicDeclickLength_ = std::max(1, static_cast<int>(std::ceil(0.001 * boundedRate)));
     panicDeclickRemaining_ = 0;
@@ -156,6 +157,7 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
 
 void SwaraXtEngine::reset()
 {
+    terminalFxBias_.reset();
     clearSequencePlayback();
     random_.Seed(0x21);
     part_.Init(audioRing_, random_, midiDispatcher_, storage_);
@@ -208,6 +210,7 @@ void SwaraXtEngine::reset()
 
 void SwaraXtEngine::resetResampler() noexcept
 {
+    terminalFxBias_.reset();
     if (manualSwitchPhase_ != ManualSwitchPhase::stable)
     {
         filter_.reset();
@@ -295,6 +298,7 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
         part_.mutable_sequencer_settings()->arp_pattern = sequenceState_->arpPattern();
     }
     const float master = ParameterCache::load(parameterCache_->master);
+    const bool biasGainChanged = terminalFxBias_.has_value() && !dormant_ && master != masterGainTarget_;
     masterGain_ = master;
     if (snapMasterOnApply_ || dormant_)
     {
@@ -357,6 +361,7 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
         || requestedBoard_.cv2 != nextBoard.cv2)
         boardWake_ = nextBoard.effect != board::Effect::off
             || !activeBoard_.sameTopology(nextBoard);
+    boardWake_ = boardWake_ || biasGainChanged;
     requestedBoard_ = nextBoard;
     if (snapBoardOnApply_)
     {
@@ -922,6 +927,7 @@ void SwaraXtEngine::dispatchMidi(const PendingMidi& event)
 
 void SwaraXtEngine::applyEmergencySilence() noexcept
 {
+    terminalFxBias_.reset();
     // Voice::Kill() stops new energy at the VCA. Already-rendered native
     // samples, the Dual SVF matching delay, and series board delay/feedback
     // can still reach the host. Clear only those panic-owned stores. A recorded
@@ -1075,29 +1081,33 @@ bool SwaraXtEngine::selectedFilterTailActive() const noexcept
         // Resonator state cannot sound behind an exactly closed VCA. Keep
         // rendering until the selected VCA and all delayed output are empty;
         // a running internal clock must also advance between sequencer gates.
-        if (experimentalSvf_.vcaControl() != 0.0f || dualOutputDelay_.tailActive()
-            || (part_.running() && part_.sequencer_settings().seq_tempo >= 40))
-            return true;
-        const auto& patch = part_.patch();
-        if (patch.lfo[1].retrigger_mode == shruthi::LFO_MODE_MASTER)
-            return true;
-        bool envelopeGatesVca = false;
-        for (int i = 0; i < shruthi::kModulationMatrixSize; ++i)
-        {
-            const auto& row = patch.modulation_matrix.modulation[i];
-            if (row.amount == 0)
-                continue;
-            if (row.source == shruthi::MOD_SRC_AUDIO || row.destination == shruthi::MOD_DST_TRIGGER_ENV_2)
-                return true;
-            // Firmware VCA rows multiply. A full, unscaled dead-envelope row
-            // forces exact zero despite other factors; the last row is wheel-scaled.
-            envelopeGatesVca |= i != shruthi::kModulationMatrixSize - 1
-                && row.destination == shruthi::MOD_DST_VCA
-                && row.source == shruthi::MOD_SRC_ENV_2 && row.amount == 63;
-        }
-        return !envelopeGatesVca;
+        return experimentalSvf_.vcaControl() != 0.0f || dualOutputDelay_.tailActive()
+            || !firmwareVcaStaysClosed();
     }
     return filter_.instrumentTailActive();
+}
+
+bool SwaraXtEngine::firmwareVcaStaysClosed() const noexcept
+{
+    const auto& patch = part_.patch();
+    if ((part_.running() && part_.sequencer_settings().seq_tempo >= 40)
+        || patch.lfo[1].retrigger_mode == shruthi::LFO_MODE_MASTER)
+        return false;
+    bool envelopeGatesVca = false;
+    for (int i = 0; i < shruthi::kModulationMatrixSize; ++i)
+    {
+        const auto& row = patch.modulation_matrix.modulation[i];
+        if (row.amount == 0)
+            continue;
+        if (row.source == shruthi::MOD_SRC_AUDIO || row.destination == shruthi::MOD_DST_TRIGGER_ENV_2)
+            return false;
+        // A full, unscaled dead-envelope row forces exact zero despite other
+        // multiplicative VCA factors. The last row is wheel-scaled.
+        envelopeGatesVca |= i != shruthi::kModulationMatrixSize - 1
+            && row.destination == shruthi::MOD_DST_VCA
+            && row.source == shruthi::MOD_SRC_ENV_2 && row.amount == 63;
+    }
+    return envelopeGatesVca;
 }
 
 void SwaraXtEngine::fillInternalQueue(bool checkDormant)
@@ -1117,6 +1127,7 @@ void SwaraXtEngine::fillInternalQueue(bool checkDormant)
 
 void SwaraXtEngine::renderInternalBlock()
 {
+    terminalFxBias_.reset();
 #if SWARAXT_ENABLE_IDLE_CPU_TESTS
     using ProfileClock = std::chrono::steady_clock;
     ++cpuProfile_.nativeBlocksRendered;
@@ -1178,6 +1189,9 @@ void SwaraXtEngine::renderInternalBlock()
     const bool effectsBypassed = activeBoard_.effect == board::Effect::off
         && boardFadePhase_ == BoardFadePhase::stable;
     bool selectedOutputSilent = true;
+    bool dacAtFixedOutput = false;
+    float lastDacOutput = 0.0f;
+    float lastNativeOutput = 0.0f;
     if (effectsBypassed)
     {
         postDacFilter_.reset();
@@ -1252,14 +1266,13 @@ void SwaraXtEngine::renderInternalBlock()
             postDacFilter_.process(processed, static_cast<std::size_t>(read));
         else
             postDacFilter_.reset();
-        if (experimentalSvfEnabled_ && vcaTarget == 0.0f
-            && experimentalSvf_.vcaControl() == 0.0f && !dualOutputDelay_.tailActive())
+        if (read > 0 && vcaTarget == 0.0f)
         {
-            // A quiet FX flag can still leave a constant quantized output.
-            // Replacing that level with drain zeros would excite the DC path.
-            selectedOutputSilent = std::all_of(processed.begin(), processed.begin() + read,
-                [](float sample) noexcept { return sample == 0.0f; });
+            lastDacOutput = processed[static_cast<std::size_t>(read - 1)];
+            dacAtFixedOutput = std::all_of(processed.begin(), processed.begin() + read,
+                [lastDacOutput](float sample) noexcept { return sample == lastDacOutput; });
         }
+        selectedOutputSilent = dacAtFixedOutput && lastDacOutput == 0.0f;
         for (int i = 0; i < read; ++i)
         {
             const auto index = static_cast<std::size_t>(i);
@@ -1271,7 +1284,8 @@ void SwaraXtEngine::renderInternalBlock()
             capture.filterOutput[i] = processed[index];
             capture.postVca[i] = out;
 #endif
-            internalQueue_.push(std::isfinite(out) ? out : 0.0f);
+            lastNativeOutput = std::isfinite(out) ? out : 0.0f;
+            internalQueue_.push(lastNativeOutput);
         }
     }
 #if SWARAXT_ENABLE_IDLE_CPU_TESTS
@@ -1279,9 +1293,9 @@ void SwaraXtEngine::renderInternalBlock()
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - filterStart).count());
     cpuProfile_.filterSamplesProcessed += static_cast<uint64_t>(read);
 #endif
-    if (read > 0 && vcaTarget == 0.0f && vcaCvState_ < (1.0f / 512.0f)
-        && !selectedFilterTailActive() && selectedOutputSilent
-        && part_.voice().amplitude_envelope_dead() && !boardRequiresAudio())
+    const bool canSleep = read > 0 && vcaTarget == 0.0f && vcaCvState_ < (1.0f / 512.0f)
+        && !selectedFilterTailActive() && part_.voice().amplitude_envelope_dead() && !boardRequiresAudio();
+    if (canSleep && selectedOutputSilent)
     {
         vcaCvState_ = 0.0f;
         // Give the reader enough future zeros to drain reconstruction state
@@ -1295,6 +1309,22 @@ void SwaraXtEngine::renderInternalBlock()
         drainingToDormant_ = true;
         dcDrainingToDormant_ = false;
         dcDrainSamples_ = 0;
+    }
+    else if (canSleep && dacAtFixedOutput && std::isfinite(lastDacOutput)
+        && vcaCvState_ == 0.0f && firmwareVcaStaysClosed()
+        && !part_.has_held_notes() && masterSamplesRemaining_ == 0 && postMixerSamplesRemaining_ == 0
+        && qualityFadePhase_ == QualityFadePhase::stable && qualityGain_ == 1.0f
+        && boardGain_ == 1.0f && panicDeclickRemaining_ == 0
+        && boardProcessor_.canRetireBias(activeBoard_) && internalQueue_.isConstant(lastNativeOutput))
+    {
+        // The converter's entire live history is this constant. Use the exact
+        // unity-DC value so phase-dependent float ripple cannot keep the pole awake.
+        const auto& routes = part_.patch().modulation_matrix.modulation;
+        if (std::none_of(std::begin(routes), std::end(routes), [](const auto& row) {
+            return row.amount != 0 && (row.destination == shruthi::MOD_DST_CV_1
+                                      || row.destination == shruthi::MOD_DST_CV_2);
+        }))
+            terminalFxBias_ = lastDacOutput;
     }
 
 #if SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
@@ -1327,6 +1357,7 @@ void SwaraXtEngine::updateDormantWakeState()
 #if SWARAXT_ENABLE_IDLE_CPU_TESTS
     if (! dormancyEnabledForTests_)
     {
+        terminalFxBias_.reset();
         dormant_ = false;
         drainingToDormant_ = false;
         dcDrainingToDormant_ = false;
@@ -1348,19 +1379,21 @@ void SwaraXtEngine::updateDormantWakeState()
     drainingToDormant_ = false;
     dcDrainingToDormant_ = false;
     dcDrainSamples_ = 0;
+    const float previousBias = terminalFxBias_ ? *terminalFxBias_ * masterGainCurrent_ : 0.0f;
+    terminalFxBias_.reset();
     if (! dormant_)
         return;
 
     dormant_ = false;
     audioRing_.Init();
-    internalQueue_.reset();
+    internalQueue_.reset(previousBias);
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     filter_.reset();
     experimentalSvf_.reset();
     dualOutputDelay_.reset();
     snapFilterQuality();
     applyExperimentalSvfSelection();
-    dcBlocker_.reset();
+    dcBlocker_.reset(previousBias);
     resetVcaReconstruction();
     snapMasterOnApply_ = true;
     snapPostMixerGain(postMixerGainTarget_);
@@ -1397,7 +1430,16 @@ void SwaraXtEngine::advanceDormantControl()
         part_.ProcessControlBlock();
         // The physical board reconstructs CV even when its VCA is closed.
         updateManualFilterSelection(experimentalSvfControl_.selection());
+        const auto previousBoard = activeBoard_;
         updateFilterFromShruthi();
+        if (terminalFxBias_)
+        {
+            if (previousBoard.cv1 != activeBoard_.cv1 || previousBoard.cv2 != activeBoard_.cv2
+                || previousBoard.tempo != activeBoard_.tempo)
+                boardWake_ = true;
+            else
+                boardProcessor_.advanceRetiredBias(activeBoard_);
+        }
         filter_.advanceDormantControls(kAudioBlockSize);
 #if SWARAXT_ENABLE_IDLE_CPU_TESTS
         ++cpuProfile_.dormantControlBlocksAdvanced;
@@ -1571,6 +1613,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         fillInternalQueue(false);
 
         float sample = 0.0f;
+        bool terminalSample = false;
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
         bool srcSample = false;
         bool dcDrain = false;
@@ -1578,6 +1621,11 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         if (internalQueue_.size() >= internalQueue_.minimumReadableSize())
         {
             sample = internalQueue_.readInterpolated();
+            if (terminalFxBias_)
+            {
+                sample = *terminalFxBias_ * masterGainCurrent_;
+                terminalSample = true;
+            }
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
             srcSample = true;
 #endif
@@ -1655,6 +1703,12 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                 hostDcBlockerEngaged_ = false;
             }
         }
+
+        // Preserve the pole's decay through the last accepted sample. At this
+        // threshold the remaining constant-input response is below settlement.
+        if (terminalSample && std::abs(sample) <= kDcSettlementThreshold
+            && panicDeclickRemaining_ == 0)
+            enterDormant();
 
         const bool declick = panicDeclickRemaining_ > 0;
         if (declick)

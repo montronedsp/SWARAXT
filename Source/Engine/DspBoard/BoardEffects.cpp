@@ -7,6 +7,115 @@
 namespace swaraxt::board {
 using namespace arithmetic;
 using namespace resources;
+namespace {
+struct DelaySettings {
+    unsigned decimation;
+    unsigned duration;
+    std::uint8_t gain;
+    std::uint8_t feedback;
+    bool raw;
+};
+
+DelaySettings delaySettings(Effect effect, std::uint8_t time, std::uint8_t bpm) noexcept
+{
+    const bool raw = effect == Effect::crushDelayFeedback || effect == Effect::crushDelayDub;
+    if (effect <= Effect::crushDelayDub)
+    {
+        std::uint8_t feedback = 0;
+        if (effect == Effect::delayFeedback || effect == Effect::crushDelayFeedback) feedback = 85;
+        if (effect == Effect::delayDub || effect == Effect::crushDelayDub) feedback = 224;
+        return {lut_res_delay_decimation[time], lut_res_delay_duration[time],
+                static_cast<std::uint8_t>(lut_res_delay_filter_gain[time]), feedback, raw};
+    }
+    auto tempo = static_cast<unsigned>(std::clamp<int>(bpm, 40, 240));
+    if (effect == Effect::delay16) tempo *= 3;
+    else if (effect == Effect::delay12) tempo = (tempo * 9) >> 2;
+    else if (effect == Effect::delay8) tempo = (tempo * 3) >> 1;
+    tempo -= 40;
+    return {lut_res_tap_delay_decimation[tempo], lut_res_tap_delay_duration[tempo],
+            static_cast<std::uint8_t>(lut_res_tap_delay_filter_gain[tempo]), time, false};
+}
+}
+
+bool BoardEffects::hasConstantZeroInputState(Effect effect, std::uint8_t cv1, std::uint8_t cv2,
+                                             std::uint8_t tempo) const noexcept
+{
+    if (effect == Effect::distortion) return true;
+    if (effect == Effect::pitch)
+        return std::all_of(line_.begin(), line_.begin() + 1025, [](auto code) { return code == -128; });
+
+    const auto uniform = [&](std::size_t size) {
+        return std::all_of(line_.begin(), line_.begin() + size,
+                           [&](auto code) { return code == line_.front(); });
+    };
+    if (effect == Effect::combPositive || effect == Effect::combNegative)
+    {
+        const auto cell = line_.front();
+        const auto feedback = S8U8MulShift8(cell, cv2);
+        return cell == S16ClipS8(effect == Effect::combPositive ? feedback : -feedback) && uniform(1024);
+    }
+    if (effect < Effect::delay || effect > Effect::delay3_16) return false;
+
+    // A constant output code alone cannot rule out a pending echo. Each
+    // circulating code must reproduce itself and leave the output state fixed.
+    const auto params = delaySettings(effect, cv1, tempo);
+    if (params.raw)
+    {
+        const auto cell = line_.front();
+        return cell == S8U8MulShift8(cell, params.feedback)
+            && delayed_ == S8U8Mul(cell, 16) && uniform(1280);
+    }
+    const auto leavesOutputUnchanged = [&](std::int16_t delayed) {
+        return S16U8MulShift8(sub(delayed, delayOutput_), params.gain) == 0;
+    };
+    if (S16U8MulShift8(sub(0, delayInput_), params.gain) != 0
+        || !leavesOutputUnchanged(delayed_))
+        return false;
+    return std::all_of(line_.begin(), line_.begin() + 1280, [&](std::int8_t cell) {
+        return cell == S16ClipS8(add(delayInput_, S8U8MulShift8(cell, params.feedback)))
+            && leavesOutputUnchanged(S8U8Mul(cell, 16));
+    });
+}
+
+void BoardEffects::advanceConstantZeroInputState(Effect effect, std::uint8_t cv1,
+                                                 std::uint8_t tempo) noexcept
+{
+    constexpr auto samples = static_cast<unsigned>(blockSize);
+    if (effect == Effect::pitch)
+    {
+        pitchWrite_ = static_cast<std::uint16_t>((pitchWrite_ + samples) & 1023u);
+        pitchPhase_ = (pitchPhase_ + samples * lut_res_pitch_ratio[cv1]) & ((1024u << 8) - 1u);
+    }
+    else if (effect == Effect::combPositive || effect == Effect::combNegative)
+        delayPtr_ = static_cast<std::uint16_t>((delayPtr_ + samples) & 1023u);
+    else if (effect >= Effect::delay && effect <= Effect::delay3_16)
+    {
+        const auto params = delaySettings(effect, cv1, tempo);
+        const auto untilWrite = params.decimation > delayCounter_ ? params.decimation - delayCounter_ : 0u;
+        if (samples <= untilWrite)
+            delayCounter_ = static_cast<std::uint8_t>(delayCounter_ + samples);
+        else
+        {
+            const auto stride = std::max(1u, params.decimation);
+            const auto afterFirst = samples - untilWrite - 1;
+            const auto writes = 1 + afterFirst / stride;
+            // Distinct fixed codes can circulate behind a constant output.
+            // Preserve their order and delayed latch for a later control edit.
+            auto write = static_cast<unsigned>(delayPtr_);
+            auto read = (write + 1280u - params.duration) % 1280u;
+            for (unsigned i = 0; i < writes; ++i)
+            {
+                const auto cell = line_[read];
+                line_[write] = cell;
+                delayed_ = S8U8Mul(cell, 16);
+                if (++read == 1280u) read = 0;
+                if (++write == 1280u) write = 0;
+            }
+            delayPtr_ = static_cast<std::uint16_t>(write);
+            delayCounter_ = static_cast<std::uint8_t>(1 + afterFirst % stride);
+        }
+    }
+}
 void BoardEffects::reset(bool offsetBinarySilence) noexcept
 {
     *this = BoardEffects{};
@@ -128,29 +237,7 @@ void BoardEffects::ringMod(Block& b, std::uint8_t frequency, std::uint8_t wet) n
 }
 void BoardEffects::delay(Block& b, Effect effect, std::uint8_t time, std::uint8_t amount, std::uint8_t bpm) noexcept
 {
-    std::uint8_t feedback = 0;
-    std::uint16_t decimate, filterGain, duration;
-    const bool raw = effect == Effect::crushDelayFeedback || effect == Effect::crushDelayDub;
-    if (effect <= Effect::crushDelayDub)
-    {
-        if (effect == Effect::delayFeedback || effect == Effect::crushDelayFeedback) feedback = 85;
-        if (effect == Effect::delayDub || effect == Effect::crushDelayDub) feedback = 224;
-        decimate = lut_res_delay_decimation[time];
-        filterGain = lut_res_delay_filter_gain[time];
-        duration = lut_res_delay_duration[time];
-    }
-    else
-    {
-        auto tempo = static_cast<unsigned>(std::clamp<int>(bpm, 40, 240));
-        if (effect == Effect::delay16) tempo *= 3;
-        else if (effect == Effect::delay12) tempo = (tempo * 9) >> 2;
-        else if (effect == Effect::delay8) tempo = (tempo * 3) >> 1;
-        tempo -= 40;
-        decimate = lut_res_tap_delay_decimation[tempo];
-        filterGain = lut_res_tap_delay_filter_gain[tempo];
-        duration = lut_res_tap_delay_duration[tempo];
-        feedback = time;
-    }
+    const auto [decimate, duration, filterGain, feedback, raw] = delaySettings(effect, time, bpm);
     auto write = static_cast<unsigned>(delayPtr_);
     auto read = (write + 1280u - duration) % 1280u;
     for (auto& sample : b)

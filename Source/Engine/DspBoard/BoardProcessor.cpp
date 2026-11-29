@@ -109,7 +109,7 @@ void BoardProcessor::observeTail(const FloatBlock& samples, const BoardControl& 
     }
     quietTime_ = varying ? 0 : quietTime_ + seconds;
     // More than the longest delay, so a quiet gap cannot truncate a later echo.
-    // Constant quantization bias is left to the existing host DC drain.
+    // Constant quantization bias also needs an effect-state proof before retirement.
     tailActive_ = sinceInput_ < 2. || quietTime_ < 2.;
     if (c.effect == Effect::off && c.model == Model::classic) tailActive_ = false;
 }
@@ -118,5 +118,16 @@ bool BoardProcessor::needsAudio(const BoardControl& c) const noexcept
     // Recording advances even through silence; only empty replay may sleep.
     return tailActive_ || (c.effect == Effect::looper && (c.cv2 < 128 || hasValidLoop()))
         || autonomousFilter(c);
+}
+
+bool BoardProcessor::canRetireBias(const BoardControl& c) const noexcept
+{
+    return !needsAudio(c) && sinceInput_ >= 2. && quietTime_ >= 2.
+        && effects_.hasConstantZeroInputState(c.effect, c.cv1, c.cv2, c.tempo);
+}
+
+void BoardProcessor::advanceRetiredBias(const BoardControl& c) noexcept
+{
+    effects_.advanceConstantZeroInputState(c.effect, c.cv1, c.tempo);
 }
 }
