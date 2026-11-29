@@ -2012,10 +2012,14 @@ void SwaraXtEngine::latchPublishedTuning() noexcept
 #endif
     if (slot < 0 || slot >= kTuningSlots || tuningSlots_[static_cast<size_t>(slot)] == nullptr)
         slot = 0;
+    // Only the audio owner writes the persistent latch after construction.
+    // Any change, even a transient fallback, ends continuous protection.
+    bool copyTuning = slot != tuningSlotThisBlock_.load(std::memory_order_relaxed);
     tuningSlotThisBlock_.store(slot, std::memory_order_seq_cst);
     if (tuningSlots_[static_cast<size_t>(slot)] == nullptr
         || ! tuningSlots_[static_cast<size_t>(slot)]->valid)
     {
+        copyTuning = true;
         slot = 0;
         tuningSlotThisBlock_.store(slot, std::memory_order_seq_cst);
     }
@@ -2023,13 +2027,14 @@ void SwaraXtEngine::latchPublishedTuning() noexcept
     if (latest != slot && latest >= 0 && latest < kTuningSlots
         && tuningSlots_[static_cast<size_t>(latest)] != nullptr)
     {
+        copyTuning = true;
         tuningSlotThisBlock_.store(latest, std::memory_order_seq_cst);
         if (tuningSlots_[static_cast<size_t>(latest)]->valid)
             slot = latest;
         else
             tuningSlotThisBlock_.store(slot, std::memory_order_seq_cst);
     }
-    if (stableTuning_ != nullptr && tuningSlots_[static_cast<size_t>(slot)] != nullptr)
+    if (copyTuning && stableTuning_ != nullptr && tuningSlots_[static_cast<size_t>(slot)] != nullptr)
         *stableTuning_ = *tuningSlots_[static_cast<size_t>(slot)];
     installSequencerTuning(nullptr, nullptr);
 }

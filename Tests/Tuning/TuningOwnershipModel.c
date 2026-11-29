@@ -111,18 +111,23 @@ static void *audio(void *arg) {
     for(int callback=0;callback<AUDIO_CALLBACKS;++callback) {
     atomic_store_explicit(&active,1,FIX_ACTIVE ? S : memory_order_release);
     int slot=atomic_load_explicit(&published,S);
+    int copy = slot != atomic_load_explicit(&latched,memory_order_relaxed);
     atomic_store_explicit(&latched,slot,S);
-    if(!slots[slot].valid) { slot=0; atomic_store_explicit(&latched,slot,S); }
+    if(!slots[slot].valid) { copy=1; slot=0; atomic_store_explicit(&latched,slot,S); }
     int latest=atomic_load_explicit(&published,S);
-    if(latest!=slot) {
+    if(latest!=slot) { copy=1;
         atomic_store_explicit(&latched,latest,S);
         if(slots[latest].valid) slot=latest;
         else atomic_store_explicit(&latched,slot,S);
     }
     int generation=slots[slot].generation;
     int valid=slots[slot].valid;
-    stable_copy.generation=generation;
-    stable_copy.valid=valid;
+#if defined(SKIP_REQUIRED_TUNING_COPY) && SKIP_REQUIRED_TUNING_COPY
+    copy=0;
+#endif
+    if (copy) { stable_copy.generation=generation; stable_copy.valid=valid; }
+    /* Stable data must match an unconditional copy, also after slot reuse. */
+    assert(stable_copy.generation==generation && stable_copy.valid==valid);
     assert(generation>=0 && (!INITIAL_VALID || valid));
     atomic_store_explicit(&active,0,FIX_ACTIVE ? S : memory_order_release);
     }
