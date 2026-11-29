@@ -80,6 +80,29 @@ def check_merge(gcovr, root):
     next(classic_osc.glob("*.gcda")).unlink()
     assert report("shipping-with-oracle-notes", targets, "--config", str(CONFIG)) == hd_only
 
+    # Reproduce gcov's failure on generated inputs absent from vendored JUCE.
+    # A file-level source filter alone still invokes gcov on these objects.
+    vendor = root / "dependency"
+    vendor.mkdir()
+    unit = vendor / "module.c"
+    unit.write_text('#include "machine.hh"\nint main(void) { return run() != 1; }\n')
+    header = vendor / "machine.hh"
+    header.write_text("int run(void) { return 1; }\n")
+    for name in ("SwaraXTTestJuce0.dir", "SwaraXTTestJuce1.dir"):
+        obj = targets / name
+        obj.mkdir()
+        subprocess.run(["gcc", "--coverage", "-O0", str(unit), "-o", "probe"], cwd=obj, check=True)
+        subprocess.run([str(obj / "probe")], check=True)
+    header.unlink()
+    unfiltered = subprocess.run(
+        [gcovr, "--root", str(root), "--filter", "Source/", "--calls", str(obj)],
+        cwd=root, capture_output=True, text=True,
+    )
+    assert unfiltered.returncode != 0 and "machine.hh" in unfiltered.stderr, unfiltered.stderr
+    # Call coverage selects text gcov output even on hosts with JSON v2.
+    text_hd = report("hd-text", hd, "--calls")
+    assert report("shipping-with-external-modules", targets, "--calls", "--config", str(CONFIG)) == text_hd
+
     # A similar name must remain in scope and still trigger strict rejection.
     classic_voice.rename(targets / "AvrlibHdClassicVoiceObjExtra.dir")
     report("unrecognized-variant", targets, "--config", str(CONFIG), expected_error=True)
