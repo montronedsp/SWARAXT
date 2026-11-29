@@ -142,7 +142,7 @@ private:
         controlHead_ = (controlHead_ + 1) % controlDelay_.size();
         boardCore_.setTargets(control.cutoff, static_cast<double>(control.resonance),
                               static_cast<double>(control.vca), control.boardCutoffCvVolts);
-        const float out = clampFinite(rateConverter_.process(input,
+        const float out = clampFinite(rateConverter_.process<kFiniteBoardHistory>(input,
             [this, control](float sample) noexcept {
                 return boardCore_.process(sample * control.drive, solverIterationLimit_);
             }), -8.0f, 8.0f);
@@ -234,6 +234,12 @@ public:
     std::array<Control, FilterRateConverter::kInputDelay> controlDelay_{};
     size_t controlHead_ = 0;
     bool controlsNeedPrime_ = true;
+    // The latency fixture can bypass the board's final finite-value clamp.
+#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
+    static constexpr bool kFiniteBoardHistory = false;
+#else
+    static constexpr bool kFiniteBoardHistory = true;
+#endif
     FilterRateConverter rateConverter_;
     Ir3109BoardCore boardCore_;
     float instrumentVcaGain_ = 0;
