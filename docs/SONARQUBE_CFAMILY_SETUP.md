@@ -1,0 +1,47 @@
+# SWARA XT on SonarQube Cloud
+
+SWARA XT uses the existing SonarQube Cloud project `montronedsp_SWARAXT` in organization `montronedsp-1`, hosted at `https://sonarcloud.io`. CI submits the Linux production compilation database for the main branch. Python analysis uses 3.12, consistent with the existing Automatic Analysis configuration. [Project dashboard](https://sonarcloud.io/dashboard?id=montronedsp_SWARAXT) · [Scanner properties](../sonar-project.properties)
+
+## Maintainer activation
+
+1. In the SWARA project, open **Administration → Analysis Method** and disable **Automatic Analysis**. Select CI-based analysis. Verify that the project is bound to the GitHub repository `montronedsp/SWARAXT` and that its main branch is `main`.
+2. In the SonarQube Cloud organization settings, verify that **Secretless analysis for GitHub Actions** is enabled. An organization administrator handles this prerequisite and any existing runner IP allow-list. The workflow requests an ephemeral token for this particular project. [SonarSource authentication documentation](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud/secretless-github)
+3. Review and merge the infrastructure PR. The push to `main` starts the first CI analysis. A maintainer can retry a run on main or select main when using manual dispatch. The job checks the exact repository and `refs/heads/main`. Its concurrency group cancels superseded Sonar runs for that ref. [Workflow](../.github/workflows/sonarqube-cfamily.yml)
+
+The job has read access to repository contents and permission to request a GitHub OIDC token. It exchanges that identity immediately before scanning, using the pinned SonarSource authentication action with `export-env: false`. Only the scanner step receives the project token. The binding, organization settings and existing Quality Gate govern the exchange and analysis. [Authentication action at the workflow revision](https://github.com/SonarSource/sonarqube-auth-action/tree/b372e2c2930aadfcc4f4399446da1e12772709ad) · [Scanner action at the workflow revision](https://github.com/SonarSource/sonarqube-scan-action/tree/59202af334b4ba7b5db01b701b8e79f8b3bef0f4)
+
+## What CFamily analyzes
+
+The Ubuntu 24.04 runner uses the native Linux dependency setup and the Ninja `qual-linux-clang-release` preset, with the qualification Clang 21 executables selected explicitly. It builds the `SwaraXT` shared-code target, including the generator dependencies for embedded tunings, JUCE headers and binary resources. This target contains the processor, editor, synthesis engine and shipping HD voice. The same checkout and runner supply the scanner with `build/sonar/compile_commands.json`. The database contains runner-specific absolute paths. [Qualification presets](../CMakeQualificationPresets.json) · [Linux setup](../scripts/ci/setup-linux.sh) · [Production sources](../CMakeLists.txt)
+
+The validator compares the production object set against real compilation commands, checks Clang and C++17, and reads the compiler's header dependencies from Ninja. The witnesses cover the Classic IR3109 and Dual Analog SVF boards, digital effects and terminal-state handling, SRC, MIDI and dormancy, microtuning, adapted Shruthi, avrlib and avrlib_hd oscillators, envelopes, LFOs and modulation. It checks generated headers in the translation units that consumed them. It verifies the Linux JUCE revision from native CI and the Shruthi and nested avrlib Git links from the analyzed checkout. The evidence records the source revision, Git tree, compiler versions, dependency revisions, compilation database digest and the built production units. [Database validator](../scripts/ci/validate-compile-commands.py) · [Native dependency pin](../scripts/ci/common.py)
+
+| Scope | Selection and rationale |
+| --- | --- |
+| Analysis | `Source` includes maintained firmware adaptations, overrides and host shims. `Tools`, `tools` and `scripts` include maintained tooling. `Tests` and Python test modules in the tool and script trees are classified as tests. Generated output, the external JUCE checkout and pristine submodules under `third_party` are outside the indexed roots. Their headers remain available to the compiler and scanner. |
+| Coverage | gcovr exports production files under `Source/`. The report represents the selected instrumented test executions. The project properties set no additional coverage exclusions. |
+| Duplication | The project properties set no duplication exclusions. The existing project configuration applies. |
+
+## Coverage on the hosted runner
+
+A second Ninja tree uses the native GCC Debug preset. Production sources linked into the selected tests compile with `--coverage`. The script builds only those test targets and their dependencies, runs each named CTest individually and retains its JUnit result. The X11 session uses the existing native Linux wrapper. [Coverage script and exact target list](../scripts/ci/run-sonar-coverage.sh)
+
+| Exercises | Production behavior sampled |
+| --- | --- |
+| avrlib_hd unit and parity tests | Fixed-point arithmetic, oscillators, modulation matrix, envelopes and LFOs |
+| IR3109, Dual SVF and board tests | Filter processing, effects, delay wrap and exact feedback state after retirement and retrigger |
+| Streaming SRC and tuning tables | Sample-rate conversion and microtuning |
+| MIDI CC120 and preset restore | Emergency silence with live feedback, MIDI lifecycle and plugin state handling |
+
+Pinned gcovr 8.3 writes SonarQube Generic Coverage XML. Before import, CI checks that reported files resolve inside the checkout and that executed lines exist in the plugin, board and Shruthi paths. The first import establishes the measured coverage baseline. Native qualification, differential comparisons and long factory investigations have their own workflows.
+
+## Verify the first main analysis
+
+1. Open the **SonarQube Cloud CFamily** run for the merge or subsequent push. Match the GitHub head SHA to the source SHA in the evidence artifact and to the revision in the dashboard's analysis activity. Record the run URL and timestamp.
+2. Verify that the OIDC exchange succeeded for `montronedsp_SWARAXT`. Record the project identity and outcome. Keep token values out of reports.
+3. Open `database.json` in the evidence artifact. Record its database digest, built production TU count and generated headers. Read the scanner's CFamily sensor log and record the **actual number of analyzed translation units** separately. Check engine and firmware files in the dashboard. If the counts differ, use indexed source scope, external and generated units, suffixes and any skipped-file diagnostics to explain the difference.
+4. Check the 12 named test results, the coverage XML and the scanner's Generic Coverage import log. Inspect coverage on representative plugin, board and firmware files. Record import status and the measured percentage with its scope.
+5. Record the dashboard Quality Gate status and counts for reliability, security and maintainability on the analyzed main revision. Include metric mode, overall versus new-code scope and failed conditions where applicable. A successful upload alone does not establish the gate result. [Main dashboard](https://sonarcloud.io/dashboard?id=montronedsp_SWARAXT)
+6. Preserve the first inventory for Mission CLEAN. Classify findings by production correctness, arithmetic portability, memory safety, realtime behavior, maintainability, dead code and duplication. Identify intentional AVR behavior, unsupported domains, dependency findings and false positives separately. Remediation requires maintainer direction.
+
+Pre-merge checks exercise the validator fixtures, workflow syntax, pinned action interfaces, main-only condition, permissions, presets and coverage selection. OIDC exchange, scanner execution, coverage import and gate adjudication first occur on main.

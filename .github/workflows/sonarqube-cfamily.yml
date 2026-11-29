@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: SonarQube Cloud CFamily
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swaraxt-sonarqube-cfamily-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    if: github.repository == 'montronedsp/SWARAXT' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Prepare the SWARA toolchain and pinned sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m pip install --only-binary :all: --require-hashes -r scripts/ci/requirements-frontend.txt
+          bash scripts/ci/setup-linux.sh clang
+          git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
+          juce_sha=$(cd scripts/ci && python -c 'from common import JUCE_SHA; print(JUCE_SHA)')
+          JUCE_PATH="$RUNNER_TEMP/sonar-juce"
+          echo "JUCE_PATH=$JUCE_PATH" >> "$GITHUB_ENV"
+          git init -q "$JUCE_PATH"
+          git -C "$JUCE_PATH" fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce_sha"
+          git -C "$JUCE_PATH" checkout --detach FETCH_HEAD
+          test "$(git -C "$JUCE_PATH" rev-parse HEAD)" = "$juce_sha"
+          mkdir -p build/sonar-evidence
+          {
+            git show -s --format='%H %T' HEAD
+            git submodule status --recursive
+            git -C "$JUCE_PATH" rev-parse HEAD
+            clang++-21 --version
+            g++ --version
+            cmake --version
+            ninja --version
+            echo "Runner image $ImageOS $ImageVersion"
+          } | tee build/sonar-evidence/toolchain.txt
+      - name: Build production shared code and verify its compilation database
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --preset qual-linux-clang-release -B build/sonar \
+            -DCMAKE_C_COMPILER=clang-21 -DCMAKE_CXX_COMPILER=clang++-21 \
+            -DSWARAXT_JUCE_DIR="$JUCE_PATH" -DSWARA_BUILD_STANDALONE=OFF \
+            -DSWARA_BUILD_SKIN_EDITOR=OFF -DSWARA_BUILD_TESTS=OFF
+          cmake --build build/sonar --target SwaraXT --parallel 2
+          python -m unittest discover -s scripts/ci -p test_sonar_compile_commands.py
+          python scripts/ci/validate-compile-commands.py build/sonar/compile_commands.json \
+            --source "$GITHUB_WORKSPACE" --juce "$JUCE_PATH" | tee build/sonar-evidence/database.json
+      - name: Generate GCC Debug coverage from production code
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh bash scripts/ci/run-sonar-coverage.sh
+      - name: Exchange GitHub OIDC identity for the SWARA project token
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          project-key: montronedsp_SWARAXT
+          export-env: false
+      - name: Analyze main and await the project Quality Gate
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+          SONAR_REGION: ${{ steps.auth.outputs.sonar-region }}
+        with:
+          args: >
+            -Dsonar.scm.revision=${{ github.sha }}
+            -Dsonar.qualitygate.wait=true
+      - name: Retain compilation and coverage evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sonar-evidence-${{ github.sha }}
+          path: build/sonar-evidence/
+          if-no-files-found: warn
+          retention-days: 14
