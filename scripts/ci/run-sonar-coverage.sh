@@ -27,9 +27,10 @@ python -m venv "$RUNNER_TEMP/sonar-gcovr"
 gcovr="$RUNNER_TEMP/sonar-gcovr/bin/gcovr"
 "$RUNNER_TEMP/sonar-gcovr/bin/python" -m pip install --disable-pip-version-check gcovr==8.3
 "$gcovr" --version
+python -B scripts/ci/test_sonar_coverage_merge.py "$gcovr"
 # The oversampled FIR recorded 7,451,964,126 loop checks in the hosted suite.
 # Keep gcovr's anomaly check at the next power of two above that count.
-"$gcovr" --root "$GITHUB_WORKSPACE" --filter 'Source/' \
+"$gcovr" --config scripts/ci/sonar-coverage.gcovr.cfg --root "$GITHUB_WORKSPACE" --filter 'Source/' \
     --gcov-executable gcov --gcov-suspicious-hits-threshold "$((1 << 33))" \
     --exclude-unreachable-branches --exclude-throw-branches \
     --sonarqube "$evidence/coverage.xml" --print-summary "$build"
@@ -48,5 +49,8 @@ for area in ("Engine/ShruthiPort/", "Engine/DspBoard/", "Plugin/"):
     if not any(path.startswith("Source/" + area) and entry.find("lineToCover[@covered='true']") is not None
                for path, entry in files.items()):
         sys.exit(f"Missing executed production coverage in {area}")
+voice = files.get("Source/Engine/ShruthiPort/adapted/shruthi/voice.cc")
+if voice is None or voice.find("lineToCover[@covered='true']") is None:
+    sys.exit("Missing executed coverage of the production HD voice translation unit")
 print(f"Generic Coverage XML contains {len(files)} production source paths")
 PY

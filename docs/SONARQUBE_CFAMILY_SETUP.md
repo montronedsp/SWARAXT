@@ -19,7 +19,7 @@ The validator compares the production object set against real compilation comman
 | Scope | Selection and rationale |
 | --- | --- |
 | Analysis | `Source` includes maintained firmware adaptations, overrides and host shims. `Tools`, `tools` and `scripts` include maintained tooling. `Tests` and Python test modules in the tool and script trees are classified as tests. Generated output, the external JUCE checkout and pristine submodules under `third_party` are outside the indexed roots. Their headers remain available to the compiler and scanner. |
-| Coverage | gcovr exports production files under `Source/`. The report represents the selected instrumented test executions. The project properties set no additional coverage exclusions. |
+| Coverage | gcovr exports production files under `Source/`. The report aggregates the selected tests’ production coverage data after filtering out the two Classic reference libraries. The project properties set no additional coverage exclusions. |
 | Duplication | The project properties set no duplication exclusions. The existing project configuration applies. |
 
 ## Coverage on the hosted runner
@@ -36,6 +36,14 @@ A second Ninja tree uses the native GCC Debug preset. Production sources linked 
 Pinned gcovr 8.3 writes SonarQube Generic Coverage XML. Before import, CI checks that reported files resolve inside the checkout and that executed lines exist in the plugin, board and Shruthi paths. The first import establishes the measured coverage baseline. Native qualification, differential comparisons and long factory investigations have their own workflows.
 
 The first hosted GCC run recorded 5,843,864,832 interpolation tap executions and 7,445,731,183 decimation tap executions. These match the production loop bounds. Each nonzero interpolation phase has 256 taps. The 22,827,597 nonzero phases and 6,232,943 input calls give exactly `256 × (22,827,597 + 6,232,943) + 6,232,943` decimation taps. The largest loop counter, including the terminating checks, was 7,451,964,126. gcovr's default suspicious-hit threshold is 2³². The coverage command uses 2³³, the next power of two above the measured count, and retains the other parser checks. [First hosted run](https://github.com/montronedsp/SWARAXT/actions/runs/46264136347) · [FIR implementation](../Source/Engine/Filter/FilterRateConverter.h)
+
+### Voice coverage variants
+
+The GCC coverage build compiles the HD implementation of `shruthi::Voice::Init` in the three shared production test libraries and in the MIDI CC120 test. The failed run built these HD objects as `SwaraXTTestProduction_1401b232cef4`, `SwaraXTTestProduction_09fe06c0ff5a`, `SwaraXTTestProduction_b0314f9d672d` and `SwaraXTMidiCc120EmergencySilenceTests`. Their console targets set `SWARAXT_USE_AVRLIB_HD_VOICE=1`. The modulation parity test also links `AvrlibHdClassicVoiceObj`, which compiles the Classic voice. The oscillator, envelope/LFO and modulation parity tests link the Classic oscillator reference library. All twelve test executables still run. [Coverage build and failure log](https://github.com/montronedsp/SWARAXT/actions/runs/46267070611/job/141359385011) · [Test targets](../Tests/CMakeLists.txt) · [Production object sharing](../Tests/Qualification.cmake)
+
+gcovr 8.3 merges functions in each source file by symbol name. Its default strict mode rejects the same function at different definition lines. In the failed run, HD and Classic defined `Voice::Init` at lines 200 and 273. The line-0, minimum and maximum modes combine function counts under a single line. The separate mode retains each definition’s count, while line and branch coverage still merge independently. Sonar’s Generic Coverage XML uses those line and branch results, so a mixed report would include Classic-only lines in the production coverage. [gcovr 8.3 merge modes](https://gcovr.com/en/8.3/guide/merging.html)
+
+The coverage configuration filters raw `.gcda` counters and `.gcno` notes under the exact Classic voice and oscillator oracle target directories. It preserves strict merging and keeps the HD `voice.cc` and shared production sources in the report. The GCC fixture verifies the original strict failure, the mixed result under separate mode, and exact line and branch parity between the filtered report and the HD-only report. It also checks the filter with a notes-only oracle and confirms a similarly named target still reaches the strict merge check. [Coverage configuration](../scripts/ci/sonar-coverage.gcovr.cfg) · [Merge regression controls](../scripts/ci/test_sonar_coverage_merge.py)
 
 ## Verify the first main analysis
 
