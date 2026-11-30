@@ -93,6 +93,16 @@ def check_merge(gcovr, root):
         obj.mkdir()
         subprocess.run(["gcc", "--coverage", "-O0", str(unit), "-o", "probe"], cwd=obj, check=True)
         subprocess.run([str(obj / "probe")], check=True)
+    sequence = targets / "SwaraXTSequenceNotificationTests.dir"
+    production = sequence / "Tests/Sequencer"
+    production.mkdir(parents=True)
+    subprocess.run(["gcc", "--coverage", "-O0", "-DHD_VOICE=1", str(source), "-o", "probe"],
+                   cwd=production, check=True)
+    subprocess.run([str(production / "probe")], check=True)
+    obj = sequence / "home/runner/work/_temp/sonar-juce/modules/juce_graphics"
+    obj.mkdir(parents=True)
+    subprocess.run(["gcc", "--coverage", "-O0", str(unit), "-o", "probe"], cwd=obj, check=True)
+    subprocess.run([str(obj / "probe")], check=True)
     header.unlink()
     unfiltered = subprocess.run(
         [gcovr, "--root", str(root), "--filter", "Source/", "--calls", str(obj)],
@@ -102,6 +112,9 @@ def check_merge(gcovr, root):
     # Call coverage selects text gcov output even on hosts with JSON v2.
     text_hd = report("hd-text", hd, "--calls")
     assert report("shipping-with-external-modules", targets, "--calls", "--config", str(CONFIG)) == text_hd
+
+    # The target's own object remains visible when the external sibling is filtered.
+    assert report("sequence-production", sequence, "--calls", "--config", str(CONFIG)) == text_hd
 
     # A similar name must remain in scope and still trigger strict rejection.
     classic_voice.rename(targets / "AvrlibHdClassicVoiceObjExtra.dir")
