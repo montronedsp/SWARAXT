@@ -19,11 +19,55 @@ from common import JUCE_SHA
 PROJECT = 'montronedsp_SWARAXT'
 REQUIRED_PYTHON = ('scripts/ci/desktop.py', 'scripts/ci/validate-compile-commands.py',
                    'scripts/verify-qualification.py', 'Tools/generate_shruthi_factory_presets.py')
+COVERAGE_KEYS = ('lines', 'covered_lines', 'conditions', 'covered_conditions')
 
 
-def git(root, *args, trim=True):
-    output = subprocess.check_output(['git', '-C', root, *args], text=True)
-    return output.strip() if trim else output
+def canonical_oid(value):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{40}', value):
+        raise ValueError('Expected a canonical full SHA-1 object ID')
+    return value
+
+
+def checkout_identity(root):
+    return subprocess.check_output(
+        ['git', '--no-replace-objects', 'rev-parse', 'HEAD', 'HEAD:Source', 'HEAD^{tree}'],
+        cwd=root, text=True).splitlines()
+
+
+def submodule_status(root):
+    return subprocess.check_output(
+        ['git', 'submodule', 'status', '--recursive', '--'], cwd=root, text=True).splitlines()
+
+
+def require_commits(root, revisions):
+    revisions = [canonical_oid(revision) for revision in revisions]
+    output = subprocess.check_output(
+        ['git', '--no-replace-objects', 'cat-file', '--batch-check=%(objectname) %(objecttype)'],
+        cwd=root, text=True, input=''.join(f'{revision}\n' for revision in revisions))
+    if output.splitlines() != [f'{revision} commit' for revision in revisions]:
+        raise ValueError('Coverage revision does not identify a local Git commit')
+
+
+def changed_files(root, before, after):
+    require_commits(root, (before, after))
+    # diff-tree reads the comparison commit followed by its synthetic parent.
+    output = subprocess.check_output(
+        ['git', '--no-pager', '--no-replace-objects', 'diff-tree', '--stdin', '--no-commit-id',
+         '--no-ext-diff', '--no-textconv', '--name-only', '-r', '-M', '-z'],
+        cwd=root, input=f'{after} {before}\n'.encode('ascii'))
+    return set(output[:-1].decode('utf-8').split('\0')) if output else set()
+
+
+def file_at_revision(root, revision, path):
+    request = f'{canonical_oid(revision)}^{{commit}}:{tracked_path(path)}\n'.encode('utf-8')
+    output = subprocess.check_output(
+        ['git', '--no-replace-objects', 'cat-file', '--batch=%(objecttype) %(objectsize)'],
+        cwd=root, input=request)
+    header, _, content = output.partition(b'\n')
+    blob = re.fullmatch(rb'blob ([0-9]+)', header)
+    if not blob or not content.endswith(b'\n') or len(content) != int(blob[1]) + 1:
+        raise ValueError(f'Expected a Git blob at {path}')
+    return content[:-1].decode('utf-8')
 
 
 def counter(value):
@@ -33,10 +77,19 @@ def counter(value):
 
 
 def normalized(path):
+    if not isinstance(path, str) or re.search(r'[:\\\x00-\x1f\x7f\ud800-\udfff]', path):
+        raise ValueError(f'Noncanonical coverage path: {path!r}')
     parsed = PurePosixPath(path)
-    if parsed.is_absolute() or '..' in parsed.parts or '\\' in path or str(parsed) != path:
+    if parsed.is_absolute() or '..' in parsed.parts or str(parsed) != path:
         raise ValueError(f'Noncanonical coverage path: {path}')
     return parsed
+
+
+def tracked_path(path):
+    parsed = normalized(path)
+    if not parsed.parts or path.startswith('-'):
+        raise ValueError(f'Expected a repository-relative file path: {path!r}')
+    return path
 
 
 def file_rows(root, path, files, entries):
@@ -123,15 +176,18 @@ def validate_ctests(directory):
 
 
 def attest(root, directory, revision, source_tree):
-    if git(root, 'rev-parse', 'HEAD') != revision or git(root, 'rev-parse', 'HEAD:Source') != source_tree:
+    canonical_oid(revision)
+    canonical_oid(source_tree)
+    head, source, tree = checkout_identity(root)
+    if head != revision or source != source_tree:
         raise ValueError('Coverage checkout identity mismatch')
     read = lambda name: (directory / name).read_bytes()
     toolchain = read('toolchain.txt').decode().splitlines()
-    if toolchain[0].split() != [revision, git(root, 'rev-parse', 'HEAD^{tree}')]:
+    if not toolchain or toolchain[0].split() != [revision, tree]:
         raise ValueError('Coverage toolchain revision or tree mismatch')
     if JUCE_SHA not in toolchain or not any(line.startswith('g++ ') for line in toolchain):
         raise ValueError('Missing JUCE or GCC toolchain provenance')
-    dependencies = git(root, 'submodule', 'status', '--recursive').splitlines()
+    dependencies = submodule_status(root)
     recorded = [line.split()[:2] for line in toolchain[1:] if line.startswith(' ')]
     live = [line.split()[:2] for line in dependencies]
     if live != recorded or not live or any(not re.fullmatch('[0-9a-f]{40}', sha) for sha, _ in live):
@@ -157,8 +213,12 @@ def attest(root, directory, revision, source_tree):
                              for name in ('coverage.xml', 'python-coverage.xml')}}
 
 
+def coverage_counts():
+    return Counter(dict.fromkeys(COVERAGE_KEYS, 0))
+
+
 def totals(path_rows):
-    counts = Counter()
+    counts = coverage_counts()
     for is_new, hits, total_branches, covered_branches in path_rows.values():
         if is_new:
             counts.update(lines=int(hits is not None), covered_lines=int(bool(hits)),
@@ -176,9 +236,33 @@ def sum_covered(counts):
 
 def metrics(counts):
     total, covered = denominator(counts), sum_covered(counts)
-    return {**counts, 'total': total, 'covered': covered, 'percent': 100 * covered / total,
+    return {**counts, 'total': total, 'covered': covered, 'percent': 100 * covered / total if total else None,
             'deficit80': max(0, (80 * total + 99) // 100 - covered),
             'deficit85': max(0, (85 * total + 99) // 100 - covered)}
+
+
+def validate_inventory(inventory):
+    if (not isinstance(inventory, dict) or not isinstance(inventory.get('analysis'), str)
+            or not inventory['analysis'] or not isinstance(inventory.get('files'), list)):
+        raise ValueError('Invalid coverage inventory')
+    canonical_oid(inventory.get('revision'))
+    paths = set()
+    for item in inventory['files']:
+        if not isinstance(item, dict) or not isinstance(item.get('lines'), dict):
+            raise ValueError('Invalid coverage file inventory')
+        path = tracked_path(item.get('path'))
+        if path in paths:
+            raise ValueError(f'Duplicate inventory path: {path}')
+        paths.add(path)
+        for line, row in item['lines'].items():
+            if (type(line) not in (int, str) or not re.fullmatch(r'[1-9][0-9]*', str(line))
+                    or not isinstance(row, list) or len(row) != 4):
+                raise ValueError(f'Invalid inventory row: {path}:{line}')
+            is_new, hits, branches, covered = row
+            if (type(is_new) is not bool or (hits is not None and (type(hits) is not int or hits < 0))
+                    or type(branches) is not int or type(covered) is not int or not 0 <= covered <= branches
+                    or (hits is None and branches)):
+                raise ValueError(f'Invalid inventory counters: {path}:{line}')
 
 
 def budget(inventory, baseline, candidate, changed, *, partial=False):
@@ -187,7 +271,8 @@ def budget(inventory, baseline, candidate, changed, *, partial=False):
     For matched outcome counts, compare the two complete aggregates. Preserve
     uncredited hits when the scanner did not expose a stable outcome mapping.
     """
-    official, projected = Counter(), Counter()
+    validate_inventory(inventory)
+    official, projected = coverage_counts(), coverage_counts()
     unmatched = Counter()
     differences = []
     for item in inventory['files']:
@@ -260,7 +345,7 @@ def capture_inventory(root):
     """Fetch one consistent main snapshot through the public read-only API."""
     def latest():
         row = sonar('project_analyses/search', project=PROJECT, ps=1)['analyses'][0]
-        return row['key'], row['revision']
+        return row['key'], canonical_oid(row['revision'])
 
     analysis, revision = latest()
     paths = []
@@ -270,12 +355,15 @@ def capture_inventory(root):
         paths.extend(page['components'])
         if len(paths) >= page['paging']['total']:
             break
+    for item in paths:
+        tracked_path(item['path'])
+    require_commits(root, (revision,))
 
     def read(item):
         name = item['path']
         lines = {}
         if item['measures']:
-            old_source = git(root, 'show', revision + ':' + str(normalized(name)), trim=False)
+            old_source = file_at_revision(root, revision, name)
             for start in range(1, len(old_source.splitlines()) + 1, 400):
                 page = sonar('sources/lines', key=item['key'], **{'from': start, 'to': start + 399})
                 for row in page['sources']:
@@ -294,7 +382,9 @@ def capture_inventory(root):
         files = list(workers.map(read, paths))
     if latest() != (analysis, revision):
         raise ValueError('Sonar main changed while collecting the coverage inventory')
-    return {'analysis': analysis, 'revision': revision, 'files': files}
+    inventory = {'analysis': analysis, 'revision': revision, 'files': files}
+    validate_inventory(inventory)
+    return inventory
 
 
 def official_reports(inventory):
@@ -316,9 +406,14 @@ def main():
     compare.add_argument('--inventory', type=Path)
     compare.add_argument('--baseline', type=Path)
     args = parser.parse_args()
+    inventory = None
+    if args.command == 'compare' and args.inventory:
+        inventory = json.loads(args.inventory.read_text())
+        validate_inventory(inventory)
     result = attest(args.root, args.evidence, args.revision, args.source_tree)
     if args.command == 'compare':
-        inventory = json.loads(args.inventory.read_text()) if args.inventory else capture_inventory(args.root)
+        if inventory is None:
+            inventory = capture_inventory(args.root)
         old_rev = inventory['revision']
         before = official_reports(inventory)
         if args.baseline:
@@ -327,7 +422,7 @@ def main():
                     raise ValueError('Baseline reports differ from the official inventory revision')
                 before = load_reports(args.root, original.read)
         after = load_reports(args.root, lambda name: (args.evidence / name).read_bytes())
-        changed = set(git(args.root, 'diff', '--name-only', old_rev, args.revision).splitlines())
+        changed = changed_files(args.root, old_rev, args.revision)
         result['budget'] = budget(inventory, before, after, changed)
     print(json.dumps(result, indent=2))
 
