@@ -48,12 +48,20 @@ cmake --build "$build" --parallel 2 --target "${targets[@]}"
 python - "$build" <<'PYTHON' | tee "$evidence/gcc-coverage-instrumentation.txt"
 from collections import Counter
 import json
+import re
+import subprocess
 from pathlib import Path
 import shlex
 import sys
+import os
 
 build = Path(sys.argv[1])
 counts = Counter()
+external_graphics = re.compile(
+    r"Tests/CMakeFiles/SwaraXTSequenceNotificationTests\.dir/(.*/)?sonar-juce/modules/juce_graphics$")
+production = Path("Source").resolve()
+juce_graphics = Path(os.environ["JUCE_PATH"]).resolve() / "modules/juce_graphics"
+excluded_sources = set()
 for entry in json.loads((build / "compile_commands.json").read_text()):
     source = Path(entry["file"])
     if source.suffix.lower() not in (".c", ".cc", ".cpp", ".cxx"):
@@ -68,6 +76,21 @@ for entry in json.loads((build / "compile_commands.json").read_text()):
     if not obj.with_suffix(".gcno").is_file():
         sys.exit(f"Missing coverage notes for {obj}")
     counts["C" if source.suffix == ".c" else "C++"] += 1
+    relative = obj.resolve().relative_to(build.resolve())
+    if external_graphics.fullmatch(relative.parent.as_posix()):
+        if source.resolve().parent != juce_graphics:
+            sys.exit(f"Coverage exclusion contains a non-JUCE source: {source}")
+        deps = subprocess.check_output(["ninja", "-C", str(build), "-t", "deps", str(relative)], text=True)
+        header, *paths = deps.splitlines()
+        if "(VALID)" not in header or any(
+            (build / path.strip()).resolve().is_relative_to(production)
+            for path in paths if path.startswith("    ")
+        ):
+            sys.exit(f"Coverage exclusion lacks an external-only dependency closure: {obj}")
+        excluded_sources.add(source.name)
+if "juce_graphics_Harfbuzz.cpp" not in excluded_sources:
+    sys.exit("Expected the directly compiled JUCE HarfBuzz coverage object")
+print(f"Verified {len(excluded_sources)} external-only sequence-test graphics objects", file=sys.stderr)
 if set(counts) != {"C", "C++"}:
     sys.exit(f"Incomplete coverage build: {dict(counts)}")
 print(f"Verified --coverage -fprofile-update=atomic in {counts['C']} C and {counts['C++']} C++ object commands")
@@ -82,6 +105,11 @@ gcovr="$RUNNER_TEMP/sonar-gcovr/bin/gcovr"
 "$RUNNER_TEMP/sonar-gcovr/bin/python" -m pip install --disable-pip-version-check gcovr==8.3
 "$gcovr" --version
 python -B scripts/ci/test_sonar_coverage_merge.py "$gcovr"
+# Keep enough filesystem evidence to distinguish path failures from exhaustion.
+{
+    df -hP "$GITHUB_WORKSPACE" "$build"
+    df -iP "$GITHUB_WORKSPACE" "$build"
+} > "$evidence/gcc-coverage-filesystems.txt"
 # The oversampled FIR recorded 7,451,964,126 loop checks in the hosted suite.
 # Keep gcovr's anomaly check at the next power of two above that count.
 "$gcovr" --config scripts/ci/sonar-coverage.gcovr.cfg --root "$GITHUB_WORKSPACE" --filter 'Source/' \
@@ -106,5 +134,21 @@ for area in ("Engine/ShruthiPort/", "Engine/DspBoard/", "Plugin/"):
 voice = files.get("Source/Engine/ShruthiPort/adapted/shruthi/voice.cc")
 if voice is None or voice.find("lineToCover[@covered='true']") is None:
     sys.exit("Missing executed coverage of the production HD voice translation unit")
+def probe(path, fragment, *, branches=0):
+    source = Path(path).read_text().splitlines()
+    line, = (i for i, text in enumerate(source, 1) if fragment in text)
+    item = files[path].find(f"lineToCover[@lineNumber='{line}']")
+    if item is None or item.get("covered") != "true" or int(item.get("coveredBranches", 0)) < branches:
+        sys.exit(f"Missing expected executed coverage: {path}:{line} ({fragment})")
+    print(f"{path}:{line} {dict(item.attrib)}")
+
+fir = "Source/Engine/Filter/FilterRateConverter.h"
+probe(fir, "result = factor_ == 2 ? decimateFinite<2>", branches=2)
+probe(fir, ": decimateFinite<4>")
+probe(fir, "std::fegetround() != FE_DOWNWARD", branches=2)
+probe(fir, "sum += history[tap + 3] * coefficients[tap + 3]")
+tuning = "Source/Engine/SwaraXtEngine.cpp"
+probe(tuning, "if (copyTuning && stableTuning_", branches=2)
+probe(tuning, "*stableTuning_ = *tuningSlots_[static_cast<size_t>(slot)];")
 print(f"Generic Coverage XML contains {len(files)} production source paths")
 PY
