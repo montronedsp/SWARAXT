@@ -907,11 +907,6 @@ swaraxt_enable_avrlib_hd_voice(SwaraXTParityDump)
 swaraxt_add_plugin_console_test(SwaraXTWorkflowTests Sequencer/WorkflowTestsMain.cpp)
 swaraxt_add_plugin_console_test(SwaraXTPlaybackRegressionTests Sequencer/PlaybackRegressionTestsMain.cpp)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    swaraxt_add_plugin_console_test(SwaraXTPublicationStressTests Diagnostics/PublicationStressTestsMain.cpp)
-    include("${CMAKE_CURRENT_SOURCE_DIR}/Qualification.cmake")
-endif()
-
 add_executable(SwaraXTFirmwareParameterTests
     Regression/FirmwareParameterTestsMain.cpp
     "${SWARAXT_SHRUTHI_ADAPTED_ROOT}/shruthi/parameter.cc")
@@ -919,3 +914,8 @@ swaraxt_configure_shruthi_target(SwaraXTFirmwareParameterTests)
 swaraxt_enable_avrlib_hd_voice(SwaraXTFirmwareParameterTests)
 swaraxt_enable_warnings(SwaraXTFirmwareParameterTests)
 add_test(NAME SwaraXTFirmwareParameterTests COMMAND SwaraXTFirmwareParameterTests)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    swaraxt_add_plugin_console_test(SwaraXTPublicationStressTests Diagnostics/PublicationStressTestsMain.cpp)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/Qualification.cmake")
+endif()
