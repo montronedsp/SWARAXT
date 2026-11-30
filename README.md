@@ -134,7 +134,7 @@ Manual archives remain available from [GitHub Releases](https://github.com/montr
 
 ## Downloads
 
-The latest published release is [1.3.3](https://github.com/montronedsp/SWARAXT/releases/tag/v1.3.3).
+Get the [latest stable release](https://github.com/montronedsp/SWARAXT/releases/latest).
 
 ### Linux
 
@@ -148,8 +148,8 @@ The official Windows x64 VST3 and Standalone package is available from
 
 ### macOS
 
-No macOS archive is published with the current 1.3.3 GitHub release; see
-[BUILDING.md](BUILDING.md) to build the current source locally.
+The macOS port is delivered separately. See [BUILDING.md](BUILDING.md) to build
+the current source locally.
 
 ## Performance
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 — Unreleased
+## 1.4.0
 
 - Refined the schematic-derived Classic IR3109 and Dual Analog SVF v03 models and qualified their behavior against independent references.
 - Improved output conditioning and DC management across the analog and board-effects paths. Retired terminal state at the established boundaries while preserving audible tails, feedback state, and retrigger behavior.

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact release revision
+        description: Full reviewed release commit, must match the selected main revision
         required: true
         type: string
   workflow_call:
@@ -25,24 +25,28 @@ jobs:
     timeout-minutes: 120
     env:
       REVIEWED_SHA: ${{ inputs.source_sha }}
-      APPROVED_SOURCE_SHA: 6ea598e47fb0347d23ffa538a64b02318187a7ed
     steps:
       - name: Authorize the release source and preserve LF checkout identity
         shell: bash
         run: |
-          test "$REVIEWED_SHA" = "$APPROVED_SOURCE_SHA"
+          if ! [[ "$GITHUB_REPOSITORY" == montronedsp/SWARAXT && "$GITHUB_REF" == refs/heads/main &&
+                  "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]; then
+            echo "Dispatch the reviewed full commit SHA against main" >&2
+            exit 1
+          fi
           git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ env.APPROVED_SOURCE_SHA }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify source and initialize pinned submodules
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
           git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
-          git submodule status --recursive
-          if git submodule status --recursive | grep -Eq '^[+U-]'; then
+          submodules="$(git submodule status --recursive)"
+          printf '%s\n' "$submodules"
+          if [[ -z "$submodules" ]] || grep -qvE '^ [0-9a-f]{40} ' <<< "$submodules"; then
             echo "Submodule revision mismatch" >&2
             exit 1
           fi
@@ -80,6 +84,12 @@ jobs:
           SWARAXT_BUILD_DIR="$PWD/build/linux-release" \
           SWARAXT_OUTPUT_DIR="$PWD/artifacts/final-1.4.0" \
           bash scripts/linux/package-release-local.sh
+      - name: Validate the archived Linux distribution
+        shell: bash
+        run: >-
+          xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh
+          python -B scripts/ci/audit-distribution.py
+          > artifacts/final-1.4.0/verified-distribution.json
       - name: Upload Linux package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -87,5 +97,16 @@ jobs:
           path: |
             artifacts/final-1.4.0/SwaraXT-Linux-x86_64-v1.4.0.tar.gz
             artifacts/final-1.4.0/checksums-v1.4.0.txt
+            artifacts/final-1.4.0/verified-distribution.json
           if-no-files-found: error
+          retention-days: 30
+      - name: Retain package validation logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: linux-package-validation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/swara-package-validation/qualification/*.log
+            ${{ runner.temp }}/swara-package-validation/qualification/report.json
+          if-no-files-found: ignore
           retention-days: 30
