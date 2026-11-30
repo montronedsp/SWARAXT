@@ -10,16 +10,21 @@ mkdir -p "$evidence"
 python -m venv "$venv"
 python="$venv/bin/python"
 "$python" -m pip install --disable-pip-version-check --only-binary :all: --require-hashes \
-    -r scripts/ci/requirements-sonar-python-coverage.txt
+    -r scripts/ci/requirements-sonar-python-coverage.txt \
+    -r scripts/ci/requirements-sonar-src-coverage.txt
 export COVERAGE_RCFILE="$GITHUB_WORKSPACE/scripts/ci/sonar-python-coverage.ini"
 export COVERAGE_FILE="$venv/.coverage"
-export PYTHONPATH="$GITHUB_WORKSPACE/scripts/ci"
+export PYTHONPATH="$GITHUB_WORKSPACE/scripts/ci:$GITHUB_WORKSPACE"
 export PYTHONDONTWRITEBYTECODE=1
+export MPLCONFIGDIR="$RUNNER_TEMP/sonar-matplotlib"
+export OPENBLAS_NUM_THREADS=1
 "$python" -m coverage run -m unittest \
     test_campaign_outcome test_common test_native_reference test_windows_current_reference test_windows_artifacts \
     test_windows_reference_policy test_dual_svf_reference test_arith_differential \
     test_sharing test_test_scopes test_sanitizer_policy test_linux_dependency \
-    test_pluginval_source test_capacity_diagnostic test_sonar_compile_commands
+    test_pluginval_source test_capacity_diagnostic test_sonar_compile_commands \
+    test_sonar_coverage_budget test_qualification_gate test_linux_reference_stage Tools.SrcQuality.test_pivot \
+    Tools.SrcQuality.test_analysis_tools Tools.test_factory_audit
 "$python" -m coverage run Tests/Presets/FactoryGeneratorTests.py
 "$python" -m coverage run Tests/Presets/ApvtsFactoryGeneratorTests.py
 "$python" -m coverage run Tests/Diagnostics/VerifyQualificationTests.py

@@ -81,6 +81,14 @@ jobs:
       - &python_coverage
         name: Generate Python branch and line coverage
         run: bash scripts/ci/run-sonar-python-coverage.sh
+      - &coverage_integrity
+        name: Validate production coverage provenance and executions
+        shell: bash
+        run: |
+          mkdir -p build/sonar-evidence
+          python -B scripts/ci/sonar_coverage_budget.py validate \
+            --evidence build/sonar-evidence --revision "$GITHUB_SHA" \
+            --source-tree "$(git rev-parse HEAD:Source)" | tee build/sonar-evidence/integrity.json
       - name: Exchange GitHub OIDC identity for the SWARA project token
         id: auth
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
@@ -118,4 +126,19 @@ jobs:
       - *toolchain
       - *native_coverage
       - *python_coverage
+      - *coverage_integrity
+      - name: Compare against the latest official main coverage
+        shell: bash
+        run: |
+          python -B scripts/ci/sonar_coverage_budget.py compare \
+            --evidence build/sonar-evidence --revision "$GITHUB_SHA" \
+            --source-tree "$(git rev-parse HEAD:Source)" | tee build/sonar-evidence/budget.json
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("build/sonar-evidence/budget.json").read_text())["budget"]
+          estimate = report["projected"]
+          if 5 * estimate["covered"] <= 4 * estimate["total"] or report["lost_coverage"]:
+              raise SystemExit("Coverage estimate needs headroom above 80% and no lost execution before review")
+          PYTHON
       - *coverage_artifact
