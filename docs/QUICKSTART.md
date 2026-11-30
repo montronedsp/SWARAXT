@@ -320,4 +320,4 @@ CPU/quality trade-off, and **MIDI Channel**):
 
 ---
 
-SWARA XT 1.3.3 — MontroneDSP
+SWARA XT 1.4.0 release candidate — MontroneDSP

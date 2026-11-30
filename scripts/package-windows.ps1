@@ -17,9 +17,10 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     throw "Unable to read project version from CMakeLists.txt"
 }
 if ($version -ne "1.4.0") { throw "This release requires PROJECT_VERSION 1.4.0" }
-function Assert-PackageDocumentation([string]$Directory) {
+function Assert-PackageDocumentation([string]$Directory, [string]$ExpectedVersion) {
+    $readmeVersion = '^Swara XT ' + [regex]::Escape($ExpectedVersion) + '\r?\n'
     $readme = Get-Content -Raw (Join-Path $Directory "README.txt")
-    if ($readme -notmatch '^Swara XT 1\.3\.3\r?\n' -or
+    if ($readme -notmatch $readmeVersion -or
         $readme -notmatch '(?m)^Source repository: https://github\.com/montronedsp/SWARAXT\r?$') {
         throw "Package README version or source repository is incorrect"
     }
@@ -93,7 +94,7 @@ Copy-Item (Join-Path $repoRoot "packaging/SOURCE.txt") (Join-Path $stageRoot "SO
 $sourceRevision = git -C $repoRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw "Cannot identify package source revision" }
 Add-Content -LiteralPath (Join-Path $stageRoot "SOURCE.txt") -Value "`nPackage source revision: $sourceRevision`nPackage source URL: https://github.com/montronedsp/SWARAXT/tree/$sourceRevision"
-Assert-PackageDocumentation $stageRoot
+Assert-PackageDocumentation $stageRoot $version
 if (-not (Test-Path -LiteralPath (Join-Path $stageRoot "Skin Examples/manufacturer_mark_example.svg"))) {
     throw "Staged Skin Examples incomplete"
 }

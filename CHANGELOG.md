@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 — Unreleased
+
+- Refined the schematic-derived Classic IR3109 and Dual Analog SVF v03 models and qualified their behavior against independent references.
+- Improved output conditioning and DC management across the analog and board-effects paths. Retired terminal state at the established boundaries while preserving audible tails, feedback state, and retrigger behavior.
+- Defined the signed fixed-point arithmetic domains used by adapted Shruthi code, preserving AVR rounding and byte wrap.
+- Consolidated tuning, sequence snapshot, and preset restore ownership. Removed redundant production state and kept the host-clock observation counter in test builds.
+- Avoided copying the published microtuning table when the selected slot stays continuously protected.
+- Evaluated independent Classic interpolation phases together and skipped exact zero terms in the shipping FIR decimator. Preserved ordered accumulation, deterministic output, and latency.
+
 ## 1.3.3 — 2026-11-21
 
 - CC 120 All Sound Off kills the HD amplitude envelopes and clears panic-owned host-path stores without a release tail.
