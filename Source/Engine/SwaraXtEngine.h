@@ -311,9 +311,10 @@ class SwaraXtEngine {
     const shruthi::Part& shruthiPart() const noexcept { return part_; }
     uint16_t randomStateForTests() const noexcept { return random_.state(); }
     uint8_t advanceRandomForTests() noexcept { return random_.GetByte(); }
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     uint64_t hostClockEventCountForTests() const noexcept { return hostClockEventCount_; }
+#endif
     double hostTickPpqForTests(uint64_t tick) const noexcept { return hostTickPpq(tick); }
-    int lastHostClockOffsetForTests() const noexcept { return lastHostClockOffset_; }
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     bool dormantForTests() const noexcept { return dormant_; }
     bool drainingForTests() const noexcept { return drainingToDormant_; }
@@ -408,7 +409,6 @@ class SwaraXtEngine {
     void installSequencerMidiTap() noexcept;
     static void sequencerNoteOnTap(void* context, uint8_t note, uint8_t velocity, uint8_t external) noexcept;
     static void sequencerNoteOffTap(void* context, uint8_t note) noexcept;
-    void onSequencerNote(bool noteOn, uint8_t note, uint8_t velocity) noexcept;
     void onSequencerNoteOn(uint8_t identity, uint8_t velocity, uint8_t external) noexcept;
     void onSequencerNoteOff(uint8_t identity) noexcept;
     bool enqueueScheduledMidi(uint64_t sample, bool noteOn, uint8_t note, uint8_t velocity,
@@ -437,7 +437,6 @@ class SwaraXtEngine {
                   "Scheduled MIDI must fit supported wrapper storage");
 
     shruthi::MidiDispatcher midiDispatcher_;
-    bool midiOutEnabled_ = false;
     bool sequencerMidiAllowed_ = false;
     bool releaseSequencerMidi_ = false;
     bool retrySequencerMidiRelease_ = false;
@@ -590,7 +589,6 @@ class SwaraXtEngine {
     int pendingMidiCount_ = 0;
 
     double hostSampleRate_ = 44100.0;
-    float masterGain_ = 0.85f;
     float masterGainCurrent_ = 0.85f;
     float masterGainTarget_ = 0.85f;
     float masterGainIncrement_ = 0.0f;
@@ -606,9 +604,7 @@ class SwaraXtEngine {
     float postMixerGainIncrement_ = 0.0f;
     int postMixerRampSamples_ = 1;
     int postMixerSamplesRemaining_ = 0;
-    float filterCutoffHz_ = 8000.0f;
     float knobCutoffTrimBytes_ = 0.0f;
-    float filterResonance_ = 0.2f;
     float filterKeyTrack_ = 0.5f;
     int midiChannel_ = 1;
     int midiInputMode_ = 0;
@@ -631,8 +627,9 @@ class SwaraXtEngine {
     double expectedNextPpq_ = 0.0;
     double fallbackPpq_ = 0.0;
     double blockPpqPerSample_ = 0.0;
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     uint64_t hostClockEventCount_ = 0;
-    int lastHostClockOffset_ = -1;
+#endif
 
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     void* debugTapContext_ = nullptr;

@@ -1,7 +1,6 @@
 # Building Swara XT
 
-The current source and package metadata target **1.3.3**. The latest
-published release remains [1.3.0](https://github.com/montronedsp/SWARAXT/releases/tag/v1.3.0).
+The qualification candidate identifies itself as **1.4.0**. The latest published release is [1.3.3](https://github.com/montronedsp/SWARAXT/releases/tag/v1.3.3).
 
 ## Requirements
 

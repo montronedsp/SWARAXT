@@ -15,10 +15,6 @@
 
 namespace swaraxt {
 
-#ifndef SWARAXT_FILTER_DIAGNOSTICS
-#define SWARAXT_FILTER_DIAGNOSTICS 0
-#endif
-
 struct SwaraXtFilterParams
 {
     float cutoffHz = 1000.0f;
@@ -34,18 +30,12 @@ struct SwaraXtFilterParams
 
 class SwaraXtFilter {
  public:
-    struct Trace
-    {
-        double finalPluginOutput = 0.0;
-    };
-
     SwaraXtFilter() = default;
 
     void prepare(double hostSampleRate) noexcept
     {
         hostSampleRate_ = hostSampleRate > 1.0 ? hostSampleRate : 44100.0;
         applyQualityConfiguration(true);
-        levels_ = CircuitLevelCalibration {};
         mapper_.setCalibration(FilterCalibration {});
         reset();
         updateCoefficients();
@@ -60,10 +50,6 @@ class SwaraXtFilter {
         controlDelay_.fill(targetControl_);
         controlHead_ = 0;
         controlsNeedPrime_ = true;
-        if constexpr (SWARAXT_FILTER_DIAGNOSTICS != 0)
-        {
-            trace_ = {};
-        }
     }
 
     void setParams(const SwaraXtFilterParams& params) noexcept
@@ -85,7 +71,6 @@ class SwaraXtFilter {
 
     CutoffMapper& cutoffMapper() noexcept { return mapper_; }
     const CutoffMapper& cutoffMapper() const noexcept { return mapper_; }
-    const Trace& lastTrace() const noexcept { return trace_; }
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     const SwaraXtFilterParams& paramsForTests() const noexcept { return params_; }
     double boardCutoffCvForTests() const noexcept { return boardCore_.cutoffCv(); }
@@ -157,7 +142,7 @@ private:
         controlHead_ = (controlHead_ + 1) % controlDelay_.size();
         boardCore_.setTargets(control.cutoff, static_cast<double>(control.resonance),
                               static_cast<double>(control.vca), control.boardCutoffCvVolts);
-        const float out = clampFinite(rateConverter_.process(input,
+        const float out = clampFinite(rateConverter_.process<kFiniteBoardHistory>(input,
             [this, control](float sample) noexcept {
                 return boardCore_.process(sample * control.drive, solverIterationLimit_);
             }), -8.0f, 8.0f);
@@ -165,8 +150,6 @@ private:
         const bool active = vcaTarget > 0 || control.vca > 0 || instrumentVcaGain_ > 1.e-8f
             || boardCore_.outputTailActive();
         instrumentFlushRemaining_ = active ? FilterRateConverter::kSpan : std::max(0, instrumentFlushRemaining_ - 1);
-        if constexpr (SWARAXT_FILTER_DIAGNOSTICS != 0)
-            trace_.finalPluginOutput = static_cast<double>(out);
         return out;
     }
 
@@ -237,9 +220,7 @@ public:
     }
 
     CutoffMapper mapper_;
-    CircuitLevelCalibration levels_ {};
     SwaraXtFilterParams params_ {};
-    Trace trace_ {};
     double hostSampleRate_ = 44100.0;
     int oversampleFactor_ = 4;
     int solverIterationLimit_ = 4;
@@ -253,6 +234,12 @@ public:
     std::array<Control, FilterRateConverter::kInputDelay> controlDelay_{};
     size_t controlHead_ = 0;
     bool controlsNeedPrime_ = true;
+    // The latency fixture can bypass the board's final finite-value clamp.
+#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
+    static constexpr bool kFiniteBoardHistory = false;
+#else
+    static constexpr bool kFiniteBoardHistory = true;
+#endif
     FilterRateConverter rateConverter_;
     Ir3109BoardCore boardCore_;
     float instrumentVcaGain_ = 0;

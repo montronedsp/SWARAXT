@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <type_traits>
 
 namespace swaraxt {
 
@@ -36,8 +38,11 @@ public:
     double coefficientForTests(int tap) const noexcept { return (*kernel_)[static_cast<size_t>(tap)]; }
 #endif
 
-    template<class Process>
+    // Opt in only when every callback result stored since reset is a finite float.
+    // The generic path also accepts nonfinite values and wider callback results.
+    template<bool finiteFloatHistory = false, class Process>
     float process(float input, Process&& nonlinear) noexcept {
+        static_assert(!finiteFloatHistory || std::is_same_v<decltype(nonlinear(input)), float>);
         if (factor_ == 1) return nonlinear(input);
         if (--inputHead_ < 0) inputHead_ = kSpan;
         auto& inputHistory = history_->input;
@@ -47,12 +52,26 @@ public:
         inputHistory[static_cast<size_t>(inputHead_ + kSpan + 1)] = inputSample;
         double result = 0;
         const int taps = factor_ * kSpan + 1;
+        std::array<double, 3> fractionalPhases{};
         for (int phase = 0; phase < factor_; ++phase) {
             double interpolated = 0;
             if (phase == 0) {
                 // Integer sinc zeros make this phase a single delayed sample.
                 interpolated = inputHistory[static_cast<size_t>(inputHead_ + kInputDelay)]
                     * (*kernel_)[static_cast<size_t>((taps - 1) / 2)];
+            } else if (factor_ == 4) {
+                // These three phases read the same fixed input history. Interleave
+                // their products while keeping each sum in its original tap order.
+                if (phase == 1) {
+                    for (int j = 0; j < kSpan; ++j) {
+                        const double x = inputHistory[static_cast<size_t>(inputHead_ + j)];
+                        const double* coefficients = kernel_->data() + 4 * j + 1;
+                        fractionalPhases[0] += x * coefficients[0];
+                        fractionalPhases[1] += x * coefficients[1];
+                        fractionalPhases[2] += x * coefficients[2];
+                    }
+                }
+                interpolated = fractionalPhases[static_cast<size_t>(phase - 1)];
             } else {
                 for (int j = 0, tap = phase; tap < taps; ++j, tap += factor_)
                     interpolated += inputHistory[static_cast<size_t>(inputHead_ + j)] * (*kernel_)[static_cast<size_t>(tap)];
@@ -62,13 +81,44 @@ public:
             outputHistory[static_cast<size_t>(outputHead_)] = processed;
             outputHistory[static_cast<size_t>(outputHead_ + taps)] = processed;
             // Phase zero makes the total delay an integer native sample count.
-            if (phase == 0)
+            if (phase == 0) {
+                const double* history = outputHistory.data() + outputHead_;
+                if constexpr (finiteFloatHistory) {
+                    if (factor_ == 2 || factor_ == 4) {
+                        result = factor_ == 2 ? decimateFinite<2>(history, kernel_->data())
+                                              : decimateFinite<4>(history, kernel_->data());
+                        // A skipped signed zero can select -0 only in downward
+                        // rounding. Replay the dense sum for that exact-zero case.
+                        if (std::fpclassify(result) != FP_ZERO || std::fegetround() != FE_DOWNWARD)
+                            continue;
+                        result = 0.0;
+                    }
+                }
                 for (int tap = 0; tap < taps; ++tap)
-                    result += outputHistory[static_cast<size_t>(outputHead_ + tap)] * (*kernel_)[static_cast<size_t>(tap)];
+                    result += history[tap] * (*kernel_)[static_cast<size_t>(tap)];
+            }
         }
         return static_cast<float>(result);
     }
 private:
+    template<int factor>
+    static double decimateFinite(const double* history, const double* coefficients) noexcept {
+        constexpr int centre = factor * kInputDelay;
+        double sum = 0.0;
+        for (int half = 0; half < 2; ++half) {
+            // The kernel sets every group-leading coefficient to +0, except
+            // the centre. Preserve the dense order across that centre tap.
+            for (int tap = half * centre; tap < (half + 1) * centre; tap += factor) {
+                sum += history[tap + 1] * coefficients[tap + 1];
+                if constexpr (factor == 4) {
+                    sum += history[tap + 2] * coefficients[tap + 2];
+                    sum += history[tap + 3] * coefficients[tap + 3];
+                }
+            }
+            if (half == 0) sum += history[centre] * coefficients[centre];
+        }
+        return sum;
+    }
     using Kernel = std::array<double, kMaxTaps>;
     static double bessel0(double x) noexcept {
         double sum = 1, term = 1;

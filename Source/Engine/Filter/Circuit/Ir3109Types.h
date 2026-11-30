@@ -60,15 +60,6 @@ struct FilterCalibration
     double keyboardTrackingScale = 1.0;
 };
 
-struct CircuitLevelCalibration
-{
-    // +/-1.0 plugin full-scale maps to this peak small-signal voltage.
-    double pluginFullScaleToVolts = 1.25;
-    double nominalMixerOutputVrms = 0.35;
-    double nominalFilterInputPeakVolts = 1.0;
-    double virtualGroundVolts = 0.0;
-};
-
 struct ThermalState
 {
     double temperatureCelsius = 25.0;
