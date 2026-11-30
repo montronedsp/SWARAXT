@@ -76,3 +76,18 @@ Pre-merge checks exercise the validator fixtures, workflow syntax, pinned action
 Manually dispatch this workflow with `coverage_report_only=true` and the desired branch. The coverage job uses the same native and Python test commands as main. It uploads both XML reports and source/toolchain provenance with read-only repository permissions. The scanner and OIDC action run exclusively in the main analysis job. The two modes have separate concurrency groups. A report rehearsal can measure changes to executed lines and branches before a maintainer merge. Sonar determines the new-code measures and Quality Gate on main.
 
 The expanded selection adds invalid host-state and rollback cases, PNG budget and filesystem handling, skin and editor workflow checks, scale and sequence publication, and scheduled MIDI delivery. The 13 additional CTest invocations took 22.4 seconds total in the CLEAN Clang Release run. Instrumented GCC build and test time is measured separately. The palette regression checks malformed, shorthand and alpha-preserving overrides and an exported RGB round trip. The Python controls check qualification failure reporting and the six-preset generator's ordering, depth migration and input rejection.
+
+## Coverage budget and integrity
+
+Both workflow modes validate the native and Python XML, test selection, toolchain record, checkout revision and production witnesses before exposing reports. The report-only workflow also reads the latest official main line inventory and writes `budget.json`. A changing main analysis invalidates that snapshot. It uses the public read-only API and leaves the scanner and OIDC on main.
+
+Run the same comparison with an authenticated artifact and a captured Sonar inventory on a reviewed checkout. Keep generated files on BUILD.
+
+```bash
+python -B scripts/ci/sonar_coverage_budget.py compare \
+  --evidence "$REPORT_DIRECTORY" --revision "$(git rev-parse HEAD)" \
+  --source-tree "$REVIEWED_SOURCE_TREE" \
+  --inventory "$BASELINE_INVENTORY" --baseline "$BASELINE_ARTIFACT"
+```
+
+The archived baseline is optional when comparing against the live official inventory. The archive is required to replay the exact imported baseline and check mapping uncertainty. Inspect missing files, mapping differences, lost execution and the conservative projection before requesting merge. A report-only result cannot establish the main Quality Gate. See [the closure audit](audits/SONAR_CLOSURE.md) for calibration and evidence.
