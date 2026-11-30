@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact release revision
+        description: Full reviewed release commit, must match the selected main revision
         required: true
         type: string
   workflow_call:
@@ -25,24 +25,28 @@ jobs:
     timeout-minutes: 120
     env:
       REVIEWED_SHA: ${{ inputs.source_sha }}
-      APPROVED_SOURCE_SHA: 6ea598e47fb0347d23ffa538a64b02318187a7ed
     steps:
       - name: Authorize the release source and preserve LF checkout identity
         shell: bash
         run: |
-          test "$REVIEWED_SHA" = "$APPROVED_SOURCE_SHA"
+          if ! [[ "$GITHUB_REPOSITORY" == montronedsp/SWARAXT && "$GITHUB_REF" == refs/heads/main &&
+                  "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]; then
+            echo "Dispatch the reviewed full commit SHA against main" >&2
+            exit 1
+          fi
           git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ env.APPROVED_SOURCE_SHA }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify source and initialize pinned submodules
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
           git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
-          git submodule status --recursive
-          if git submodule status --recursive | grep -Eq '^[+U-]'; then
+          submodules="$(git submodule status --recursive)"
+          printf '%s\n' "$submodules"
+          if [[ -z "$submodules" ]] || grep -qvE '^ [0-9a-f]{40} ' <<< "$submodules"; then
             echo "Submodule revision mismatch" >&2
             exit 1
           fi
@@ -63,6 +67,9 @@ jobs:
           git -C .cache/JUCE checkout --detach FETCH_HEAD
           test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
           test -z "$(git -C .cache/JUCE status --porcelain --untracked-files=all --ignored)"
+      - name: Verify Windows package version controls
+        shell: pwsh
+        run: ./scripts/ci/test-package-windows.ps1
       - name: Configure and build Windows release
         shell: pwsh
         run: |
@@ -75,6 +82,7 @@ jobs:
             throw "The selected compiler differs from the qualified MSVC compiler"
           }
           cmake --build --preset win-release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw "Windows release build failed" }
       - name: Package Windows distribution
         shell: pwsh
         run: |
@@ -82,6 +90,11 @@ jobs:
             -Config Release `
             -BuildDirectory "build/win-release" `
             -OutputDirectory "artifacts/final-1.4.0"
+      - name: Validate the archived Windows distribution
+        shell: bash
+        run: >-
+          python -B scripts/ci/audit-distribution.py
+          > artifacts/final-1.4.0/verified-distribution.json
       - name: Upload Windows package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -89,5 +102,16 @@ jobs:
           path: |
             artifacts/final-1.4.0/SwaraXT-Windows-x64-v1.4.0.zip
             artifacts/final-1.4.0/checksums-v1.4.0.txt
+            artifacts/final-1.4.0/verified-distribution.json
           if-no-files-found: error
+          retention-days: 30
+      - name: Retain package validation logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: windows-package-validation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/swara-package-validation/qualification/*.log
+            ${{ runner.temp }}/swara-package-validation/qualification/report.json
+          if-no-files-found: ignore
           retention-days: 30
