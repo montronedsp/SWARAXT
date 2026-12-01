@@ -15,6 +15,23 @@ namespace avrlib_hd {
 class ResearchOscillator {
  public:
   enum class Wave : uint8_t { silence, saw, pulse, triangle, diagnosticSine };
+  static constexpr int maxHarmonics = 64;
+  static constexpr int wavetableStride = 129;
+
+  struct WaveFrame {
+    const uint8_t* source = nullptr;
+    std::array<double, maxHarmonics> cosine {};
+    std::array<double, maxHarmonics> sine {};
+    double mean = 0.0;
+  };
+
+  template <std::size_t count>
+  static std::array<WaveFrame, count> AnalyzeWavetableBank(const uint8_t* source) noexcept {
+    std::array<WaveFrame, count> bank {};
+    for (std::size_t i = 0; i < count; ++i)
+      Analyze(source + i * wavetableStride, bank[i]);
+    return bank;
+  }
 
   void Reset() noexcept {
     phase_ = 0;
@@ -31,13 +48,16 @@ class ResearchOscillator {
   void set_phase(uint32_t phase) noexcept { phase_ = phase & (cycle - 1); }
 
   void RenderWavetable(const uint8_t* a, const uint8_t* b, float balance,
-                       uint32_t increment, int count, float* out) noexcept {
+                       uint32_t increment, int count, float* out,
+                       const WaveFrame* analyzedA = nullptr,
+                       const WaveFrame* analyzedB = nullptr) noexcept {
     if (a == nullptr || b == nullptr || increment == 0 || increment >= cycle / 2) {
       Render(Wave::silence, increment, 0, count, out);
       return;
     }
-    const auto& left = Analyze(a, frames_[0]);
-    const auto& right = a == b ? left : Analyze(b, frames_[1]);
+    const auto& left = analyzedA != nullptr ? *analyzedA : Analyze(a, frames_[0]);
+    const auto& right = a == b ? left
+        : (analyzedB != nullptr ? *analyzedB : Analyze(b, frames_[1]));
     const double mix = balance;
     const double step = static_cast<double>(increment) / cycle;
     const int partials = std::min(maxHarmonics, static_cast<int>(0.5 / step));
@@ -149,15 +169,6 @@ class ResearchOscillator {
  private:
   static constexpr uint32_t cycle = 1u << 24;
   static constexpr double pi = 3.14159265358979323846;
-  static constexpr int maxHarmonics = 64;
-
-  struct WaveFrame {
-    const uint8_t* source = nullptr;
-    std::array<double, maxHarmonics> cosine {};
-    std::array<double, maxHarmonics> sine {};
-    double mean = 0.0;
-  };
-
   static double BandGain(double frequency) noexcept {
     return frequency >= 0.5 ? 0.0
         : frequency > 0.45 ? 0.5 * (1.0 + std::cos(pi * (frequency - 0.45) / 0.05))

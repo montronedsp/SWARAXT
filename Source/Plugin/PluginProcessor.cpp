@@ -199,9 +199,10 @@ SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer render
     engine_.bindParameters(parameterCache_);
     engine_.bindSequenceState(sequenceState_);
     apvts_.addParameterListener(swaraxt::IDs::arpPattern, this);
-    // Preset values only — engine reset happens in prepareToPlay().
-    // Pulse Lead uses only supported HD sources. Saw Bass requires the sub oscillator.
-    loadFactoryPreset(renderer == avrlib_hd::SynthesisRenderer::hd ? 1 : 0);
+    // Preset values only. The engine is reset in prepareToPlay().
+    if (renderer == avrlib_hd::SynthesisRenderer::original)
+        apvts_.getParameter(swaraxt::IDs::synthesisHd)->setValueNotifyingHost(0.0f);
+    loadFactoryPreset(0);
 }
 
 const juce::String SwaraXtAudioProcessor::getName() const
@@ -418,14 +419,16 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     currentUserPresetName_.clear();
     currentProgram_ = index;
 
-    // Start from APVTS defaults (Shruthi-aligned init), then specialize.
+    // Start from APVTS defaults while retaining the selected renderer.
+    const bool hdSelected = swaraxt::getParameterValue(apvts_, swaraxt::IDs::synthesisHd) >= 0.5f;
     const bool preserveSequence = sequenceLocked();
     // Do not publish transient preset values for the protected subsystem.
     if (!preserveSequence) sequenceState_.resetToDefault();
     for (auto* param : getParameters())
     {
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
-            if (!preserveSequence || !swaraxt::isSequenceParameter(ranged->paramID))
+            if (ranged->paramID != swaraxt::IDs::synthesisHd
+                && (!preserveSequence || !swaraxt::isSequenceParameter(ranged->paramID)))
                 ranged->setValueNotifyingHost(ranged->getDefaultValue());
     }
 
@@ -564,7 +567,8 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
             setInt(swaraxt::IDs::filterEnvDepth, 32);
             setInt(swaraxt::IDs::osc1Shape, 0);
             setInt(swaraxt::IDs::mixBalance, 0);
-            setInt(swaraxt::IDs::mixNoise, 0);
+            // Excite the HD filter through the visible Noise control on factory load.
+            setInt(swaraxt::IDs::mixNoise, hdSelected ? 2 : 0);
             setInt(swaraxt::IDs::mixSub, 0);
             setFloat(swaraxt::IDs::filterCutoff, 880.0f);
             setFloat(swaraxt::IDs::filterResonance, 0.96f);
@@ -1061,6 +1065,35 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
     #if defined(SWARAXT_ENABLE_STATE_PUBLICATION_TESTS)
         statePublicationPoint(StatePublicationPoint::restoreGateLocked);
     #endif
+        // A missing renderer record denotes an Original project or a preset
+        // that leaves the current renderer selected.
+        juce::ValueTree renderer;
+        for (const auto& child : tree)
+        {
+            if (child.getProperty("id") != swaraxt::IDs::synthesisHd)
+                continue;
+            if (renderer.isValid() || !child.hasType("PARAM"))
+                return reject(RestoreResult::invalid, "Invalid HD Synthesis parameter record.");
+            renderer = child;
+        }
+        if (renderer.isValid())
+        {
+            // JUCE's XML writes integral and floating-point boolean values as
+            // 0/1 and 0.0/1.0 respectively.
+            const auto value = renderer.getProperty("value").toString().trim();
+            const bool hd = value == "1" || value == "1.0";
+            if (!hd && value != "0" && value != "0.0")
+                return reject(RestoreResult::invalid, "Invalid HD Synthesis parameter value.");
+            renderer.setProperty("value", hd ? 1.0 : 0.0, nullptr);
+        }
+        else
+        {
+            renderer = juce::ValueTree("PARAM");
+            renderer.setProperty("id", swaraxt::IDs::synthesisHd, nullptr);
+            renderer.setProperty("value", fromPreset
+                ? swaraxt::getParameterValue(apvts_, swaraxt::IDs::synthesisHd) : 0.0f, nullptr);
+            tree.addChild(renderer, -1, nullptr);
+        }
         const bool preserveSequence = fromPreset && sequenceLocked();
         if (preserveSequence)
         {
@@ -1287,9 +1320,5 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-#if defined(SWARAXT_HD_RESEARCH_PLUGIN)
     return new SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer::hd);
-#else
-    return new SwaraXtAudioProcessor();
-#endif
 }

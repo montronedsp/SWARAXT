@@ -110,6 +110,7 @@ class SwaraXtEngine {
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
         float dualUndelayed[kAudioBlockSize] {}; // complete Dual output/VCA before compensation
 #endif
+        bool hdRenderer = false;
         int samples = 0;
         uint32_t nativeBlockIndex = 0;
         uint8_t lfo1 = 0;
@@ -402,6 +403,9 @@ class SwaraXtEngine {
     void setPostMixerTarget(float linear) noexcept;
     void snapPostMixerGain(float linear) noexcept;
     float nextPostMixerGain() noexcept;
+    void readSynthesisRenderer() noexcept;
+    void adoptSynthesisRendererAtBoundary(bool silent = false) noexcept;
+    float nextSynthesisInputGain() noexcept;
     void updateHostLfoRates(double bpm) noexcept;
     void prepareHostClock(const HostTransportSnapshot& transport, int numSamples) noexcept;
     void resetHostState() noexcept;
@@ -425,6 +429,8 @@ class SwaraXtEngine {
     uint8_t heldOutputChannel(uint8_t external) const noexcept;
 
     shruthi::HostAudioRing audioRing_;
+    avrlib_hd::SynthesisRenderer requestedRenderer_;
+    int synthesisFadeLevel_ = kAudioBlockSize;
     avrlib::Random random_;
     struct ScheduledMidi {
         uint64_t sample = 0;

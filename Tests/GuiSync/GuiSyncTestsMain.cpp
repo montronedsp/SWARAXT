@@ -470,6 +470,42 @@ void testReplacingUserSvg()
     expect(destination.getFile().loadFileAsString() == installed, "failed replacement preserves installed SVG");
 }
 
+void testRendererButton()
+{
+    using namespace swaraxt::ui;
+    auto processor = std::make_unique<SwaraXtAudioProcessor>(avrlib_hd::SynthesisRenderer::hd);
+    SwaraXtAudioProcessorEditor editor(*processor);
+    auto& preset = editor.presetSelectorForTests();
+    auto* hd = dynamic_cast<juce::TextButton*>(
+        preset.getParentComponent()->findChildWithID(swaraxt::IDs::synthesisHd));
+    expect(hd != nullptr && hd->getToggleState(), "new editor shows HD selected");
+    if (hd == nullptr) return;
+
+    for (const auto skin : {SkinId::midnightGold, SkinId::neonCobalt, SkinId::pastel,
+                            SkinId::jungle, SkinId::rossocorsa})
+    {
+        editor.setSkinForTests(skin);
+        for (const auto size : {GuiSize::small, GuiSize::medium, GuiSize::large})
+        {
+            editor.setGuiSizeForTests(size);
+            const auto bounds = editor.getLocalArea(hd, hd->getLocalBounds());
+            expect(hd->isVisible() && editor.getLocalBounds().contains(bounds)
+                       && !bounds.intersects(editor.getLocalArea(&preset, preset.getLocalBounds())),
+                   "the HD button is within the editor and clear of the preset selector");
+            const auto active = hd->createComponentSnapshot(hd->getLocalBounds());
+            hd->setToggleState(false, juce::sendNotificationSync);
+            expect(swaraxt::getParameterValue(processor->getApvts(), swaraxt::IDs::synthesisHd) == 0.0f,
+                   "the HD control writes the renderer parameter");
+            const auto inactive = hd->createComponentSnapshot(hd->getLocalBounds());
+            expect(active.isValid() && inactive.isValid()
+                       && active.getPixelAt(16, 5) != inactive.getPixelAt(16, 5),
+                   "both renderer states paint distinctly with the active skin");
+            processor->getApvts().getParameter(swaraxt::IDs::synthesisHd)->setValueNotifyingHost(1.0f);
+            expect(hd->getToggleState(), "parameter changes update the HD control");
+        }
+    }
+}
+
 void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
 {
     SwaraXtAudioProcessor processor;
@@ -826,6 +862,7 @@ int main(int argc, char** argv)
     testUserPresets();
     testSkinPaletteOverrides();
     testReplacingUserSvg();
+    testRendererButton();
     testEditorAndScreenshots(outputRoot);
     std::printf(failures == 0 ? "Swara XT GUI/sync tests: PASSED\n"
                               : "Swara XT GUI/sync tests: FAILED (%d)\n",

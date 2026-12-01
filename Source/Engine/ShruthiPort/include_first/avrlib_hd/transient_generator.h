@@ -111,6 +111,8 @@ class HdTransientGenerator {
   }
 
  private:
+  friend class HdVoice;
+
   uint8_t RenderOneNaive(uint8_t shape) {
     switch (shape) {
       case kSubOscClick:

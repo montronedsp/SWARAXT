@@ -57,6 +57,7 @@ struct ParameterCache {
         perfLegato = bindOne(IDs::perfLegato);
         midiChannel = bindOne(IDs::midiChannel);
         midiInputTuning = bindOne(IDs::midiInputTuning);
+        synthesisHd = bindOne(IDs::synthesisHd);
         seqMode = bindOne(IDs::seqMode);
         seqTempo = bindOne(IDs::seqTempo);
         seqSwing = bindOne(IDs::seqSwing);
@@ -152,6 +153,7 @@ struct ParameterCache {
     std::atomic<float>* perfLegato = nullptr;
     std::atomic<float>* midiChannel = nullptr;
     std::atomic<float>* midiInputTuning = nullptr;
+    std::atomic<float>* synthesisHd = nullptr;
     std::atomic<float>* seqMode = nullptr;
     std::atomic<float>* seqTempo = nullptr;
     std::atomic<float>* seqSwing = nullptr;

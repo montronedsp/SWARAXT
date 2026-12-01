@@ -30,6 +30,13 @@ class HostAudioRing {
         : renderer_(renderer) {}
     avrlib_hd::SynthesisRenderer renderer() const noexcept { return renderer_; }
 
+    bool setRendererWhenEmpty(avrlib_hd::SynthesisRenderer renderer) noexcept
+    {
+        if (readable() != 0) return false;
+        renderer_ = renderer;
+        return true;
+    }
+
     void Init();
     void Overwrite(uint8_t sample);
     void OverwriteHd(float sample) noexcept;
@@ -45,8 +52,8 @@ class HostAudioRing {
                   float headroom);
 
 private:
-    // Fixed mode and a shared cursor pair. Only one storage domain is written.
-    const avrlib_hd::SynthesisRenderer renderer_;
+    // The native renderer may change only when the shared cursors agree.
+    avrlib_hd::SynthesisRenderer renderer_;
     uint8_t ring_[kHostAudioRingSize] {};
     float hdRing_[kHostAudioRingSize] {};
     uint16_t readPtr_ = 0;

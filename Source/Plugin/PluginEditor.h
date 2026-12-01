@@ -208,6 +208,8 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     juce::TextButton prevPresetButton_ { "<" };
     juce::TextButton nextPresetButton_ { ">" };
     juce::TextButton savePresetButton_ { "SAVE" };
+    juce::TextButton hdButton_ { "HD" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> hdAttachment_;
     BrandButton aboutBrandButton_;
     swaraxt::ui::MainPanel mainPanel_;
     std::vector<SwaraXtAudioProcessor::PresetEntry> presetEntries_;

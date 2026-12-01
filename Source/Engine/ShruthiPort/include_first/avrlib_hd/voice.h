@@ -188,6 +188,7 @@ class HdVoice {
                                ? size
                                : HdOscillator::kUserWavetableSize;
       std::memcpy(user_wavetable_, data, copy_size);
+      research_user_matches_rom_ = false;
       for (auto& oscillator : research_osc_) {
         oscillator.InvalidateWavetables();
       }
@@ -302,7 +303,15 @@ class HdVoice {
     envelope_[0].set_tables(tables);
     envelope_[1].set_tables(tables);
   }
+  // Bind the immutable ROM frames after loading the exact ROM prefix into
+  // the user bank. A later user upload must use its own frame analyses.
+  void BindResearchWavetableBank(const ResearchOscillator::WaveFrame* frames, int count) noexcept {
+    research_wavetable_bank_ = frames;
+    research_wavetable_count_ = count;
+    research_user_matches_rom_ = true;
+  }
   void set_user_wavetable(uint8_t* wt) {
+    research_user_matches_rom_ = false;
     osc_[0].set_user_wavetable(wt);
     osc_[1].set_user_wavetable(wt);
     for (auto& oscillator : research_osc_) {
@@ -353,6 +362,33 @@ class HdVoice {
       research_noise_ = 0xbe21ee65u;
     }
     research_audio_source_ = 128;
+  }
+
+  void SwitchSynthesisRenderer(SynthesisRenderer renderer) noexcept {
+    if (renderer_ == renderer) return;
+
+    // Share phase, transient progress and the previous AUDIO modulation tap.
+    // Algorithm-specific secondary phase and noise remain renderer-owned.
+    if (renderer == SynthesisRenderer::hd) {
+      for (int i = 0; i < 2; ++i) {
+        research_osc_[i].set_phase(osc_[i].phase());
+        advanced_osc_[i].LeaveNonlinear();
+      }
+      research_sub_.set_phase(sub_osc_.phase());
+      research_transient_.counter_ = transient_gen_.counter_;
+      research_transient_.gain_ = transient_gen_.gain_;
+      research_transient_.decimation_ = transient_gen_.decimate_;
+      research_audio_source_ = buffer_[0];
+    } else {
+      for (int i = 0; i < 2; ++i)
+        osc_[i].set_phase(research_osc_[i].phase());
+      sub_osc_.set_phase(research_sub_.phase());
+      transient_gen_.counter_ = research_transient_.counter_;
+      transient_gen_.gain_ = research_transient_.gain_;
+      transient_gen_.decimate_ = research_transient_.decimation_;
+      buffer_[0] = research_audio_source_;
+    }
+    renderer_ = renderer;
   }
 
   const float* research_output() const { return research_output_; }
@@ -866,16 +902,23 @@ class HdVoice {
 
   void RenderResearchWavetable(int oscillator, uint8_t shape, uint8_t parameter,
                                uint32_t increment, float* output, const uint8_t* resets) noexcept {
-    constexpr int stride = 129;
+    constexpr int stride = ResearchOscillator::wavetableStride;
+    int analyzedA = -1;
+    int analyzedB = -1;
     const uint8_t* a = nullptr;
     const uint8_t* b = nullptr;
     uint8_t balance = 0;
     if (shape == kRealWavetableUser) {
       const auto* user = osc_[oscillator].research_user_wavetable();
       if (user != nullptr) {
-        const auto frame = parameter >> 4;
+        const int frame = parameter >> 4;
+        const int next = std::min(frame + 1, HdOscillator::kUserWavetableSize / stride - 1);
         a = user + frame * stride;
-        b = frame < HdOscillator::kUserWavetableSize / stride - 1 ? a + stride : a;
+        b = user + next * stride;
+        if (research_user_matches_rom_) {
+          analyzedA = frame;
+          analyzedB = next;
+        }
         balance = static_cast<uint8_t>((parameter & 15u) << 4);
       }
     } else {
@@ -886,8 +929,10 @@ class HdVoice {
         const auto* definition = tables.wavetables + 18 * bank;
         const auto position = static_cast<unsigned>(parameter) * 2u * definition[0];
         const auto index = position >> 8;
-        a = tables.waves + definition[1 + index] * stride;
-        b = tables.waves + definition[2 + index] * stride;
+        analyzedA = definition[1 + index];
+        analyzedB = definition[2 + index];
+        a = tables.waves + analyzedA * stride;
+        b = tables.waves + analyzedB * stride;
         balance = static_cast<uint8_t>(position);
       }
     }
@@ -897,7 +942,12 @@ class HdVoice {
           research_osc_[oscillator], kAudioBlockSize, output, resets);
     } else {
       advanced_osc_[oscillator].LeaveNonlinear();
-      research_osc_[oscillator].RenderWavetable(a, b, fraction, increment, kAudioBlockSize, output);
+      const auto analyzed = [this](int index) {
+        return index >= 0 && index < research_wavetable_count_
+            ? &research_wavetable_bank_[index] : nullptr;
+      };
+      research_osc_[oscillator].RenderWavetable(a, b, fraction, increment, kAudioBlockSize, output,
+          analyzed(analyzedA), analyzed(analyzedB));
     }
   }
 
@@ -1200,6 +1250,9 @@ class HdVoice {
   uint8_t output_[kAudioBlockSize]{};
   uint8_t user_wavetable_[HdOscillator::kUserWavetableSize + 1]{};
 
+  const ResearchOscillator::WaveFrame* research_wavetable_bank_ = nullptr;
+  int research_wavetable_count_ = 0;
+  bool research_user_matches_rom_ = false;
   ResearchOscillator research_osc_[2] {};
   ResearchAdvancedOscillator advanced_osc_[2] {};
   ResearchOscillator research_sub_ {};

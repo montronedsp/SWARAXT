@@ -73,6 +73,11 @@ class Voice {
 
   void ProcessBlock();
   void ProcessControlBlock();
+#if SWARAXT_USE_AVRLIB_HD_VOICE
+  void SwitchSynthesisRenderer(avrlib_hd::SynthesisRenderer renderer) noexcept {
+    hd_voice_.SwitchSynthesisRenderer(renderer);
+  }
+#endif
 
   // Called whenever a write to the CV analog outputs has to be made.
   inline uint8_t cutoff() const {

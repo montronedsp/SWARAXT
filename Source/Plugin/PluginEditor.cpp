@@ -183,6 +183,14 @@ SwaraXtAudioProcessorEditor::SwaraXtAudioProcessorEditor(SwaraXtAudioProcessor& 
     nextPresetButton_.getProperties().set("swaraxtPresetNavigation", true);
     savePresetButton_.getProperties().set("swaraxtSecondaryAction", true);
 
+    hdButton_.setComponentID(swaraxt::IDs::synthesisHd);
+    hdButton_.setClickingTogglesState(true);
+    hdButton_.setTitle("High-resolution synthesis");
+    hdButton_.setTooltip("Toggle high-resolution synthesis");
+    designSurface_.addAndMakeVisible(hdButton_);
+    hdAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        processor_.getApvts(), swaraxt::IDs::synthesisHd, hdButton_);
+
     designSurface_.addAndMakeVisible(aboutBrandButton_);
     aboutBrandButton_.addListener(this);
     aboutBrandButton_.setTooltip("About Swara XT");
@@ -255,6 +263,8 @@ void SwaraXtAudioProcessorEditor::resized()
                                 presetSelectorY, presetArrowWidth, presetControlHeight);
     savePresetButton_.setBounds(presetSelectorX + presetSelectorWidth + 2 * presetControlGap + presetArrowWidth,
                                 presetSelectorY, 38, presetControlHeight);
+    hdButton_.setBounds(static_cast<int>(presetFrameBounds.getRight()) + 8,
+                        presetSelectorY, 32, presetControlHeight);
     aboutBrandButton_.setBounds(companyWordmarkBounds.toNearestInt());
 
     mainPanel_.setBounds(0, 0, swaraxt::ui::GuiGeometry::designWidth,

@@ -29,6 +29,8 @@ class ResearchTransient {
   }
 
  private:
+  friend class HdVoice;
+
   float Step(uint8_t shape) noexcept {
     switch (shape) {
       case 6:  // Click.

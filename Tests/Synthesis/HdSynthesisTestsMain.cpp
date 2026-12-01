@@ -22,6 +22,8 @@
 #include <crtdbg.h>
 #endif
 
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
 namespace {
 
 using Oscillator = avrlib_hd::ResearchOscillator;
@@ -158,6 +160,58 @@ void testWavetableOracle()
     }
 }
 
+void testWavetableFrameChanges()
+{
+    constexpr auto stride = Oscillator::wavetableStride;
+    std::array<uint8_t, 4 * stride> wave {};
+    for (int frame = 0; frame < 4; ++frame)
+        for (int i = 0; i < stride; ++i)
+            wave[frame * stride + i] = static_cast<uint8_t>(80 + (i * (frame + 1)) % 83);
+    const auto bank = Oscillator::AnalyzeWavetableBank<4>(wave.data());
+    Oscillator changing, precomputed;
+    std::array<float, 40> expected {}, actual {};
+    for (int block = 0; block < 128; ++block)
+    {
+        const auto frame = (block * 7) % 4;
+        const auto next = (frame + 1) % 4;
+        const auto mix = (block % 17) / 17.0f;
+        const auto step = 12000u + static_cast<uint32_t>(3013 * block);
+        const auto* a = wave.data() + frame * stride;
+        const auto* b = wave.data() + next * stride;
+        changing.RenderWavetable(a, b, mix, step, 40, expected.data());
+        precomputed.RenderWavetable(a, b, mix, step, 40, actual.data(), &bank[frame], &bank[next]);
+        check(expected == actual, "precomputed frames preserve exact output through fast frame sweeps");
+    }
+    const auto* frame = wave.data();
+    changing.RenderWavetable(frame, frame, 0, 100000u, 40, expected.data());
+    wave.fill(192);
+    changing.InvalidateWavetables();
+    changing.RenderWavetable(frame, frame, 0, 100000u, 40, actual.data());
+    check(std::all_of(actual.begin(), actual.end(), [](float x) { return x == 0.5f; }),
+          "explicit cache invalidation observes replacement content at the same address");
+}
+
+void testComplexPhaseDelay()
+{
+    Oscillator sine, primary;
+    avrlib_hd::ResearchAdvancedOscillator fm;
+    constexpr int n = 160;
+    const auto increment = 1u << 18;
+    std::array<float, n> elementary {}, complex {};
+    sine.Render(Oscillator::Wave::diagnosticSine, increment, 0, n, elementary.data());
+    fm.Render(avrlib_hd::kRealFm, 0, 24, {}, increment, primary, n, complex.data());
+    double error = 0.0, difference = 0.0;
+    for (int i = 32; i < n; ++i)
+    {
+        error = std::max(error, std::abs(double(complex[i]) - elementary[i - 12]));
+        difference = std::max(difference, std::abs(double(complex[i]) - elementary[i]));
+    }
+    std::printf("FM at zero index vs elementary sine: 12-native-sample aligned peak residual %.8g, unaligned %.8g\n",
+                error, difference);
+    check(error < 1e-4 && difference > 0.5 && sine.phase() == primary.phase(),
+          "FM has 12 native samples of signal group delay with the same control phase");
+}
+
 void testFmAliasing()
 {
     constexpr int n = 256;
@@ -267,8 +321,13 @@ void testTransport()
             check(block[j] == static_cast<float>(j + i) / 16384, "HD transport wraps exactly");
     }
     ring.OverwriteHd(0.000001f);
+    check(!ring.setRendererWhenEmpty(Renderer::original), "cannot reinterpret unread HD samples");
     ring.Init();
     check(ring.readable() == 0 && ring.writable() == 511, "ring reset clears prior HD audio");
+    check(ring.setRendererWhenEmpty(Renderer::original), "an empty ring can change storage domain");
+    ring.Overwrite(129);
+    check(ring.readBlockRaw(block.data(), 1) == 1 && block[0] == 1.0f / 128.0f,
+          "the switched ring reads the byte domain");
 }
 
 void set(SwaraXtAudioProcessor& processor, const char* id, float value)
@@ -444,7 +503,10 @@ void testStartupAudio()
     auto original = std::make_unique<SwaraXtAudioProcessor>();
     check(original->getCurrentProgram() == 0, "Original still starts on Saw Bass");
 
-    auto hd = std::make_unique<SwaraXtAudioProcessor>(Renderer::hd);
+    const std::unique_ptr<juce::AudioProcessor> instance(createPluginFilter());
+    auto* hd = static_cast<SwaraXtAudioProcessor*>(instance.get());
+    check(swaraxt::getParameterValue(hd->getApvts(), ids::synthesisHd) == 1.0f,
+          "new plugin instances select HD");
     hd->prepareToPlay(rate, capacity);
     juce::AudioBuffer<float> audio(2, capacity);
     juce::MidiBuffer midi;
@@ -459,8 +521,206 @@ void testStartupAudio()
     }
     std::printf("Fresh HD instance: factory program %d, MIDI 60 peak %.9f\n",
                 hd->getCurrentProgram(), static_cast<double>(peak));
-    check(hd->getCurrentProgram() == 1, "HD starts on the compatible Pulse Lead factory patch");
+    check(hd->getCurrentProgram() == 0, "HD starts on Saw Bass with its sub oscillator");
     check(peak > 0.005f, "a fresh HD instance renders audible audio without editing its patch");
+}
+
+void testRendererState()
+{
+    auto hd = std::make_unique<SwaraXtAudioProcessor>(Renderer::hd);
+    auto original = std::make_unique<SwaraXtAudioProcessor>(Renderer::original);
+    const auto selected = [](const SwaraXtAudioProcessor& p) {
+        return swaraxt::getParameterValue(p.getApvts(), ids::synthesisHd);
+    };
+    const auto noise = [](const SwaraXtAudioProcessor& p) {
+        return swaraxt::getParameterValue(p.getApvts(), ids::mixNoise);
+    };
+    const auto* rendererParam = hd->getApvts().getParameter(ids::synthesisHd);
+    check(rendererParam->getParameterIndex() == hd->getParameters().size() - 1
+              && !rendererParam->isAutomatable(), "renderer choice is appended and non-automatable");
+    const auto loadFactory = [](SwaraXtAudioProcessor& p, int index) {
+        juce::String error;
+        return p.loadPresetEntry({ {}, {}, index, true }, error);
+    };
+    for (int i = 0; i < hd->getNumPrograms(); ++i)
+    {
+        check(loadFactory(*hd, i) && loadFactory(*original, i),
+              "factory presets load in both renderers");
+        check(selected(*hd) == 1.0f && selected(*original) == 0.0f,
+              "factory browsing retains the renderer per instance");
+        if (i == 10)
+            check(noise(*hd) == 2.0f && noise(*original) == 0.0f,
+                  "explicit Self-Osc Filter load sets the visible Noise value");
+        else
+            check(noise(*hd) == noise(*original), "other factory presets share Noise values");
+    }
+
+    check(loadFactory(*hd, 10), "explicitly reload Self-Osc Filter in HD");
+    set(*hd, ids::synthesisHd, 0);
+    check(noise(*hd) == 2.0f, "switching to Original does not change Noise");
+    check(loadFactory(*original, 10), "explicitly reload Self-Osc Filter in Original");
+    set(*original, ids::synthesisHd, 1);
+    check(noise(*original) == 0.0f, "switching to HD does not inject Noise");
+
+    juce::MemoryBlock state;
+    original->getStateInformation(state);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    check(xml != nullptr, "host state can be decoded");
+    if (xml == nullptr) return;
+    auto tree = juce::ValueTree::fromXml(*xml);
+    const auto renderer = tree.getChildWithProperty("id", ids::synthesisHd);
+    check(renderer.isValid(), "saved state includes the renderer");
+    const auto applyHost = [&](const juce::ValueTree& value) {
+        juce::MemoryBlock bytes;
+        juce::AudioProcessor::copyXmlToBinary(*value.createXml(), bytes);
+        hd->setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    };
+    applyHost(tree);
+    check(selected(*hd) == 1.0f && noise(*hd) == 0.0f, "new project restores HD and exact Noise");
+    auto legacy = tree.createCopy();
+    legacy.removeChild(legacy.getChildWithProperty("id", ids::synthesisHd), nullptr);
+    applyHost(legacy);
+    check(selected(*hd) == 0.0f && noise(*hd) == 0.0f, "legacy project restores as Original");
+    auto explicitOriginal = tree.createCopy();
+    explicitOriginal.getChildWithProperty("id", ids::synthesisHd).setProperty("value", 0.0, nullptr);
+    set(*hd, ids::synthesisHd, 1);
+    applyHost(explicitOriginal);
+    check(selected(*hd) == 0.0f, "new project restores explicit Original independently of current state");
+
+    auto bad = tree.createCopy();
+    bad.getChildWithProperty("id", ids::synthesisHd).setProperty("value", "0.5", nullptr);
+    bad.getChildWithProperty("id", ids::mixNoise).setProperty("value", 10, nullptr);
+    applyHost(bad);
+    check(selected(*hd) == 0.0f && noise(*hd) == 0.0f, "malformed renderer is rejected before mutation");
+    auto duplicate = tree.createCopy();
+    duplicate.addChild(renderer.createCopy(), -1, nullptr);
+    applyHost(duplicate);
+    check(selected(*hd) == 0.0f, "duplicate renderer record is rejected");
+
+    const juce::TemporaryFile preset(".swaraxtpreset");
+    const auto applyPreset = [&](const juce::ValueTree& value) {
+        juce::MemoryBlock bytes;
+        juce::AudioProcessor::copyXmlToBinary(*value.createXml(), bytes);
+        juce::String error;
+        return preset.getFile().replaceWithData(bytes.getData(), bytes.getSize())
+            && hd->loadPresetEntry({ "Renderer test", preset.getFile(), -1, false }, error);
+    };
+    check(applyPreset(tree) && selected(*hd) == 1.0f, "new user preset applies saved HD");
+    check(applyPreset(legacy) && selected(*hd) == 1.0f, "legacy user preset preserves HD");
+    check(applyPreset(explicitOriginal) && selected(*hd) == 0.0f, "new user preset applies saved Original");
+    check(applyPreset(legacy) && selected(*hd) == 0.0f, "legacy user preset preserves Original");
+}
+
+struct SwitchTrace
+{
+    bool seen = false;
+    bool hd = false;
+    float previousLastInput = 0.0f;
+    float previousVca = 0.0f;
+    int changes = 0;
+    bool bounded = true;
+};
+
+void captureSwitch(void* context, const Engine::DebugBlockCapture& b)
+{
+    auto& trace = *static_cast<SwitchTrace*>(context);
+    if (b.samples <= 0) return;
+    if (trace.seen && trace.hd != b.hdRenderer)
+    {
+        ++trace.changes;
+        trace.bounded = trace.bounded && trace.previousLastInput == 0.0f && trace.previousVca > 0.0f
+            && b.vca > 0 && std::abs(b.analogInput[0]) <= 0.125f;
+    }
+    trace.seen = true;
+    trace.hd = b.hdRenderer;
+    trace.previousLastInput = b.analogInput[b.samples - 1];
+    trace.previousVca = static_cast<float>(b.vca);
+}
+
+void testRendererHandoff()
+{
+    struct Scene { int wave1, wave2, op, sub, fx; };
+    for (const auto& scene : { Scene{1, 2, 0, 0, 0}, Scene{1, 8, 1, 0, 0},
+                               Scene{10, 4, 2, 0, 0}, Scene{4, 10, 9, 0, 0},
+                               Scene{1, 2, 0, 8, 0}, Scene{1, 2, 0, 0, 7} })
+    {
+        auto p = std::make_unique<SwaraXtAudioProcessor>(Renderer::original);
+        patch(*p, scene.wave1, scene.wave2, 48, 80, 4500, 0.2f, scene.fx, 8);
+        set(*p, ids::osc1Option, static_cast<float>(scene.op));
+        set(*p, ids::mixSub, scene.sub == 0 ? 0.0f : 100.0f);
+        set(*p, ids::mixSubShape, static_cast<float>(scene.sub));
+        set(*p, ids::env2Release, 76);
+        p->prepareToPlay(rate, capacity);
+        auto& engine = p->engineForTests();
+        SwitchTrace trace;
+        engine.setDebugTapSink(&trace, captureSwitch);
+        juce::AudioBuffer<float> audio(2, capacity);
+        juce::MidiBuffer midi;
+        midi.ensureSize(4096);
+        float peak = 0.0f;
+        const auto process = [&](int n) {
+            audio.setSize(2, n, false, false, true);
+#if defined(_MSC_VER) && defined(_DEBUG)
+            inCallback = true;
+#endif
+            p->processBlock(audio, midi);
+#if defined(_MSC_VER) && defined(_DEBUG)
+            inCallback = false;
+#endif
+            midi.clear();
+            peak = std::max(peak, audio.getMagnitude(0, n));
+            check(std::all_of(audio.getReadPointer(0), audio.getReadPointer(0) + n,
+                              [](float x) { return std::isfinite(x); }), "switch output remains finite");
+        };
+
+        // Let the existing FX lifecycle settle independently of renderer edits.
+        process(capacity);
+        for (int i = 0; i < 250 && !engine.dormantForTests(); ++i) process(capacity);
+        const bool initiallyDormant = engine.dormantForTests();
+        check(initiallyDormant || scene.fx != 0, "FX-off setup reaches dormancy");
+        peak = 0.0f;
+        set(*p, ids::synthesisHd, 1);
+        for (int i = 0; i < 4; ++i) process(capacity);
+        check(!initiallyDormant || (engine.dormantForTests() && peak == 0.0f),
+              "renderer toggle does not wake an idle instrument");
+        trace = {};
+        midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 7);
+        if (scene.op == 9)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(110)), 9);
+        for (int i = 0; i < 10; ++i) process(capacity);
+        check(trace.seen && trace.hd && peak > 0.001f, "dormant renderer choice applies to an audible wake");
+
+        if (scene.sub != 0)
+        {
+            midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            midi.addEvent(juce::MidiMessage::noteOn(1, 50, static_cast<juce::uint8>(115)), 5);
+        }
+        set(*p, ids::synthesisHd, 0);
+        for (int i = 0; i < 6; ++i) process(i % 2 == 0 ? 65 : capacity);
+        check(!trace.hd && trace.changes == 1, "a sustained note hands off to Original once");
+        midi.addEvent(juce::MidiMessage::noteOff(1, scene.sub == 0 ? 48 : 50), 0);
+        if (scene.op == 9) midi.addEvent(juce::MidiMessage::noteOff(1, 55), 1);
+        process(17);
+        set(*p, ids::synthesisHd, 1);
+        for (int i = 0; i < 6; ++i) process(i % 2 == 0 ? 32 : capacity);
+        check(trace.hd && trace.changes == 2 && trace.bounded,
+              "the handoff fades before changing domain and preserves the release envelope");
+
+        for (int i = 0; i < 64; ++i)
+        {
+            set(*p, ids::synthesisHd, static_cast<float>(i & 1));
+            if (i % 8 == 0)
+            {
+                midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 1);
+            }
+            process(16);
+        }
+        for (int i = 0; i < 6; ++i) process(capacity);
+        check(trace.hd && trace.bounded, "rapid toggles converge to the last admitted renderer");
+        check(p->getLatencySamples() == static_cast<int>(std::ceil(Engine::kOutputLatencyNativeSamples
+            * rate / Engine::kInternalSampleRate)), "renderer switching does not add host latency");
+    }
 }
 
 void testShapeMatrix()
@@ -600,6 +860,124 @@ int captureFactory(const fs::path& directory)
     return bool(summary) && failures == 0 ? 0 : 1;
 }
 
+int captureSelfOscillator(const fs::path& directory)
+{
+    fs::create_directories(directory);
+    std::ofstream manifest(directory / "takes.csv");
+    manifest << "file,renderer,quality,midi,sample_rate,noise\n";
+    for (const int hostRate : {8000, 44100, 48000, 96000, 192000, 384000})
+    for (const int note : {36, 48, 60, 72, 84, 96})
+    for (const auto quality : {Quality::eco, Quality::normal, Quality::high})
+    for (const auto renderer : {Renderer::original, Renderer::hd})
+    {
+        auto p = std::make_unique<SwaraXtAudioProcessor>(renderer);
+        juce::String error;
+        if (!p->loadPresetEntry({ {}, {}, 10, true }, error)) return 1;
+        p->setFilterQuality(quality);
+        p->prepareToPlay(hostRate, capacity);
+        std::vector<float> output;
+        const int length = 4 * hostRate;
+        output.reserve(static_cast<std::size_t>(length));
+        juce::AudioBuffer<float> audio(2, capacity);
+        juce::MidiBuffer midi;
+        midi.ensureSize(4096);
+        for (int offset = 0, block = 0; offset < length; ++block)
+        {
+            constexpr int sizes[] { 192, 65, 127, 32 };
+            const int count = std::min(length - offset, sizes[block % 4]);
+            audio.setSize(2, count, false, false, true);
+            midi.clear();
+            for (int second = 0; second < 4; ++second)
+            {
+                const int position = second * hostRate - offset;
+                if (position >= 0 && position < count)
+                    midi.addEvent(second % 2 == 0 ? juce::MidiMessage::noteOn(1, note, juce::uint8(100))
+                                                  : juce::MidiMessage::noteOff(1, note), position);
+            }
+            p->processBlock(audio, midi);
+            output.insert(output.end(), audio.getReadPointer(0), audio.getReadPointer(0) + count);
+            offset += count;
+        }
+        const auto mode = renderer == Renderer::hd ? "hd" : "original";
+        const auto file = std::string(mode) + "-" + std::to_string(int(quality))
+            + "-" + std::to_string(note) + "-" + std::to_string(hostRate) + ".f32";
+        std::ofstream raw(directory / file, std::ios::binary);
+        raw.write(reinterpret_cast<const char*>(output.data()),
+                  static_cast<std::streamsize>(output.size() * sizeof(float)));
+        if (!raw || !std::isfinite(peakOf(output))) return 1;
+        manifest << file << ',' << mode << ',' << int(quality) << ',' << note << ',' << hostRate << ','
+                 << swaraxt::getParameterValue(p->getApvts(), ids::mixNoise) << '\n';
+    }
+    return manifest ? 0 : 1;
+}
+
+int benchmarkCallbackCost()
+{
+    struct Scene { const char* name; int wave1, wave2; };
+    const Scene scenes[] { {"double-fm", 10, 10}, {"cz-vowel", avrlib_hd::kRealCzReso, avrlib_hd::kRealVowel},
+                           {"wavetable-sweep", 11, 33}, {"elementary", 1, 2} };
+    std::puts("scene,rate,block,trial,renderer,native_us,median_us,p95_us,p99_us,max_us,deadline_misses,n");
+    for (const auto& scene : scenes)
+    for (const int hostRate : {48000, 96000, 192000, 384000})
+    for (const int count : {16, 64, 192})
+    for (int trial = 0; trial < 3; ++trial)
+    for (int order = 0; order < 2; ++order)
+    {
+        const auto mode = (order + trial) % 2 == 0 ? Renderer::original : Renderer::hd;
+        auto p = std::make_unique<SwaraXtAudioProcessor>(mode);
+        patch(*p, scene.wave1, scene.wave2, 63, 117, 9000, 0.72f, 7, 0);
+        set(*p, ids::osc2Param, 107);
+        set(*p, ids::dspFxParam1, 110);
+        set(*p, ids::dspFxParam2, 54);
+        if (scene.wave1 == 11)
+        {
+            set(*p, ids::lfo1Rate, 127);
+            set(*p, "mod.row1.source", shruthi::MOD_SRC_LFO_1);
+            set(*p, "mod.row1.destination", shruthi::MOD_DST_PWM_1);
+            set(*p, "mod.row1.amount", 63);
+            set(*p, "mod.row2.source", shruthi::MOD_SRC_LFO_1);
+            set(*p, "mod.row2.destination", shruthi::MOD_DST_PWM_2);
+            set(*p, "mod.row2.amount", -63);
+        }
+        p->setFilterQuality(Quality::high);
+        p->prepareToPlay(hostRate, count);
+        juce::AudioBuffer<float> audio(2, count);
+        juce::MidiBuffer midi;
+        midi.ensureSize(4096);
+        midi.addEvent(juce::MidiMessage::noteOn(1, 36, juce::uint8(105)), 0);
+        for (int i = 0; i < 20; ++i)
+        {
+            p->processBlock(audio, midi);
+            midi.clear();
+        }
+        auto& engine = p->engineForTests();
+        engine.resetCpuProfileForTests();
+        std::array<double, 1500> duration {};
+        for (auto& sample : duration)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            p->processBlock(audio, midi);
+            sample = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+        }
+        const auto& profile = engine.cpuProfileForTests();
+        if (profile.nativeBlocksRendered == 0) return 1;
+        const double deadline = 1000000.0 * count / hostRate;
+        const auto misses = std::count_if(duration.begin(), duration.end(), [deadline](double t) {
+            return t > deadline;
+        });
+        std::sort(duration.begin(), duration.end());
+        const auto percentile = [&](double q) {
+            return duration[static_cast<std::size_t>(q * (duration.size() - 1))];
+        };
+        std::printf("%s,%d,%d,%d,%s,%.5f,%.5f,%.5f,%.5f,%.5f,%lld,%zu\n",
+                    scene.name, hostRate, count, trial, mode == Renderer::hd ? "hd" : "original",
+                    double(profile.nativeVoiceNanoseconds) / (1000.0 * profile.nativeBlocksRendered),
+                    percentile(0.5), percentile(0.95), percentile(0.99), duration.back(),
+                    static_cast<long long>(misses), duration.size());
+    }
+    return 0;
+}
+
 void testProcessor(const fs::path& directory)
 {
     const auto original = run(Renderer::original, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
@@ -690,8 +1068,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     if (argc == 3 && std::string(argv[1]) == "--factory")
         return captureFactory(fs::path(argv[2]));
+    if (argc == 3 && std::string(argv[1]) == "--self-oscillator")
+        return captureSelfOscillator(fs::path(argv[2]));
+    if (argc == 2 && std::string(argv[1]) == "--callback-benchmark")
+        return benchmarkCallbackCost();
     testOscillator();
     testWavetableOracle();
+    testWavetableFrameChanges();
+    testComplexPhaseDelay();
     testFmAliasing();
     testTransport();
     testClosedVcaTransaction();
@@ -699,6 +1083,8 @@ int main(int argc, char** argv)
 #if defined(_MSC_VER) && defined(_DEBUG)
     const auto previous = _CrtSetAllocHook(countHeapOperations);
 #endif
+    testRendererState();
+    testRendererHandoff();
     testProcessor(argc == 2 ? fs::path(argv[1]) : fs::path());
     testShapeMatrix();
     testMixerMatrix();
