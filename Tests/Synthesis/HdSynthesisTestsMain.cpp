@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <string>
@@ -326,14 +327,34 @@ void capture(void* data, const Engine::DebugBlockCapture& b)
         x.insert(x.end(), b.analogInput, b.analogInput + b.samples);
 }
 
+struct MixerProbe {
+    int op = 0;
+    int sub = 0;
+    int shape = 0;
+    int noise = -1;
+    int factory = -1;
+};
+
 Render run(Renderer mode, int first, int second, int balance, int parameter,
            Quality quality, bool dual, int midi, float cutoff, float resonance,
            int fx = 0, int detune = 0, bool exerciseLifecycle = false, bool pitchMatrix = false,
-           int length = rate * 2, int mixer = 0)
+           int length = rate * 2, MixerProbe mixer = {})
 {
     auto processor = std::make_unique<SwaraXtAudioProcessor>(mode);
-    patch(*processor, first, second, balance, parameter, cutoff, resonance, fx, detune);
-    set(*processor, ids::osc1Option, static_cast<float>(mixer));
+    if (mixer.factory < 0)
+    {
+        patch(*processor, first, second, balance, parameter, cutoff, resonance, fx, detune);
+        set(*processor, ids::osc1Option, static_cast<float>(mixer.op));
+        set(*processor, ids::mixSub, static_cast<float>(mixer.sub));
+        set(*processor, ids::mixSubShape, static_cast<float>(mixer.shape));
+    }
+    else
+    {
+        processor->setCurrentProgram(mixer.factory);
+        check(processor->getCurrentProgram() == mixer.factory, "factory program selected");
+    }
+    if (mixer.noise >= 0)
+        set(*processor, ids::mixNoise, static_cast<float>(mixer.noise));
     if (pitchMatrix)
     {
         set(*processor, "mod.row1.source", shruthi::MOD_SRC_PITCH_BEND);
@@ -462,6 +483,123 @@ void testShapeMatrix()
             }
 }
 
+void testMixerMatrix()
+{
+    using Advanced = avrlib_hd::ResearchAdvancedOscillator;
+    constexpr uint32_t cycle = 1u << 24;
+    std::array<uint8_t, 4> resets {};
+    Advanced::MasterWraps(cycle * 7 / 8, cycle / 4, 4, resets.data());
+    check(resets == std::array<uint8_t, 4> {16, 0, 0, 0},
+          "hard sync reconstructs the master's fractional wrap");
+    Oscillator slave;
+    Advanced advanced;
+    float sample = 0;
+    advanced.Render(avrlib_hd::kRealSaw, 0, 24, {}, cycle / 8, slave, 1,
+                    &sample, resets.data());
+    check(slave.phase() == cycle / 16, "hard sync resets the slave at the master's wrap");
+
+    for (int op = 0; op < 14; ++op)
+    {
+        const auto audio = run(Renderer::hd, 1, 2, 55, 32, Quality::eco, false, 60,
+                               5500, 0, 0, 68, false, false, rate / 4, {op});
+        const bool valid = !audio.input.empty() && std::all_of(audio.input.begin(), audio.input.end(),
+            [](float x) { return std::isfinite(x) && std::abs(x) < 4.0f; });
+        check(valid, "mixer operator remains finite");
+        if (op != avrlib_hd::kMixOpPingPongSeq)
+            check(valid && rms(audio.input) > 0.005, "mixer operator renders active sources");
+    }
+
+    std::array<uint16_t, 97> incrementTable {};
+    incrementTable.fill(50'000);
+    avrlib_hd::HdVoiceTables tables {};
+    tables.oscillator_increments = incrementTable.data();
+    avrlib_hd::Random random;
+    avrlib_hd::HdVoice voice;
+    voice.Init(&random);
+    voice.set_tables(&tables);
+    voice.set_envelope_tables({ shruthi::lut_res_env_portamento_increments, shruthi::wav_res_env_expo });
+    voice.set_synthesis_renderer(Renderer::hd);
+    avrlib_hd::HdVoicePatch patch {};
+    patch.osc[0].shape = avrlib_hd::kRealSaw;
+    patch.osc[0].option = avrlib_hd::kMixOpPingPongSeq;
+    voice.set_modulation_source(avrlib_hd::kModSourceSeq, 0);
+    voice.ProcessBlock(patch, {});
+    const auto* out = voice.research_output();
+    check(std::all_of(out, out + 40, [](float x) { return x == 0.0f; }), "sequence mask can silence every source");
+    voice.set_modulation_source(avrlib_hd::kModSourceSeq, 32);
+    voice.ProcessBlock(patch, {});
+    check(std::any_of(out, out + 40, [](float x) { return x != 0.0f; }), "sequence mask can open oscillator 1");
+
+    patch.osc[0].option = avrlib_hd::kMixOpRingMod;
+    patch.osc[1].shape = avrlib_hd::kRealTriangle;
+    patch.mix_balance = 45;
+    voice.ProcessBlock(patch, {});
+    for (int i = 0; i < 40; ++i)
+    {
+        const double x = voice.research_osc1()[i], y = voice.research_osc2()[i];
+        const double expected = (75.0 / 255.0) * x + (180.0 / 255.0) * x * y / 2;
+        check(std::abs(out[i] - expected) < 1e-7,
+              "RING MOD blends oscillator 1 with the firmware-scaled product");
+    }
+
+    for (int shape = 0; shape <= 10; ++shape)
+    {
+        const auto audio = run(Renderer::hd, 0, 0, 0, 0, Quality::eco, false, 52,
+                               6000, 0, 0, 0, false, false, rate / 4, {0, 100, shape});
+        check(!audio.input.empty() && rms(audio.input) > 0.005,
+              "pitched sub or transient operates without either primary oscillator");
+    }
+
+    const auto noise = run(Renderer::hd, 0, 0, 0, 0, Quality::eco, false, 60,
+                           5500, 0, 0, 0, false, false, rate / 4, {0, 0, 0, 12});
+    check(!noise.input.empty() && rms(noise.input) > 0.005, "mixer noise renders without a primary oscillator");
+    check(std::any_of(noise.input.begin(), noise.input.end(), [](float x) {
+        return x != 0.0f && std::abs(x) < 1.0f / 128 && std::abs(x * 128 - std::round(x * 128)) > 1e-4f;
+    }), "mixer noise contributes below the native byte step");
+}
+
+float peakOf(const std::vector<float>& audio)
+{
+    float peak = 0.0f;
+    for (float sample : audio)
+    {
+        if (!std::isfinite(sample))
+            return std::numeric_limits<float>::infinity();
+        peak = std::max(peak, std::abs(sample));
+    }
+    return peak;
+}
+
+int captureFactory(const fs::path& directory)
+{
+    fs::create_directories(directory);
+    std::ofstream summary(directory / "factory.csv");
+    summary << "name,program,osc_note,renderer,host_peak,board_input_rms\n";
+    for (const int note : { 36, 60 })
+    {
+        for (int program = 0; program < 57; ++program)
+        {
+            for (const auto renderer : { Renderer::original, Renderer::hd })
+            {
+                const auto take = run(renderer, 0, 0, 0, 0, Quality::high, false, note,
+                                      0, 0, 0, 0, false, false, rate * 2, {0, 0, 0, -1, program});
+                const auto name = "preset-" + std::to_string(program) + "-midi" + std::to_string(note);
+                const std::string mode = renderer == Renderer::original ? "original" : "hd";
+                emit(directory, name + "-" + mode, take);
+                summary << name << ',' << program << ',' << note << ',' << mode << ','
+                        << peakOf(take.audio) << ',' << (take.input.empty() ? 0.0 : rms(take.input)) << '\n';
+            }
+        }
+        const auto seed = run(Renderer::hd, 0, 0, 0, 0, Quality::high, false, note,
+                              0, 0, 0, 0, false, false, rate * 2, {0, 0, 0, 2, 10});
+        const auto name = "self-osc-noise-control-2-midi" + std::to_string(note);
+        emit(directory, name, seed);
+        summary << name << ",10," << note << ",hd-with-noise,"
+                << peakOf(seed.audio) << ',' << (seed.input.empty() ? 0.0 : rms(seed.input)) << '\n';
+    }
+    return bool(summary) && failures == 0 ? 0 : 1;
+}
+
 void testProcessor(const fs::path& directory)
 {
     const auto original = run(Renderer::original, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
@@ -476,12 +614,15 @@ void testProcessor(const fs::path& directory)
           "HD delivers sub-byte signal information at the analog input");
     check(hd.latency > 0 && original.latency == hd.latency, "renderer preserves reported latency");
     const auto quiet = run(Renderer::hd, 0, 0, 0, 0, Quality::high, false, 60, 3000, 0);
-    const auto rejected = run(Renderer::hd, 1, 1, 0, 0, Quality::high, false, 60, 3000, 0,
-                              0, 0, false, false, rate / 4, avrlib_hd::kMixOpBits);
+    const auto bits = run(Renderer::hd, 1, 1, 0, 0, Quality::high, false, 60, 3000, 0,
+                          0, 0, false, false, rate / 4, {avrlib_hd::kMixOpBits});
     check(!quiet.input.empty() && rms(quiet.input) == 0.0 && rms(quiet.audio) == 0.0,
           "HD silence stays exact at the circuit and host output");
-    check(!rejected.input.empty() && rms(rejected.input) == 0.0 && rms(rejected.audio) == 0.0,
-          "unsupported combination does not substitute a voice");
+    check(!bits.input.empty() && rms(bits.input) > 0.005,
+          "BITS renders its deliberate integer-domain operator");
+    check(std::all_of(bits.input.begin(), bits.input.end(), [](float x) {
+        return x * 128.0f == std::round(x * 128.0f);
+    }), "BITS retains its deliberately quantized output");
 
     for (const auto quality : { Quality::eco, Quality::normal, Quality::high })
         for (const bool dual : { false, true })
@@ -547,6 +688,8 @@ void testProcessor(const fs::path& directory)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
+    if (argc == 3 && std::string(argv[1]) == "--factory")
+        return captureFactory(fs::path(argv[2]));
     testOscillator();
     testWavetableOracle();
     testFmAliasing();
@@ -558,6 +701,7 @@ int main(int argc, char** argv)
 #endif
     testProcessor(argc == 2 ? fs::path(argv[1]) : fs::path());
     testShapeMatrix();
+    testMixerMatrix();
 #if defined(_MSC_VER) && defined(_DEBUG)
     _CrtSetAllocHook(previous);
     std::printf("Callback heap operations: %zu\n", heapOperations);

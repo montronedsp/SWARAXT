@@ -18,6 +18,19 @@ namespace avrlib_hd {
 // locally, not clocked by a second control engine.
 class ResearchAdvancedOscillator {
  public:
+  static constexpr uint32_t syncSteps = 32;
+
+  static void MasterWraps(uint32_t phase, uint32_t increment, int count,
+                          uint8_t* resets) noexcept {
+    for (int i = 0; i < count; ++i) {
+      const auto advanced = phase + increment;
+      resets[i] = advanced >= nativeCycle
+          ? static_cast<uint8_t>(((nativeCycle - phase) * syncSteps + increment - 1) / increment)
+          : 0;
+      phase = advanced & nativeMask;
+    }
+  }
+
   static bool Supports(uint8_t shape) noexcept {
     return (shape >= kRealCzSaw && shape <= kRealFm)
         || (shape >= kReal8BitLand && shape <= kRealVowel);
@@ -25,26 +38,38 @@ class ResearchAdvancedOscillator {
 
   void Reset(uint32_t seed) noexcept {
     *this = ResearchAdvancedOscillator {};
-    noiseState_ = seed;
+    noiseState_ = syncNoiseSeed_ = seed;
   }
 
   void Render(uint8_t wave, uint8_t parameter, uint8_t secondary, const OscillatorTables& tables,
               uint32_t increment, ResearchOscillator& primary, int count,
-              float* output) noexcept {
-    if ((wave >= kRealCzSaw && wave <= kRealCzSync) || wave == kRealFm || wave == kRealVowel) {
-      RenderNonlinear(wave, parameter, secondary, tables, increment, primary, count, output);
+              float* output, const uint8_t* resets = nullptr) noexcept {
+    if ((wave >= kRealCzSaw && wave <= kRealCzSync) || wave == kRealFm || wave == kRealVowel
+        || (resets != nullptr && ((wave >= kRealSaw && wave <= kRealTriangle) || wave == kRealQuadSawPad))) {
+      RenderNonlinear(wave, parameter, secondary, tables, increment, primary, count, output,
+                      wave == kRealVowel ? nullptr : resets, nullptr, nullptr, 0.0f);
     } else {
-      decimating_ = false;
-      RenderNative(wave, parameter, tables, increment, primary, count, output);
+      LeaveNonlinear();
+      RenderNative(wave, parameter, tables, increment, primary, count, output, resets);
     }
   }
 
-  void LeaveNonlinear() noexcept { decimating_ = false; }
+  void RenderSyncedWavetable(const uint8_t* a, const uint8_t* b, float balance,
+                             uint32_t increment, ResearchOscillator& primary, int count,
+                             float* output, const uint8_t* resets) noexcept {
+    RenderNonlinear(kRealWavetable1, 0, 0, {}, increment, primary, count, output, resets,
+                    a, b, balance);
+  }
+
+  void LeaveNonlinear() noexcept {
+    decimating_ = false;
+    fractionalPhase_ = 0;
+  }
 
  private:
   static constexpr uint32_t nativeCycle = 1u << 24;
   static constexpr uint32_t nativeMask = nativeCycle - 1;
-  static constexpr uint32_t substeps = 32;
+  static constexpr uint32_t substeps = syncSteps;
   static constexpr uint32_t fastCycle = nativeCycle * substeps;
   static constexpr int firSpan = 24 * substeps;
   static constexpr double pi = 3.14159265358979323846;
@@ -72,13 +97,16 @@ class ResearchAdvancedOscillator {
 
   void RenderNative(uint8_t wave, uint8_t parameter, const OscillatorTables& tables,
                     uint32_t increment, ResearchOscillator& primary, int count,
-                    float* output) noexcept {
+                    float* output, const uint8_t* resets) noexcept {
     uint32_t phase = primary.phase();
     if (wave == kRealFilteredNoise) {
       // The firmware leaves the primary phase alone for this waveform.
       // Its low and high pass branches use the same admitted coefficient.
       const float coefficient = std::max(4u, (unsigned(parameter) << 2) & 255u) / 256.0f;
       for (int i = 0; i < count; ++i) {
+        if (resets != nullptr && resets[i] != 0) {
+          noiseState_ = syncNoiseSeed_;
+        }
         const float noise = RandomBipolar();
         lowNoise_ += coefficient * (noise - lowNoise_);
         output[i] = parameter >= 64 ? noise - lowNoise_ : lowNoise_;
@@ -94,6 +122,9 @@ class ResearchAdvancedOscillator {
         ((increment >> 8) + spread * 3) / 65536.0f
     };
     for (int i = 0; i < count; ++i) {
+      if (resets != nullptr && resets[i] != 0) {
+        phase = 0;
+      }
       phase = (phase + increment) & nativeMask;
       const auto top = static_cast<uint8_t>(phase >> 16);
       const auto fraction = static_cast<double>(phase) / nativeCycle;
@@ -181,7 +212,9 @@ class ResearchAdvancedOscillator {
 
   void RenderNonlinear(uint8_t wave, uint8_t parameter, uint8_t secondary,
                        const OscillatorTables& tables, uint32_t increment,
-                       ResearchOscillator& primary, int count, float* output) noexcept {
+                       ResearchOscillator& primary, int count, float* output,
+                       const uint8_t* resets, const uint8_t* waveA, const uint8_t* waveB,
+                       float blend) noexcept {
     const bool vowel = wave == kRealVowel;
     const bool fm = wave == kRealFm;
     const double depth = parameter / 256.0;
@@ -190,7 +223,9 @@ class ResearchAdvancedOscillator {
         : (1.0 + parameter / 8.0) * (wave == kRealCzPulse ? 2 : 1);
     const auto mainIncrement = vowel ? (increment & ~255u) / 2 : increment;
     const double secondaryStep = ratio * mainIncrement / fastCycle;
-    uint32_t phase = primary.phase() * substeps;
+    const bool usesSecondary = fm || (wave >= kRealCzReso && wave <= kRealCzSync);
+    const auto spread = (((increment >> 8) * parameter) >> 13) + 1;
+    uint32_t phase = primary.phase() * substeps + fractionalPhase_;
     if (vowel) {
       UpdateVowel(parameter, tables);
     }
@@ -205,17 +240,48 @@ class ResearchAdvancedOscillator {
         vowelJitter_ = RandomBipolar() * vowelBreath_ / 512.0;
       }
       for (uint32_t j = 0; j < substeps; ++j) {
+        const bool syncReset = resets != nullptr && resets[i] == j + 1;
         const uint32_t previous = phase;
-        phase = (phase + mainIncrement) & (fastCycle - 1);
+        phase = syncReset ? 0u : (phase + mainIncrement) & (fastCycle - 1);
         const double t = static_cast<double>(phase) / fastCycle;
-        if (!vowel && wave != kRealCzSaw) {
-          if (phase < previous && !fm) {
+        if (usesSecondary) {
+          if (!syncReset && phase < previous && !fm) {
             secondaryPhase_ = wave == kRealCzPulse ? 0.5 : 0.0;
           }
           secondaryPhase_ = Wrap(secondaryPhase_ + secondaryStep);
         }
         double value = 0.0;
         switch (wave) {
+          case kRealSaw: {
+            const double level = t < parameter / 256.0 ? (parameter >> 1) / 128.0 : 0.0;
+            value = 2 * t - 1 + level;
+            break;
+          }
+          case kRealSquare: {
+            const double duty = 0.5 - parameter / 256.0;
+            const double gain = parameter == 0 ? 1.0 : (192 - (parameter >> 1)) / 256.0;
+            value = 2 * gain * (duty - (t < duty ? 1.0 : 0.0));
+            break;
+          }
+          case kRealTriangle:
+            value = std::max(1.0 - std::abs(4 * t - 2), parameter / 128.0 - 1);
+            break;
+          case kRealQuadSawPad:
+            value = t;
+            for (int lane = 0; lane < 3; ++lane) {
+              quadPhase_[lane] = static_cast<float>(Wrap(quadPhase_[lane]
+                  + ((increment >> 8) + (lane + 1) * spread) / (65536.0 * substeps)));
+              value += quadPhase_[lane];
+            }
+            value = 0.5 * value - 1.0;
+            break;
+          case kRealWavetable1:
+            if (waveA != nullptr && waveB != nullptr) {
+              const auto left = ReadWave(waveA, t * 0.5);
+              const auto right = ReadWave(waveB, t * 0.5);
+              value = left + blend * (right - left);
+            }
+            break;
           case kRealCzSaw:
             value = Sin(t + 2 * depth * (std::min(8 * t, 1.0) - t));
             break;
@@ -257,6 +323,7 @@ class ResearchAdvancedOscillator {
       }
       output[i] = Decimate();
     }
+    fractionalPhase_ = phase % substeps;
     primary.set_phase(phase / substeps);
   }
 
@@ -355,6 +422,8 @@ class ResearchAdvancedOscillator {
   double secondaryPhase_ = 0.0;
   std::array<float, 3> quadPhase_ {};
   uint32_t noiseState_ = 0x9e3779b9u;
+  uint32_t syncNoiseSeed_ = 0x9e3779b9u;
+  uint32_t fractionalPhase_ = 0;
   float lowNoise_ = 0.0f;
   unsigned crushCounter_ = 0;
   float held_ = 0.0f;

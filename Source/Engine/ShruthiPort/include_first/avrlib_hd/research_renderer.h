@@ -52,6 +52,37 @@ class ResearchOscillator {
                  cosine, sine, partials);
   }
 
+  void RenderSub(uint8_t shape, uint32_t increment, int count, float* out) noexcept {
+    if (shape >= 3) {
+      increment >>= 1;
+      shape -= 3;
+    }
+    if (shape < 2) {
+      Render(shape == 0 ? Wave::pulse : Wave::triangle, increment, 0, count, out);
+      // The triangle starts at the top of its range in the firmware.
+      if (shape == 1) {
+        for (int i = 0; i < count; ++i) {
+          out[i] = -out[i];
+        }
+      }
+      return;
+    }
+    if (increment == 0 || increment >= cycle / 2) {
+      Render(Wave::silence, increment, 0, count, out);
+      return;
+    }
+    const double step = static_cast<double>(increment) / cycle;
+    const auto harmonics = std::min(maxHarmonics, static_cast<int>(0.5 / step));
+    std::array<double, maxHarmonics> cosine {}, sine {};
+    for (int n = 1; n <= harmonics; ++n) {
+      const auto angle = pi * n * 0.5;
+      const auto scale = -2.0 * BandGain(n * step) / (pi * n);
+      cosine[n - 1] = scale * std::sin(angle);
+      sine[n - 1] = scale * (1.0 - std::cos(angle));
+    }
+    RenderSeries(increment, count, out, 0.5, cosine, sine, harmonics);
+  }
+
   void Render(Wave wave, uint32_t increment, uint8_t parameter,
               int count, float* out) noexcept {
     if (wave == Wave::silence || increment == 0 || increment >= cycle / 2) {

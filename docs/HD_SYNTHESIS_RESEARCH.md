@@ -87,22 +87,22 @@ code.
 | Oscillator shapes 20–24 | 8-bit Land, Crushed Sine, Dirty PWM, Filtered Noise, Vowel | Explicit phase-bit and hold behavior, separate HD noise state, and oversampled ROM formants. |
 | Oscillator shapes 25–34 | Wavetables 9–18 | Same playback as the first eight banks. |
 | Diagnostic waveform | Analytic sine | Test interface only. |
-| Mixer operator 0 | SUM | Supported. |
-| Mixer operators 1–9 | Sync, Ring Mod, XOR, Fuzz, Crush 4, Crush 8, Fold, Bits, DUO | Unsupported. |
-| Mixer operators 10–13 | Ping Pong 2, Ping Pong 4, Ping Pong 8, Ping Pong Sequence | Unsupported. |
-| Sub types 0–5 | Square, Triangle and Pulse at each of the two sub octaves | Unsupported when the effective sub level is nonzero. |
-| Transient types 6–10 | Click, Glitch, Blow, Metallic, Pop | Unsupported when the effective transient level is nonzero. |
-| Noise source | Mixer noise level or noise modulation | Unsupported when the effective level is nonzero. |
+| Mixer operators 0–2 | SUM, Sync, Ring Mod | Float. Sync resets the slave at the master's wrap within the native sample. Ring Mod blends oscillator 1 with the half-scaled product. |
+| Mixer operators 3–8 | XOR, Fuzz, Crush 4, Crush 8, Fold, Bits | XOR and Bits encode samples for their bitwise operations. Fuzz interpolates the existing ROM curve. Crush holds samples and Fold rotates to the opposite half-cycle of the amplitude domain. |
+| Mixer operators 9–13 | DUO, Ping Pong 2, Ping Pong 4, Ping Pong 8, Ping Pong Sequence | Firmware bass-note ownership and source-mask logic. |
+| Sub types 0–5 | Square, Triangle and Pulse at each of the two sub octaves | Band-limited float waveforms at the firmware-derived increments. |
+| Transient types 6–10 | Click, Glitch, Blow, Metallic, Pop | Float gain and the firmware envelopes. Glitch and Blow use dedicated HD noise. |
+| Noise source | Mixer noise level or noise modulation | Independent uniform bipolar float signal drawn from a 24-bit sample value. |
 | Effects | FX Off and existing post-filter effects | FX Off is the primary audition path. Active effects retain the 12-bit firmware processing boundary. |
 
-Unsupported combinations mute the whole native input block. The
-firmware control transaction and existing analog tails continue. A preset
-that activates an unsupported shape, non-SUM operation, sub/transient or
-noise may therefore produce silence. Fresh HD instances start on the
-existing Pulse Lead factory patch. Select Pulse Lead from the preset menu
-if a saved project opens on an unsupported sound. For a custom audition,
-choose both oscillator shapes, select SUM, set sub and noise to
-zero, and disable matrix sends to sub and noise. Start with FX Off.
+Fresh HD instances start on the existing Pulse Lead factory patch.
+Factory comparison found a separate compatibility case with **Self-Osc
+Filter**. Its preset settings select a muted primary mix with zero sub
+and zero noise. The Original integer mixer supplies a nonzero residual.
+The exact float zero in HD leaves the unchanged Classic circuit at its
+zero-input equilibrium. Setting the existing Noise control to 2, the
+first effective step, restores the tone in the two measured HD cases.
+No preset values were changed for this comparison.
 
 ## Local build and measurement
 
@@ -117,7 +117,7 @@ The headless `SwaraXTHdSynthesisTests` checks coherent oscillator
 harmonics at three pitches against independent analytic coefficients,
 Nyquist handling, narrow PWM, triangle shaping, phase continuity, ring
 wrap/reset, sub-byte resolution at the analog input, exact silence,
-unsupported selection and panic/retrigger with Classic and Dual across
+all shaped sources and mixer operations, and panic/retrigger with Classic and Dual across
 all three quality settings. An optional output directory captures
 matched Original/HD host samples, native inputs and timing. Run
 `Tests/Synthesis/analyze_captures.py <capture-directory> <output-directory> --plots`
@@ -209,3 +209,34 @@ The 8-bit Land and Dirty PWM phase operations and Crushed Sine’s held
 samples retain intentional digital character. Filtered Noise and
 Vowel consume a dedicated per-oscillator random stream. The original
 control random stream retains its existing admitted mixer draw cadence.
+
+## Mixer extension and factory comparison
+
+Hard sync calculates each primary wrap from its native 24-bit phase and
+places the reset on the slave's local 32-substep grid for continuous
+waves. Explicit phase-bit and hold algorithms retain native reset
+granularity. Vowel retains its intrinsic formant-reset policy. Complex
+waves use the same local band-limiting as the primary waveform extension.
+
+The float mixer follows the firmware's ordering for source masks, operator,
+sub or transient, crush hold and final noise. AUDIO latches the first
+post-operator and post-sub sample before mixer noise. Each audio random
+stream has fixed-size per-instance state. The shared firmware stream
+retains its admitted draw cadence. The closed VCA path advances primary
+oscillators and leaves the mixer, transient, noise and sub histories
+alone.
+
+All 57 Original audition capture files and saved states matched
+current main byte for byte. Audio Parity, Dual Headless and Integrated
+FX report the same pre-existing frozen-reference differences as
+untouched main. The HD test suite passed in Windows Release and Debug.
+The Debug CRT hook observed zero heap operations in the covered audio
+callbacks.
+
+The 57-preset matched HD comparison exercised MIDI 36 and 60 for
+1.5-second notes. Self-Osc Filter was the only case with an audible
+Original capture and exact zero from HD. Noise = 2 produced sustained
+host RMS of about 0.299 and 0.354 for the two pitches, matching Original
+to within 0.001 RMS. Approval is pending for a preset policy. Live
+renderer selection, state migration and the complete dynamic aliasing
+and deadline qualification remain open.
