@@ -63,19 +63,19 @@ with waveform harmonics and Original mixer rounding. The HD mixer uses
 linear weights throughout.
 
 AUDIO remains a one-transaction-delayed byte-domain modulation source.
-HD rounds and saturates its prior first mixed sample for this control
-copy. The sample that reaches the analog path never takes that conversion.
-HD retains the firmware RNG draw for the supported SUM block. It advances
-audio phase and updates AUDIO during native rendering behind a closed
-VCA. When engine dormancy renders only controls, the audio phases and last
-AUDIO sample hold until wake. Note On does not reset those phases. A hard
+The admitted firmware transaction from main
+`5114540eef538453aea10a7162d5543c894a9835` advances the
+primary oscillators before testing the final VCA byte. While the byte is
+zero, Original publishes 128 and HD publishes exact float zero. Neither
+renderer advances the mixer-owned RNG, sub or transient state in this
+case. The following control block sees the first pre-mix oscillator
+sample as AUDIO. While the VCA is open it sees the preceding mixed
+sample. HD rounds and saturates only this control copy.
+
+During engine dormancy the audio phases and last AUDIO sample hold until
+native rendering resumes. Note On does not reset the HD phases. A hard
 engine reset clears them and resets the AUDIO control copy to its neutral
 code.
-
-FW-VCA candidate C is independent. Its proposed early return keeps
-oscillator motion and skips the firmware mixer when the VCA is closed.
-Its RNG and mixer-history rules need separate review before applying any
-similar optimization to HD. This branch uses released lifecycle behavior.
 
 ## Capability matrix
 

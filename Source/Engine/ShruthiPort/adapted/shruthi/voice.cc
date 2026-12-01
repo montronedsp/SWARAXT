@@ -770,6 +770,13 @@ void Voice::ProcessBlock() {
   ++debug_process_block_count_;
 #endif
 
+  if (vca() == 0) {
+    for (uint8_t i = 0; i < kAudioBlockSize; ++i) {
+      audio_out_->Overwrite(128);
+    }
+    return;
+  }
+
   uint8_t op = part_->patch_.osc[0].option;
   // By default, disable rhythmical mixing.
   uint8_t enabled_source_bitmask = 0xff;

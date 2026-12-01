@@ -353,6 +353,15 @@ class HdVoice {
     ProcessModulationMatrix(patch);
     UpdateDestinations(patch, sys);
     RenderOscillators(patch, sys);
+    if (modulation_destination(kModDestVca) == 0) {
+      if (renderer_ == SynthesisRenderer::hd) {
+        std::fill_n(research_output_, kAudioBlockSize, 0.0f);
+        SetResearchAudioSource(osc1_scratch_[0]);
+      } else {
+        std::memset(output_, 128, kAudioBlockSize);
+      }
+      return;
+    }
     if (renderer_ == SynthesisRenderer::hd) {
       RenderResearchMixer(patch);
     } else {
@@ -822,10 +831,14 @@ class HdVoice {
     for (int i = 0; i < kAudioBlockSize; ++i) {
       research_output_[i] = keep * osc1_scratch_[i] + balance * osc2_scratch_[i];
     }
-    // AUDIO remains a byte-domain control input derived from the previous
-    // mix. It never feeds back into the audio transport as a sample.
+    SetResearchAudioSource(research_output_[0]);
+  }
+
+  void SetResearchAudioSource(float sample) noexcept {
+    // Match the source used by the firmware transaction without quantizing
+    // the published audio. A closed transaction latches oscillator 1.
     research_audio_source_ = static_cast<uint8_t>(std::lround(
-        std::clamp(research_output_[0] * 128.0f + 128.0f, 0.0f, 255.0f)));
+        std::clamp(sample * 128.0f + 128.0f, 0.0f, 255.0f)));
   }
 
   void RenderMixer(const HdVoicePatch& patch) {

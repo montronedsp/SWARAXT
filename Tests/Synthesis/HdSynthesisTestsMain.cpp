@@ -3,6 +3,7 @@
 
 #include "avrlib_hd/research_renderer.h"
 #include "Plugin/PluginProcessor.h"
+#include "shruthi/resources.h"
 
 #include <algorithm>
 #include <array>
@@ -130,6 +131,61 @@ void testOscillator()
     b.Render(Oscillator::Wave::saw, 4'391'197, 0, 40, split.data());
     b.Render(Oscillator::Wave::saw, 4'391'197, 0, 40, split.data() + 40);
     check(first == split, "phase is independent of render block partition");
+}
+
+void testClosedVcaTransaction()
+{
+    std::array<uint16_t, 97> incrementTable {};
+    incrementTable.fill(50'000);
+    avrlib_hd::HdVoiceTables tables {};
+    tables.oscillator_increments = incrementTable.data();
+
+    avrlib_hd::Random random;
+    random.Seed(0x5a31);
+    avrlib_hd::HdVoice voice;
+    voice.Init(&random);
+    voice.set_tables(&tables);
+    voice.set_envelope_tables({ shruthi::lut_res_env_portamento_increments,
+                                shruthi::wav_res_env_expo });
+    voice.set_synthesis_renderer(Renderer::hd);
+
+    avrlib_hd::HdVoicePatch patch {};
+    patch.osc[0].shape = avrlib_hd::kRealSaw;
+    patch.osc[1].shape = avrlib_hd::kRealTriangle;
+    patch.mix_balance = 45;
+    const avrlib_hd::HdVoiceSystemSettings settings {};
+    voice.ProcessBlock(patch, settings);
+    const auto* output = voice.research_output();
+    const auto* oscillator = voice.research_osc1();
+    auto controlCode = [](float sample) {
+        return static_cast<uint8_t>(std::lround(std::clamp(128.0f + sample * 128.0f, 0.0f, 255.0f)));
+    };
+    const auto previousMix = controlCode(output[0]);
+    const auto previousOsc = oscillator[0];
+    check(std::any_of(output, output + 40, [](float sample) { return sample != 0.0f; }),
+          "open HD transaction publishes nonzero samples before closure");
+
+    const auto mixerSeed = random.state();
+    voice.set_volume(0);
+    voice.ProcessBlock(patch, settings);
+    const auto closedOsc = controlCode(oscillator[0]);
+    check(voice.modulation_destination(avrlib_hd::kModDestVca) == 0,
+          "test reaches the final closed VCA byte");
+    check(voice.modulation_source(avrlib_hd::kModSourceAudio) == previousMix,
+          "closing block consumes the preceding open mix as AUDIO");
+    check(std::all_of(output, output + 40, [](float sample) { return sample == 0.0f; }),
+          "first closed HD transaction replaces every previous output sample with float zero");
+    check(previousOsc != oscillator[0] && previousMix != closedOsc,
+          "closure fixture distinguishes fresh oscillator history from stale mix");
+    check(random.state() == mixerSeed, "closed HD transaction leaves mixer RNG untouched");
+
+    voice.set_volume(255);
+    voice.ProcessBlock(patch, settings);
+    check(voice.modulation_source(avrlib_hd::kModSourceAudio) == closedOsc,
+          "reopening reads the preceding closed oscillator sample as AUDIO");
+    check(random.state() != mixerSeed, "open HD transaction resumes mixer work");
+    check(std::any_of(output, output + 40, [](float sample) { return sample != 0.0f; }),
+          "reopening publishes newly rendered samples");
 }
 
 void testTransport()
@@ -405,6 +461,7 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     testOscillator();
     testTransport();
+    testClosedVcaTransaction();
     testStartupAudio();
 #if defined(_MSC_VER) && defined(_DEBUG)
     const auto previous = _CrtSetAllocHook(countHeapOperations);
