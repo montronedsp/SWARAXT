@@ -29,6 +29,7 @@
 #include "avrlib_hd/mod_matrix.h"
 #include "avrlib_hd/oscillator.h"
 #include "avrlib_hd/random.h"
+#include "avrlib_hd/research_renderer.h"
 #include "avrlib_hd/sub_oscillator.h"
 #include "avrlib_hd/transient_generator.h"
 #include "avrlib_hd/types.h"
@@ -328,6 +329,17 @@ class HdVoice {
   const HdOscillator* oscillator(int i) const { return &osc_[i]; }
 
   // Accessors for parity testing.
+  void set_synthesis_renderer(SynthesisRenderer renderer) noexcept {
+    renderer_ = renderer;
+    for (auto& oscillator : research_osc_) {
+      oscillator.Reset();
+    }
+    research_audio_source_ = 128;
+  }
+
+  const float* research_output() const { return research_output_; }
+  const float* research_osc1() const { return osc1_scratch_; }
+  const float* research_osc2() const { return osc2_scratch_; }
   const uint8_t* output_buffer() const { return output_; }
   const uint8_t* osc1_buffer() const { return osc1_premix_; }
   const uint8_t* osc2_buffer() const { return osc2_buffer_; }
@@ -341,7 +353,11 @@ class HdVoice {
     ProcessModulationMatrix(patch);
     UpdateDestinations(patch, sys);
     RenderOscillators(patch, sys);
-    RenderMixer(patch);
+    if (renderer_ == SynthesisRenderer::hd) {
+      RenderResearchMixer(patch);
+    } else {
+      RenderMixer(patch);
+    }
   }
 
   void ProcessControlBlock(const HdVoicePatch& patch,
@@ -451,7 +467,8 @@ class HdVoice {
     modulation_sources_[kModSourceNote] =
         U14ShiftRight6(static_cast<uint16_t>(pitch_value_));
     modulation_sources_[kModSourceGate] = gate_;
-    modulation_sources_[kModSourceAudio] = buffer_[0];
+    modulation_sources_[kModSourceAudio] = renderer_ == SynthesisRenderer::hd
+        ? research_audio_source_ : buffer_[0];
 
     for (int i = 0; i < 2; ++i) {
       if (patch.ops[i].op == kOpCvNone) {
@@ -735,6 +752,17 @@ class HdVoice {
         }
       }
 
+      if (renderer_ == SynthesisRenderer::hd) {
+        const auto shape = patch.osc[i].shape;
+        const auto wave = shape <= kRealTriangle
+            ? static_cast<ResearchOscillator::Wave>(shape)
+            : ResearchOscillator::Wave::silence;
+        const auto parameter = U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestPwm1 + i]));
+        research_osc_[i].Render(wave, increment, parameter, kAudioBlockSize,
+                                i == 0 ? osc1_scratch_ : osc2_scratch_);
+        continue;
+      }
+
       int8_t midi_note = avrlib::SignedByteFromBits(U15ShiftRight7(static_cast<uint16_t>(pitch)));
       if (midi_note < 12) {
         midi_note = 12;
@@ -765,12 +793,41 @@ class HdVoice {
         }
       }
     }
-    std::memcpy(osc1_premix_, buffer_, kAudioBlockSize);
+    if (renderer_ == SynthesisRenderer::original) {
+      std::memcpy(osc1_premix_, buffer_, kAudioBlockSize);
+    }
   }
 
   // =========================================================================
   // RenderMixer: ops, sub, transient, bitcrush, noise, output.
   // =========================================================================
+  void RenderResearchMixer(const HdVoicePatch& patch) noexcept {
+    // Preserve the control RNG cadence of the supported Original combinations.
+    if (random_ != nullptr) {
+      random_->GetByte();
+    }
+    // Reject the whole audio block when an unsupported source or operator
+    // is active. Continue the firmware control transaction and oscillator phase.
+    if (patch.osc[0].shape > kRealTriangle || patch.osc[1].shape > kRealTriangle
+        || patch.osc[0].option != kMixOpSum
+        || U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestMixSubOsc])) != 0
+        || S16ShiftRight8(dst_[kModDestMixNoise]) != 0) {
+      std::fill_n(research_output_, kAudioBlockSize, 0.0f);
+      research_audio_source_ = 128;
+      return;
+    }
+    const float balance = U14ShiftRight6(static_cast<uint16_t>(dst_[kModDestMixBalance]))
+        * (1.0f / 255.0f);
+    const float keep = 1.0f - balance;
+    for (int i = 0; i < kAudioBlockSize; ++i) {
+      research_output_[i] = keep * osc1_scratch_[i] + balance * osc2_scratch_[i];
+    }
+    // AUDIO remains a byte-domain control input derived from the previous
+    // mix. It never feeds back into the audio transport as a sample.
+    research_audio_source_ = static_cast<uint8_t>(std::lround(
+        std::clamp(research_output_[0] * 128.0f + 128.0f, 0.0f, 255.0f)));
+  }
+
   void RenderMixer(const HdVoicePatch& patch) {
     uint8_t op = patch.osc[0].option;
     uint8_t enabled_source_bitmask = 0xff;
@@ -936,6 +993,11 @@ class HdVoice {
   uint8_t volume_ = 0;
   uint8_t output_[kAudioBlockSize]{};
   uint8_t user_wavetable_[HdOscillator::kUserWavetableSize + 1]{};
+
+  ResearchOscillator research_osc_[2] {};
+  float research_output_[kAudioBlockSize] {};
+  uint8_t research_audio_source_ = 128;
+  SynthesisRenderer renderer_ = SynthesisRenderer::original;
 
   Random* random_ = nullptr;
   HdOscillator osc_[2]{};

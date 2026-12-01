@@ -94,6 +94,7 @@ class SwaraXtEngine {
         float rawOsc1[kAudioBlockSize] {};
         float rawOsc2[kAudioBlockSize] {};
         float postShruthiMixer[kAudioBlockSize] {};
+        float analogInput[kAudioBlockSize] {};
         float filterOutput[kAudioBlockSize] {}; // completed analog path, includes IR3109 VCA
         float postVca[kAudioBlockSize] {};
         float vcaTarget[kAudioBlockSize] {};
@@ -167,7 +168,8 @@ class SwaraXtEngine {
     const CpuProfile& cpuProfileForTests() const noexcept { return cpuProfile_; }
 #endif
 
-    SwaraXtEngine();
+    explicit SwaraXtEngine(
+        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original);
     SwaraXtEngine(const SwaraXtEngine&) = delete;
     SwaraXtEngine& operator=(const SwaraXtEngine&) = delete;
     SwaraXtEngine(SwaraXtEngine&&) = delete;

@@ -348,6 +348,9 @@ function(swaraxt_add_plugin_console_test target)
     endif()
 endfunction()
 
+swaraxt_add_plugin_console_test(SwaraXTHdSynthesisTests Synthesis/HdSynthesisTestsMain.cpp)
+target_compile_definitions(SwaraXTHdSynthesisTests PRIVATE SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1)
+
 # Full live-engine regression (real processor + MIDI + filter + SRC).
 swaraxt_add_plugin_console_test(SwaraXTLiveEngineTests LiveEngine/LiveEngineTestsMain.cpp)
 

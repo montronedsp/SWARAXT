@@ -155,6 +155,10 @@ class Voice {
 
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   const uint8_t* debug_osc1_buffer() const { return debug_osc1_buffer_; }
+#if SWARAXT_USE_AVRLIB_HD_VOICE
+  const float* debug_research_osc1() const { return hd_voice_.research_osc1(); }
+  const float* debug_research_osc2() const { return hd_voice_.research_osc2(); }
+#endif
   const uint8_t* debug_osc2_buffer() const { return debug_osc2_buffer_; }
   int16_t debug_destination14(uint8_t i) const { return dst_[i]; }
   uint32_t debug_process_block_count() const { return debug_process_block_count_; }

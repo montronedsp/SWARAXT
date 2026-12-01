@@ -106,7 +106,8 @@ constexpr double kMaxDcDrainSeconds = 25.0;
 
 }
 
-SwaraXtEngine::SwaraXtEngine()
+SwaraXtEngine::SwaraXtEngine(avrlib_hd::SynthesisRenderer renderer)
+    : audioRing_(renderer)
 {
     for (auto& slot : tuningSlots_)
         slot = std::make_unique<tuning::PublishedTuning>();
@@ -1174,15 +1175,23 @@ void SwaraXtEngine::renderInternalBlock()
     capture.cutoff = part_.voice().cutoff();
     capture.resonance = part_.voice().resonance();
     capture.vca = part_.voice().vca();
-    for (int i = 0; i < kAudioBlockSize; ++i)
+    if (audioRing_.renderer() == avrlib_hd::SynthesisRenderer::hd)
     {
-        capture.rawOsc1[i] = (static_cast<float>(rawOsc1[i]) - 128.0f) / 128.0f;
-        capture.rawOsc2[i] = (static_cast<float>(rawOsc2[i]) - 128.0f) / 128.0f;
+        std::copy_n(part_.voice().debug_research_osc1(), kAudioBlockSize, capture.rawOsc1);
+        std::copy_n(part_.voice().debug_research_osc2(), kAudioBlockSize, capture.rawOsc2);
+    }
+    else
+    {
+        for (int i = 0; i < kAudioBlockSize; ++i)
+        {
+            capture.rawOsc1[i] = (static_cast<float>(rawOsc1[i]) - 128.0f) / 128.0f;
+            capture.rawOsc2[i] = (static_cast<float>(rawOsc2[i]) - 128.0f) / 128.0f;
+        }
     }
 #endif
 
-    // Preserve the held native byte target. The selected analog path performs
-    // CV reconstruction and VCA multiplication before FIR decimation.
+    // Preserve the held native VCA byte target. The selected analog path
+    // reconstructs the CV and applies it before FIR decimation.
     const float vcaTarget = static_cast<float>(vca) / 255.0f;
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto filterStart = ProfileClock::now();
@@ -1201,6 +1210,9 @@ void SwaraXtEngine::renderInternalBlock()
             float mixer = temp[i] * nextPostMixerGain();
             if (! std::isfinite(mixer))
                 mixer = 0.0f;
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+            capture.analogInput[i] = mixer;
+#endif
             float filtered = processSelectedFilterSample(mixer, vcaTarget);
             if (! std::isfinite(filtered))
                 filtered = 0.0f;
@@ -1235,6 +1247,9 @@ void SwaraXtEngine::renderInternalBlock()
             float mixer = temp[i] * nextPostMixerGain();
             if (! std::isfinite(mixer))
                 mixer = 0.0f;
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+            capture.analogInput[i] = mixer;
+#endif
             const auto filtered = processSelectedFilterSample(mixer, vcaTarget);
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "avrlib_hd/types.h"
 #include "shruthi/shruthi.h"
 
 namespace shruthi {
@@ -24,8 +25,14 @@ class HostAudioRing {
     };
     typedef uint8_t Value;
 
+    explicit HostAudioRing(
+        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original) noexcept
+        : renderer_(renderer) {}
+    avrlib_hd::SynthesisRenderer renderer() const noexcept { return renderer_; }
+
     void Init();
     void Overwrite(uint8_t sample);
+    void OverwriteHd(float sample) noexcept;
     uint16_t writable() const;
     uint16_t writable_block() const;
     uint16_t readable() const;
@@ -38,7 +45,10 @@ class HostAudioRing {
                   float headroom);
 
 private:
+    // Fixed mode and a shared cursor pair. Only one storage domain is written.
+    const avrlib_hd::SynthesisRenderer renderer_;
     uint8_t ring_[kHostAudioRingSize] {};
+    float hdRing_[kHostAudioRingSize] {};
     uint16_t readPtr_ = 0;
     uint16_t writePtr_ = 0;
 };

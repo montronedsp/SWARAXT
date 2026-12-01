@@ -189,13 +189,24 @@ if(APPLE)
     list(APPEND SWARAXT_PLUGIN_FORMATS AU)
 endif()
 
+option(SWARA_HD_RESEARCH_PLUGIN "Build the separate HD research instrument" OFF)
+set(SWARAXT_PRODUCT_NAME "Swara XT")
+set(SWARAXT_PLUGIN_CODE SwXT)
+set(SWARAXT_BUNDLE_ID com.MontroneDSP.SwaraXT)
+if(SWARA_HD_RESEARCH_PLUGIN)
+    set(SWARAXT_PRODUCT_NAME "Swara XT HD Research")
+    set(SWARAXT_PLUGIN_CODE SwHr)
+    set(SWARAXT_BUNDLE_ID com.MontroneDSP.SwaraXTHDResearch)
+    set(SWARAXT_PLUGIN_FORMATS VST3)
+endif()
+
 juce_add_plugin(SwaraXT
     COMPANY_NAME "MontroneDSP"
-    BUNDLE_ID com.MontroneDSP.SwaraXT
+    BUNDLE_ID ${SWARAXT_BUNDLE_ID}
     PLUGIN_MANUFACTURER_CODE MnTr
-    PLUGIN_CODE SwXT
+    PLUGIN_CODE ${SWARAXT_PLUGIN_CODE}
     FORMATS ${SWARAXT_PLUGIN_FORMATS}
-    PRODUCT_NAME "Swara XT"
+    PRODUCT_NAME "${SWARAXT_PRODUCT_NAME}"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
@@ -213,6 +224,9 @@ endif()
 juce_generate_juce_header(SwaraXT)
 
 target_sources(SwaraXT PRIVATE ${SWARAXT_ALL_PLUGIN_SOURCES})
+if(SWARA_HD_RESEARCH_PLUGIN)
+    target_compile_definitions(SwaraXT PRIVATE SWARAXT_HD_RESEARCH_PLUGIN=1)
+endif()
 
 target_compile_definitions(SwaraXT
     PUBLIC

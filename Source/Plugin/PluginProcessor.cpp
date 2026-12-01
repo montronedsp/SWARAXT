@@ -190,9 +190,10 @@ SwaraXtAudioProcessor::StateWriterScope::~StateWriterScope()
     }
 }
 
-SwaraXtAudioProcessor::SwaraXtAudioProcessor()
+SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer renderer)
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts_(*this, nullptr, kStateRoot, swaraxt::createSwaraXtParameterLayout())
+      apvts_(*this, nullptr, kStateRoot, swaraxt::createSwaraXtParameterLayout()),
+      engine_(renderer)
 {
     parameterCache_.bind(apvts_);
     engine_.bindParameters(parameterCache_);
@@ -200,6 +201,15 @@ SwaraXtAudioProcessor::SwaraXtAudioProcessor()
     apvts_.addParameterListener(swaraxt::IDs::arpPattern, this);
     // Preset values only — engine reset happens in prepareToPlay().
     loadFactoryPreset(0);
+}
+
+const juce::String SwaraXtAudioProcessor::getName() const
+{
+#if defined(SWARAXT_HD_RESEARCH_PLUGIN)
+    return "Swara XT HD Research";
+#else
+    return "Swara XT";
+#endif
 }
 
 SwaraXtAudioProcessor::~SwaraXtAudioProcessor()
@@ -572,7 +582,7 @@ juce::File SwaraXtAudioProcessor::userPresetDirectory() const
         return presetDirectoryOverride_;
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("MontroneDSP")
-        .getChildFile("Swara XT")
+        .getChildFile(getName())
         .getChildFile("Presets");
 }
 
@@ -1276,5 +1286,9 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
+#if defined(SWARAXT_HD_RESEARCH_PLUGIN)
+    return new SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer::hd);
+#else
     return new SwaraXtAudioProcessor();
+#endif
 }

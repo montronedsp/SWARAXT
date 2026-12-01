@@ -1,0 +1,395 @@
+// Copyright 2026 MontroneDSP.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "avrlib_hd/research_renderer.h"
+#include "Plugin/PluginProcessor.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <numeric>
+#include <string>
+#include <vector>
+
+#if defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
+
+namespace {
+
+using Oscillator = avrlib_hd::ResearchOscillator;
+using Renderer = avrlib_hd::SynthesisRenderer;
+using Engine = swaraxt::SwaraXtEngine;
+using Quality = swaraxt::FilterQuality;
+namespace ids = swaraxt::IDs;
+namespace fs = std::filesystem;
+constexpr double pi = 3.14159265358979323846;
+constexpr int rate = 48000;
+constexpr int capacity = 192;
+int failures = 0;
+
+#if defined(_MSC_VER) && defined(_DEBUG)
+thread_local bool inCallback = false;
+std::size_t heapOperations = 0;
+int __cdecl countHeapOperations(int, void*, size_t, int, long, const unsigned char*, int)
+{
+    if (inCallback)
+        ++heapOperations;
+    return 1;
+}
+#endif
+
+void check(bool result, const char* message)
+{
+    if (!result)
+    {
+        std::fprintf(stderr, "FAIL: %s\n", message);
+        ++failures;
+    }
+}
+
+template <typename Range>
+double rms(const Range& xs)
+{
+    return std::sqrt(std::inner_product(xs.begin(), xs.end(), xs.begin(), 0.0) / xs.size());
+}
+
+void testOscillator()
+{
+    constexpr int n = 4096;
+    double worstSineResidual = 0.0;
+    for (int bin : { 23, 115, 769 })
+    {
+        // This increment is exactly coherent over the analysis window.
+        const auto increment = static_cast<uint32_t>(bin * ((1 << 24) / n));
+        for (auto wave : { Oscillator::Wave::saw, Oscillator::Wave::triangle,
+                           Oscillator::Wave::pulse, Oscillator::Wave::diagnosticSine })
+        {
+            Oscillator oscillator;
+            std::array<float, n> result {};
+            for (int i = 0; i < n; i += 40)
+                oscillator.Render(wave, increment, 0, std::min(40, n - i), result.data() + i);
+
+            std::array<double, n> expected {};
+            for (int i = 0; i < n; ++i)
+            {
+                const auto angle = 2.0 * pi * double(bin * (i + 1)) / n;
+                if (wave == Oscillator::Wave::diagnosticSine)
+                    expected[i] = std::sin(angle);
+                else
+                {
+                    for (int h = 1; h <= 64 && h * bin < n / 2; ++h)
+                    {
+                        const double fn = double(h * bin) / n;
+                        const double gain = fn <= 0.45 ? 1.0
+                            : std::pow(std::cos(10.0 * pi * (fn - 0.45)), 2);
+                        if (wave == Oscillator::Wave::saw)
+                            expected[i] -= gain * 2 * std::sin(h * angle) / (pi * h);
+                        else if (h % 2 != 0 && wave == Oscillator::Wave::pulse)
+                            expected[i] -= gain * 4 * std::sin(h * angle) / (pi * h);
+                        else if (h % 2 != 0)
+                            expected[i] -= gain * 8 * std::cos(h * angle) / (pi * pi * h * h);
+                    }
+                }
+            }
+
+            std::array<double, n> error {};
+            std::transform(result.begin(), result.end(), expected.begin(), error.begin(),
+                           [](float actual, double reference) { return actual - reference; });
+            check(rms(error) < 6e-8, "band-limited waveform matches independent harmonic reference");
+            if (wave == Oscillator::Wave::diagnosticSine)
+                worstSineResidual = std::max(worstSineResidual, rms(error) / rms(expected));
+        }
+    }
+
+    std::printf("Worst coherent diagnostic sine residual: %.2f dBc\n",
+                20.0 * std::log10(worstSineResidual));
+    Oscillator oscillator;
+    std::array<float, 4096> pulse {}, silence {}, shape {};
+    oscillator.Render(Oscillator::Wave::pulse, 115u * 4096u, 127,
+                      static_cast<int>(pulse.size()), pulse.data());
+    check(std::abs(std::accumulate(pulse.begin(), pulse.end(), 0.0)) < 1e-5,
+          "narrow pulse has zero cycle mean");
+    check(rms(pulse) > 0.005 && rms(pulse) < 0.085, "narrow pulse remains finite and audible");
+    oscillator.Render(Oscillator::Wave::saw, 1u << 23, 127, 40, silence.data());
+    check(rms(silence) == 0.0, "fundamental at Nyquist is muted");
+    oscillator.Render(Oscillator::Wave::triangle, 115u * 4096u, 127,
+                      static_cast<int>(shape.size()), shape.data());
+    const double mean = std::accumulate(shape.begin(), shape.end(), 0.0) / shape.size();
+    check(std::abs(mean - (127.0 / 256) * (127.0 / 256)) < 1e-7,
+          "triangle parameter clips and retains the expected cycle mean");
+
+    std::array<float, 80> first {}, split {};
+    Oscillator a, b;
+    a.Render(Oscillator::Wave::saw, 4'391'197, 0, 80, first.data());
+    b.Render(Oscillator::Wave::saw, 4'391'197, 0, 40, split.data());
+    b.Render(Oscillator::Wave::saw, 4'391'197, 0, 40, split.data() + 40);
+    check(first == split, "phase is independent of render block partition");
+}
+
+void testTransport()
+{
+    shruthi::HostAudioRing ring(Renderer::hd);
+    std::array<float, 40> block {};
+    for (int i = 0; i < 120; ++i)
+    {
+        for (int j = 0; j < 40; ++j)
+            ring.OverwriteHd(static_cast<float>(j + i) / 16384);
+        check(ring.readBlockRaw(block.data(), 40) == 40, "HD transport delivers full block");
+        for (int j = 0; j < 40; ++j)
+            check(block[j] == static_cast<float>(j + i) / 16384, "HD transport wraps exactly");
+    }
+    ring.OverwriteHd(0.000001f);
+    ring.Init();
+    check(ring.readable() == 0 && ring.writable() == 511, "ring reset clears prior HD audio");
+}
+
+void set(SwaraXtAudioProcessor& processor, const char* id, float value)
+{
+    auto* p = processor.getApvts().getParameter(id);
+    check(p != nullptr, id);
+    if (p != nullptr)
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+}
+
+void patch(SwaraXtAudioProcessor& p, int wave1, int wave2, int balance, int parameter,
+           float cutoff, float resonance, int fx, int detune)
+{
+    for (int row = 1; row <= 12; ++row)
+        set(p, ("mod.row" + std::to_string(row) + ".amount").c_str(), 0);
+    set(p, ids::master, 0.6f);
+    set(p, ids::osc1Shape, static_cast<float>(wave1));
+    set(p, ids::osc1Param, static_cast<float>(parameter));
+    set(p, ids::osc1Range, 0);
+    set(p, ids::osc1Option, 0);
+    set(p, ids::osc2Shape, static_cast<float>(wave2));
+    set(p, ids::osc2Param, 0);
+    set(p, ids::osc2Range, 0);
+    set(p, ids::osc2Option, static_cast<float>(detune));
+    set(p, ids::mixBalance, static_cast<float>(balance));
+    set(p, ids::mixSub, 0);
+    set(p, ids::mixNoise, 0);
+    set(p, ids::postMixer, 0);
+    set(p, ids::seqMode, 0);
+    set(p, "mod.row9.source", shruthi::MOD_SRC_ENV_2);
+    set(p, "mod.row9.destination", shruthi::MOD_DST_VCA);
+    set(p, "mod.row9.amount", 63);
+    set(p, ids::filterCutoff, cutoff);
+    set(p, ids::filterResonance, resonance);
+    set(p, ids::filterKeyTracking, 0);
+    set(p, ids::filterEnvDepth, 0);
+    set(p, ids::filterLfoDepth, 0);
+    set(p, ids::env2Attack, 2);
+    set(p, ids::env2Decay, 12);
+    set(p, ids::env2Sustain, 127);
+    set(p, ids::env2Release, 8);
+    set(p, ids::dspFxProgram, static_cast<float>(fx));
+}
+
+struct Render {
+    std::vector<float> audio, input;
+    std::vector<double> callbackUs;
+    int latency = 0;
+    Engine::CpuProfile native {};
+};
+
+void capture(void* data, const Engine::DebugBlockCapture& b)
+{
+    auto& x = *static_cast<std::vector<float>*>(data);
+    if (x.size() + static_cast<std::size_t>(b.samples) <= x.capacity())
+        x.insert(x.end(), b.analogInput, b.analogInput + b.samples);
+}
+
+Render run(Renderer mode, int first, int second, int balance, int parameter,
+           Quality quality, bool dual, int midi, float cutoff, float resonance,
+           int fx = 0, int detune = 0, bool exerciseLifecycle = false, bool pitchMatrix = false)
+{
+    auto processor = std::make_unique<SwaraXtAudioProcessor>(mode);
+    patch(*processor, first, second, balance, parameter, cutoff, resonance, fx, detune);
+    if (pitchMatrix)
+    {
+        set(*processor, "mod.row1.source", shruthi::MOD_SRC_PITCH_BEND);
+        set(*processor, "mod.row1.destination", shruthi::MOD_DST_VCO_1);
+        set(*processor, "mod.row1.amount", 32);
+    }
+    processor->setFilterQuality(quality);
+    processor->setExperimentalSvfEnabled(dual);
+    processor->prepareToPlay(rate, capacity);
+
+    Render result;
+    result.audio.reserve(rate * 2);
+    result.input.reserve(rate * 2);
+    result.callbackUs.reserve(rate * 2 / 32);
+    result.latency = processor->getLatencySamples();
+    auto& engine = processor->engineForTests();
+    engine.setDebugTapSink(&result.input, capture);
+    juce::AudioBuffer<float> audio(2, capacity);
+    juce::MidiBuffer messages;
+    messages.ensureSize(4096);
+    int position = 0;
+    int block = 0;
+    auto schedule = [&](int time, const juce::MidiMessage& msg) {
+        if (time >= position && time < position + audio.getNumSamples())
+            messages.addEvent(msg, time - position);
+    };
+    constexpr std::array<int, 4> sizes { 127, 32, 192, 65 };
+    while (position < rate * 2)
+    {
+        const int n = std::min(rate * 2 - position, sizes[block++ % sizes.size()]);
+        audio.setSize(2, n, false, false, true);
+        messages.clear();
+        schedule(0, juce::MidiMessage::noteOn(1, midi, static_cast<juce::uint8>(100)));
+        if (pitchMatrix)
+            schedule(rate / 2, juce::MidiMessage::pitchWheel(1, 16383));
+        if (exerciseLifecycle)
+        {
+            schedule(12000, juce::MidiMessage::controllerEvent(1, 120, 0));
+            schedule(36000, juce::MidiMessage::noteOn(1, midi + 1, static_cast<juce::uint8>(100)));
+            schedule(58000, juce::MidiMessage::noteOff(1, midi + 1));
+            if (position < 50000 && position + n >= 50000)
+            {
+                set(*processor, ids::osc1Param, 100);
+                processor->setExperimentalSvfEnabled(!dual);
+            }
+        }
+        else
+            schedule(3 * rate / 2, juce::MidiMessage::noteOff(1, midi));
+
+        const auto start = std::chrono::steady_clock::now();
+#if defined(_MSC_VER) && defined(_DEBUG)
+        inCallback = true;
+#endif
+        processor->processBlock(audio, messages);
+#if defined(_MSC_VER) && defined(_DEBUG)
+        inCallback = false;
+#endif
+        result.callbackUs.push_back(std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - start).count());
+        result.audio.insert(result.audio.end(), audio.getReadPointer(0),
+                            audio.getReadPointer(0) + n);
+        position += n;
+    }
+    engine.setDebugTapSink(nullptr, nullptr);
+    result.native = engine.cpuProfileForTests();
+    return result;
+}
+
+void emit(const fs::path& directory, const std::string& name, const Render& r)
+{
+    auto dump = [&](const char* label, const auto& v) {
+        std::ofstream out(directory / (name + label), std::ios::binary);
+        out.write(reinterpret_cast<const char*>(v.data()),
+                  static_cast<std::streamsize>(v.size() * sizeof(v[0])));
+        check(bool(out), "capture output written");
+    };
+    dump("-host.f32", r.audio);
+    dump("-native.f32", r.input);
+    dump("-callback.f64", r.callbackUs);
+    std::ofstream profile(directory / (name + "-native-profile.txt"));
+    profile << r.native.nativeBlocksRendered << ' ' << r.native.nativeVoiceNanoseconds << '\n';
+    check(bool(profile), "native voice profile written");
+}
+
+void testProcessor(const fs::path& directory)
+{
+    const auto original = run(Renderer::original, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
+    const auto hd = run(Renderer::hd, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
+    const auto belowByte = [](float sample) {
+        return sample != 0 && std::abs(sample) < 1.0f / 128.0f
+            && std::abs(sample * 128.0f - std::round(sample * 128.0f)) > 1e-4f;
+    };
+    check(std::none_of(original.input.begin(), original.input.end(), belowByte),
+          "Original analog input remains on the byte grid at unity post-mixer gain");
+    check(std::count_if(hd.input.begin(), hd.input.end(), belowByte) > 1000,
+          "HD delivers sub-byte signal information at the analog input");
+    check(hd.latency > 0 && original.latency == hd.latency, "renderer preserves reported latency");
+    const auto quiet = run(Renderer::hd, 0, 0, 0, 0, Quality::high, false, 60, 3000, 0);
+    const auto rejected = run(Renderer::hd, 4, 1, 0, 0, Quality::high, false, 60, 3000, 0);
+    check(!quiet.input.empty() && rms(quiet.input) == 0.0 && rms(quiet.audio) == 0.0,
+          "HD silence stays exact at the circuit and host output");
+    check(!rejected.input.empty() && rms(rejected.input) == 0.0 && rms(rejected.audio) == 0.0,
+          "unsupported combination does not substitute a voice");
+
+    for (const auto quality : { Quality::eco, Quality::normal, Quality::high })
+        for (const bool dual : { false, true })
+        {
+            auto sample = run(Renderer::hd, 2, 3, 42, 0, quality, dual, 45, 6000, 20, 0, 0, true);
+            check(sample.latency == hd.latency, "latency remains fixed across filter banks and qualities");
+            check(std::all_of(sample.audio.begin(), sample.audio.end(), [](float x) { return std::isfinite(x); }),
+                  "HD panic, wake, automation and bank switch remain finite");
+            auto segmentPeak = [&](int lo, int hi) {
+                return std::any_of(sample.audio.begin() + lo, sample.audio.begin() + hi,
+                                   [](float x) { return std::abs(x) > 0.005f; });
+            };
+            check(segmentPeak(1000, 11000) && segmentPeak(38000, 46000), "HD notes render before and after panic");
+            check(!segmentPeak(20000, 33000), "panic drains without stale HD sound");
+        }
+
+    const auto modulated = run(Renderer::hd, 1, 0, 0, 0, Quality::normal, false,
+                               69, 15000, 0, 0, 0, false, true);
+    auto cycles = [&](std::size_t start, std::size_t count) {
+        int result = 0;
+        for (auto i = start + 1; i < start + count; ++i)
+            if (modulated.input[i - 1] <= 0.0f && modulated.input[i] > 0.0f)
+                ++result;
+        return result;
+    };
+    if (modulated.input.size() >= 47000)
+    {
+        const double before = cycles(8000, 12000);
+        const double after = cycles(35000, 12000);
+        // Full bend is 127 in the signed source domain. A depth of 32 adds
+        // 4064 to the 14-bit destination, giving 1016 pitch units (128/semitone).
+        const double expectedRatio = std::exp2(1016.0 / (128.0 * 12.0));
+        check(before > 0.0 && std::abs(after / before - expectedRatio) < 0.035,
+              "firmware VCO modulation matrix controls the HD phase increment");
+    }
+    else
+        check(false, "VCO modulation capture covers both settled pitch windows");
+
+    if (directory.empty())
+        return;
+
+    fs::create_directories(directory);
+    emit(directory, "low-level-original", original);
+    emit(directory, "low-level-hd", hd);
+    for (const auto mode : { Renderer::original, Renderer::hd })
+    {
+        const std::string suffix = mode == Renderer::original ? "-original" : "-hd";
+        for (const auto note : { 36, 69, 108 })
+            for (const auto wave : { 1, 2, 3 })
+                emit(directory, "osc" + std::to_string(wave) + "-midi" + std::to_string(note) + suffix,
+                     run(mode, wave, 0, 0, 0, Quality::high, false, note, 15000, 0));
+        emit(directory, "resonant-bass" + suffix,
+             run(mode, 1, 2, 42, 20, Quality::high, false, 36, 1900, 44, 0, 8));
+        emit(directory, "subtractive" + suffix,
+             run(mode, 3, 1, 48, 37, Quality::high, false, 60, 4800, 30, 0, 13));
+        emit(directory, "fx-on" + suffix,
+             run(mode, 1, 2, 42, 20, Quality::high, false, 36, 1900, 44, 5, 8));
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    testOscillator();
+    testTransport();
+#if defined(_MSC_VER) && defined(_DEBUG)
+    const auto previous = _CrtSetAllocHook(countHeapOperations);
+#endif
+    testProcessor(argc == 2 ? fs::path(argv[1]) : fs::path());
+#if defined(_MSC_VER) && defined(_DEBUG)
+    _CrtSetAllocHook(previous);
+    std::printf("Callback heap operations: %zu\n", heapOperations);
+    check(heapOperations == 0, "no Debug CRT heap changes in processBlock");
+#endif
+    std::printf("HD synthesis regressions: %d failures\n", failures);
+    return failures == 0 ? 0 : 1;
+}
