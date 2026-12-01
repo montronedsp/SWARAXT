@@ -284,6 +284,19 @@ class ReviewedWindowsSourceCompatibilityTests(unittest.TestCase):
         for relative in ('Source/Engine/PatchBridge.cpp', 'Tests/Support/CurrentRenderContract.h'):
             policy.checked_fixture(SOURCE, relative, package['fixtures'][relative])
 
+    def test_hd_layout_fixture_is_checked(self):
+        relative = 'Source/Plugin/SwaraXtParameterLayout.cpp'
+        expected = policy.load_package(SOURCE)['fixtures'][relative]
+        data = (SOURCE / relative).read_bytes()
+        self.assertEqual(policy.checked_fixture(SOURCE, relative, expected), data)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes(data + b'\n')
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                policy.checked_fixture(root, relative, expected)
+
     def test_unapproved_patch_bridge_edit_is_rejected(self):
         relative = 'Source/Engine/PatchBridge.cpp'
         expected = policy.PATCH_BRIDGE_HISTORICAL_SHA256

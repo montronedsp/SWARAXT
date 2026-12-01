@@ -242,7 +242,7 @@ class GateReportTests(unittest.TestCase):
                 'after_sha256': PLUGINVAL_AFTER, 'compiler_portability': PLUGINVAL_PORTABILITY,
                 'binary_sha256': 'a' * 64,
             }
-            (directory / 'pluginval.log').write_text('Num plugins found: 1\nStrictness level: 10\nv1.4.0\nSUCCESS\n')
+            (directory / 'pluginval.log').write_text('Num plugins found: 1\nStrictness level: 10\nv1.4.1\nSUCCESS\n')
             (directory / 'validator-extensive.log').write_text('Result: 100 tests passed, 0 tests failed\n')
         (reference / 'manifest.json').write_text(json.dumps(data['native_audio_reference']))
         data['native_audio_reference_manifest_sha256'] = sha(reference / 'manifest.json')
@@ -703,6 +703,18 @@ class ReviewedSourceCompatibilityTests(unittest.TestCase):
     def test_current_render_contract_wrong_historical_hash_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, 'checksum'):
             current.checked_file(self.source, self.CONTRACT, '0' * 64)
+
+    def test_hd_layout_append_reverses_to_the_sealed_fixture(self):
+        relative = current.HD_LAYOUT_FILE
+        data = (self.source / relative).read_bytes()
+        historical = current.checked_file(
+            self.source, relative, current.HD_LAYOUT_HISTORICAL_SHA256)
+        self.assertEqual(current.digest(historical), current.HD_LAYOUT_HISTORICAL_SHA256)
+
+        for changed in (data + b'\n', data.replace(b'"HD Synthesis", true', b'"HD Synthesis", false')):
+            self._write(relative, changed)
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                current.checked_file(self.root, relative, current.HD_LAYOUT_HISTORICAL_SHA256)
 
     def test_one_changed_source_byte_is_rejected(self):
         data = bytearray((self.source / self.PATCH).read_bytes())

@@ -100,9 +100,34 @@ def safe_bytes(root, relative):
         os.close(fd)
 
 
+HD_LAYOUT_FILE = 'Source/Plugin/SwaraXtParameterLayout.cpp'
+HD_LAYOUT_HISTORICAL_SHA256 = '153216cba505a7ca18605832820d156efa0862300a05076a24c5e55e8d158c44'
+HD_LAYOUT_R05_SHA256 = 'ab614c6e86e37024cf6e35338baebecc1ccc049f23a0919236d214cf8168e13f'
+
+
+def historical_hd_layout(relative, data, expected):
+    """Authenticate the exact R05 parameter append against the sealed layout."""
+    if relative != HD_LAYOUT_FILE or expected != HD_LAYOUT_HISTORICAL_SHA256:
+        return None
+    data = data.replace(b'\r\n', b'\n')
+    if digest(data) != HD_LAYOUT_R05_SHA256:
+        return None
+    append = (b'    params.push_back(std::make_unique<CanonicalBooleanParameter>(\n'
+              b'        juce::ParameterID { IDs::synthesisHd, 3 }, "HD Synthesis", true,\n'
+              b'        juce::AudioParameterBoolAttributes{}.withAutomatable(false)));\n')
+    if data.count(append) == 1:
+        historical = data.replace(append, b'', 1)
+        if digest(historical) == expected:
+            return historical
+    return None
+
+
 def checked_file(root, relative, expected):
     data = safe_bytes(root, relative)
     if not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected) or digest(data) != expected:
+        historical = historical_hd_layout(relative, data, expected)
+        if historical is not None:
+            return historical
         if (relative == 'Source/Engine/PatchBridge.cpp'
                 and expected == PATCH_BRIDGE_HISTORICAL_SHA256
                 and digest(data) == PATCH_BRIDGE_CURRENT_SHA256):
