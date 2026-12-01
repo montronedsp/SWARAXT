@@ -200,7 +200,8 @@ SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer render
     engine_.bindSequenceState(sequenceState_);
     apvts_.addParameterListener(swaraxt::IDs::arpPattern, this);
     // Preset values only — engine reset happens in prepareToPlay().
-    loadFactoryPreset(0);
+    // Pulse Lead uses only supported HD sources. Saw Bass requires the sub oscillator.
+    loadFactoryPreset(renderer == avrlib_hd::SynthesisRenderer::hd ? 1 : 0);
 }
 
 const juce::String SwaraXtAudioProcessor::getName() const

@@ -295,6 +295,30 @@ void emit(const fs::path& directory, const std::string& name, const Render& r)
     check(bool(profile), "native voice profile written");
 }
 
+void testStartupAudio()
+{
+    auto original = std::make_unique<SwaraXtAudioProcessor>();
+    check(original->getCurrentProgram() == 0, "Original still starts on Saw Bass");
+
+    auto hd = std::make_unique<SwaraXtAudioProcessor>(Renderer::hd);
+    hd->prepareToPlay(rate, capacity);
+    juce::AudioBuffer<float> audio(2, capacity);
+    juce::MidiBuffer midi;
+    midi.ensureSize(4096);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    float peak = 0.0f;
+    for (int i = 0; i < 80; ++i)
+    {
+        hd->processBlock(audio, midi);
+        peak = std::max(peak, audio.getMagnitude(0, capacity));
+        midi.clear();
+    }
+    std::printf("Fresh HD instance: factory program %d, MIDI 60 peak %.9f\n",
+                hd->getCurrentProgram(), static_cast<double>(peak));
+    check(hd->getCurrentProgram() == 1, "HD starts on the compatible Pulse Lead factory patch");
+    check(peak > 0.005f, "a fresh HD instance renders audible audio without editing its patch");
+}
+
 void testProcessor(const fs::path& directory)
 {
     const auto original = run(Renderer::original, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
@@ -381,6 +405,7 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     testOscillator();
     testTransport();
+    testStartupAudio();
 #if defined(_MSC_VER) && defined(_DEBUG)
     const auto previous = _CrtSetAllocHook(countHeapOperations);
 #endif

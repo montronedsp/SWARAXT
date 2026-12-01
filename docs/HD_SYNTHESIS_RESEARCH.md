@@ -98,7 +98,10 @@ similar optimization to HD. This branch uses released lifecycle behavior.
 Unsupported combinations mute the whole native input block. The
 firmware control transaction and existing analog tails continue. A preset
 that activates an unsupported shape, non-SUM operation, sub/transient or
-noise may therefore produce silence. To audition, select Saw, Square/PWM,
+noise may therefore produce silence. Fresh HD instances start on the
+existing Pulse Lead factory patch. Select Pulse Lead from the preset menu
+if a saved project opens on an unsupported sound. For a custom audition,
+select Saw, Square/PWM,
 Triangle or None for both oscillators, select SUM, set sub and noise to
 zero, and disable matrix sends to sub and noise. Start with FX Off.
 
