@@ -17,14 +17,17 @@
 // RNG lockstep: both the avrlib::Random (classic) and the avrlib_hd::Random
 // are seeded with the same value. The classic voice consumes exactly:
 //   - 2 bytes in Voice::NoteOn ([[trigger]]) for the two oscillator resets,
-//   - 1 byte per ProcessBlock for the mixer noise.
+//   - 1 byte per mixer pass, which runs for nonzero VCA.
 // HdVoice consumes the same bytes in the same order, so the two RNG streams
 // stay in lockstep for the whole run. The LFO S&H waveform is not exercised
 // here (it would advance the RNG from the LFO, which is explicitly out of
 // scope for the voice parity -- the LFO sources are injected directly).
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <cstring>
 
 #include "avrlib/random.h"
@@ -236,6 +239,136 @@ struct VoiceHarness {
     }
   }
 };
+
+// Shruthi 56bfe78, shruthi/voice.cc:519–532. Derive the closed transaction
+// from the published bytes and modulator history, independently of parity.
+void testFirmwareClosedVcaTransaction() {
+  VoiceHarness harness;
+  harness.init();
+  auto* voice = harness.runtime.part.mutable_voice();
+  auto* patch = harness.runtime.part.mutable_patch();
+  patch->osc[0] = {shruthi::WAVEFORM_SAW, 37, 0, shruthi::OP_SUM};
+  patch->osc[1] = {shruthi::WAVEFORM_TRIANGLE, 51, 0, 0};
+  patch->mix_balance = 25;
+  patch->mix_noise = 32;
+  patch->mix_sub_osc = 40;
+  for (auto& row : patch->modulation_matrix.modulation) {
+    row.amount = 0;
+  }
+  patch->modulation_matrix.modulation[0] =
+      {shruthi::MOD_SRC_CC_A, shruthi::MOD_DST_VCA, 63};
+  mirrorPatch(harness.runtime.part, &harness.hd_patch);
+
+  // The matrix maps CC source 2 to VCA 1 with base volume 255.
+  voice->set_volume(255);
+  harness.hd_voice.set_volume(255);
+  harness.noteOn(59 << 7, 100, 0, true);
+  std::array<uint8_t, shruthi::kAudioBlockSize> prior_osc1{};
+  std::array<uint8_t, shruthi::kAudioBlockSize> prior_osc2{};
+  for (int block = 0; block != 6; ++block) {
+    const bool closed = block >= 1 && block <= 4;
+    const uint8_t level = closed ? 0 : 2;
+    voice->set_modulation_source(shruthi::MOD_SRC_CC_A, level);
+    harness.hd_voice.set_modulation_source(avrlib_hd::kModSourceCcA, level);
+    const auto previous_seed = harness.runtime.random.state();
+    const auto next_seed = static_cast<uint16_t>(
+        (previous_seed >> 1) ^ ((previous_seed & 1u) ? 0xb400u : 0u));
+    harness.processBlock(block);
+    expect(voice->vca() == (closed ? 0 : 1), "fixture controls final VCA byte");
+    expect(harness.hd_voice.modulation_destination(avrlib_hd::kModDestVca) ==
+               voice->vca(), "HD fixture controls final VCA byte");
+    const auto expected_seed = closed ? previous_seed : next_seed;
+    expect(harness.runtime.random.state() == expected_seed &&
+               harness.hd_random.state() == expected_seed,
+           "zero VCA skips the mixer RNG draw");
+    const auto neutral = std::all_of(
+        std::begin(harness.classic_out), std::end(harness.classic_out),
+        [](uint8_t sample) { return sample == 128; });
+    expect(neutral == closed, "exactly 40 neutral PWM bytes only at VCA zero");
+    const auto* osc1 = voice->debug_osc1_buffer();
+    const auto* osc2 = voice->debug_osc2_buffer();
+    expect(!std::equal(prior_osc1.begin(), prior_osc1.end(), osc1) &&
+               !std::equal(prior_osc2.begin(), prior_osc2.end(), osc2),
+           "both primary oscillators advance through VCA closure");
+    expect(std::equal(harness.hd_voice.osc1_buffer(),
+                      harness.hd_voice.osc1_buffer() + prior_osc1.size(), osc1) &&
+               std::equal(harness.hd_voice.osc2_buffer(),
+                          harness.hd_voice.osc2_buffer() + prior_osc2.size(), osc2),
+           "both voice paths render the same pre-mix buffers");
+    if (block >= 2) {
+      expect(voice->modulation_source(shruthi::MOD_SRC_AUDIO) == prior_osc1.front() &&
+                 harness.hd_voice.modulation_source(avrlib_hd::kModSourceAudio) ==
+                     prior_osc1.front(),
+             "audio modulation samples the preceding closed block's pre-mix byte");
+    }
+    std::copy_n(osc1, prior_osc1.size(), prior_osc1.begin());
+    std::copy_n(osc2, prior_osc2.size(), prior_osc2.begin());
+  }
+}
+
+// Compare reopening against an independent timeline that omits all muted
+// mixer work. Silent primary oscillators and fixed pitch remove differences
+// from their continued phase advancement in the full transaction.
+void testFirmwareClosedVcaPausesMixer() {
+  struct MixerCase {
+    const char* message;
+    uint8_t shape;
+    uint8_t sub;
+    uint8_t noise;
+  };
+  const MixerCase cases[] = {
+    {"sub oscillator resumes paused phase", shruthi::WAVEFORM_SUB_OSC_SQUARE_1, 55, 0},
+    {"pending transient resumes paused state", shruthi::WAVEFORM_SUB_OSC_GLITCH, 55, 0},
+    {"mixer noise resumes paused RNG", shruthi::WAVEFORM_SUB_OSC_SQUARE_1, 0, 55}
+  };
+  const auto set_volume = [](VoiceHarness& harness, uint8_t volume) {
+    harness.runtime.part.mutable_voice()->set_volume(volume);
+    harness.hd_voice.set_volume(volume);
+  };
+  for (const auto& fixture : cases) {
+    VoiceHarness full;
+    VoiceHarness mixer_oracle;
+    for (auto* harness : {&full, &mixer_oracle}) {
+      harness->init();
+      auto* patch = harness->runtime.part.mutable_patch();
+      patch->osc[0] = {0, 0, 0, shruthi::OP_SUM};
+      patch->osc[1] = {0, 0, 0, 0};
+      patch->mix_balance = 0;
+      patch->mix_sub_osc_shape = fixture.shape;
+      patch->mix_sub_osc = fixture.sub;
+      patch->mix_noise = fixture.noise;
+      for (auto& row : patch->modulation_matrix.modulation) {
+        row.amount = 0;
+      }
+      mirrorPatch(harness->runtime.part, &harness->hd_patch);
+      set_volume(*harness, 255);
+      harness->noteOn(44 << 7, 100, 0, true);
+      harness->processBlock(0);
+    }
+    set_volume(full, 0);
+    for (int block = 1; block <= 9; ++block) {
+      if (block == 2) {
+        full.noteOff();
+        mixer_oracle.noteOff();
+      }
+      if (block == 3) {
+        full.noteOn(44 << 7, 100, 0, true);
+        mixer_oracle.noteOn(44 << 7, 100, 0, true);
+      }
+      full.processBlock(block);
+    }
+    set_volume(full, 255);
+    for (int block = 10; block != 13; ++block) {
+      full.processBlock(block);
+      mixer_oracle.processBlock(block);
+      expect(std::equal(std::begin(full.classic_out), std::end(full.classic_out),
+                        mixer_oracle.classic_out), fixture.message);
+      expect(std::equal(full.hd_voice.output_buffer(),
+                        full.hd_voice.output_buffer() + shruthi::kAudioBlockSize,
+                        mixer_oracle.hd_voice.output_buffer()), fixture.message);
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Scenario: a plain patch, no mod matrix, note on + a few blocks.
@@ -546,6 +679,8 @@ void testLongRenderStress() {
 }  // namespace
 
 int main() {
+  testFirmwareClosedVcaTransaction();
+  testFirmwareClosedVcaPausesMixer();
   testBasicNote();
   testMixerOperators();
   testModulatedCutoff();
