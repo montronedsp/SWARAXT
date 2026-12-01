@@ -796,6 +796,9 @@ swaraxt_add_plugin_console_test(SwaraXTOutputConditioningCapture DcAudit/OutputC
 target_compile_definitions(SwaraXTOutputConditioningCapture PRIVATE SWARAXT_ENABLE_DC_AUDIT_TAPS=1
     SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
 swaraxt_enable_warnings_as_errors(SwaraXTOutputConditioningCapture)
+add_test(NAME SwaraXTClassicResonancePwmTests
+    COMMAND SwaraXTOutputConditioningCapture classic-resonance-contract)
+set_property(GLOBAL APPEND PROPERTY SWARAXT_CONSOLE_TEST_TARGETS SwaraXTOutputConditioningCapture)
 
 add_executable(SwaraXTHostSrcTests Architecture/HostSrcTests.cpp)
 target_include_directories(SwaraXTHostSrcTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")

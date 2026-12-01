@@ -840,7 +840,9 @@ void SwaraXtEngine::updateFilterFromShruthi()
 
     SwaraXtFilterParams p;
     p.cutoffHz = juce::jlimit(10.0f, 20000.0f, nativeCutoffHz);
-    p.resonance = static_cast<float>(voice.resonance()) / 255.0f;
+    // Normal 4-Pole Mission firmware sends the high byte of the PWM product.
+    const auto resonancePwm = (static_cast<std::uint32_t>(voice.resonance()) * 92u) >> 8u;
+    p.resonance = static_cast<float>(resonancePwm) / 255.0f;
     p.keyTrack = 0.0f;
     p.matrixCutoffOctaves = trackingTrim;
     p.noteNumber = controlNote;

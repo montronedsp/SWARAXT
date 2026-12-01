@@ -90,12 +90,59 @@ struct Scenario {
     double rate = 48000.0;
     bool panic = false;
     bool nativeCapture = false;
+    int quality = -1;
+    float resonance = -1.0f;
+    bool sweepResonance = false;
 };
 
 void setParam(SwaraXtAudioProcessor& processor, const char* id, float value) {
     auto* parameter = processor.getApvts().getParameter(id);
     if (!parameter) throw std::runtime_error(id);
     parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+}
+
+void clearResonanceRoutes(SwaraXtAudioProcessor& processor) {
+    const auto& parameters = processor.getApvts();
+    for (int row = 1; row <= 12; ++row) {
+        const auto prefix = "mod.row" + std::to_string(row) + ".";
+        if (parameters.getRawParameterValue(prefix + "destination")->load()
+            == shruthi::MOD_DST_FILTER_RESONANCE)
+            setParam(processor, (prefix + "amount").c_str(), 0.0f);
+    }
+}
+
+void verifyClassicResonancePwm() {
+    auto processor = std::make_unique<SwaraXtAudioProcessor>();
+    clearResonanceRoutes(*processor);
+    setParam(*processor, IDs::seqMode, 0.0f);
+    setParam(*processor, "mod.row1.source", shruthi::MOD_SRC_VALUE_32);
+    setParam(*processor, "mod.row1.destination", shruthi::MOD_DST_FILTER_RESONANCE);
+    processor->prepareToPlay(48000.0, blockSize);
+    auto& engine = processor->engineForTests();
+    int observed = -1;
+    engine.setDebugTapSink(&observed, [](void* context, const SwaraXtEngine::DebugBlockCapture& capture) {
+        *static_cast<int*>(context) = capture.resonance;
+    });
+    juce::AudioBuffer<float> audio(2, blockSize);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+    // Pinned firmware calls U8U8MulShift8(resonance, 92) in normal 4PM mode.
+    // AVR MUL puts the high product byte in r1. Advance that exact product
+    // independently by repeated addition and extract the quotient by 256.
+    unsigned avrProduct = 0;
+    for (int raw = 0; raw < 256; ++raw, avrProduct += 92) {
+        setParam(*processor, IDs::filterResonance, static_cast<float>(raw / 4) / 63.0f);
+        setParam(*processor, "mod.row1.amount", static_cast<float>(2 * (raw % 4)));
+        processor->processBlock(audio, midi);
+        midi.clear();
+        if (observed != raw)
+            throw std::runtime_error("firmware fixture did not produce byte " + std::to_string(raw));
+        const auto target = engine.filter().paramsForTests().resonance;
+        if (target != static_cast<float>(avrProduct / 256u) / 255.0f)
+            throw std::runtime_error("Classic target differs from the AVR high byte at " + std::to_string(raw));
+    }
+    engine.setDebugTapSink(nullptr, nullptr);
+    std::puts("Classic firmware resonance PWM: 256/256 raw byte targets match the AVR high byte");
 }
 
 void writeBytes(std::ofstream& file, const void* data, size_t bytes) {
@@ -129,6 +176,12 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
         processor->setExperimentalSvfMode2(modes[s.mode2]);
         processor->setExperimentalSvfEnabled(true);
     }
+    if (s.quality >= 0)
+        processor->setFilterQuality(static_cast<FilterQuality>(s.quality));
+    if (s.resonance >= 0.0f) {
+        clearResonanceRoutes(*processor);
+        setParam(*processor, IDs::filterResonance, s.resonance);
+    }
     const auto actual = [&](const char* id) { return processor->getApvts().getRawParameterValue(id)->load(); };
     Transport transport;
     transport.rate = s.rate;
@@ -157,6 +210,10 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
     const int end = secondOff + blockAt(5.0);
     for (int b = 0; b < end; ++b) {
         midi.clear();
+        if (s.sweepResonance && b >= on && b < off) {
+            const int position = 9 * (b - on) / (off - on);
+            setParam(*processor, IDs::filterResonance, static_cast<float>(position) / 8.0f);
+        }
         if (b == on || b == retrigger)
             midi.addEvent(juce::MidiMessage::noteOn(1, s.note, static_cast<juce::uint8>(s.velocity)), 0);
         if (b == off || b == secondOff)
@@ -200,7 +257,11 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     try {
-        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst> <sustain seconds> <release seconds>");
+        if (argc == 2 && std::string(argv[1]) == "classic-resonance-contract") {
+            verifyClassicResonancePwm();
+            return 0;
+        }
+        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst|classic-resonance> <sustain seconds> <release seconds>");
         const fs::path out = argv[1];
         const std::string mode = argv[2];
         const int sustain = std::stoi(argv[3]);
@@ -262,6 +323,24 @@ int main(int argc, char** argv) {
                     s.effect = effect;
                     render(s, sustain, release, out, manifest);
                 }
+        } else if (mode == "classic-resonance") {
+            for (int quality = 0; quality < 3; ++quality) {
+                for (int strength : {0, 25, 50, 75, 100}) {
+                    Scenario s;
+                    s.name = "quality-" + std::to_string(quality) + "-res-" + std::to_string(strength);
+                    s.quality = quality;
+                    s.resonance = static_cast<float>(strength) / 100.0f;
+                    s.effect = 0;
+                    render(s, sustain, release, out, manifest);
+                }
+                Scenario sweep;
+                sweep.name = "quality-" + std::to_string(quality) + "-sweep";
+                sweep.quality = quality;
+                sweep.resonance = 0.0f;
+                sweep.sweepResonance = true;
+                sweep.effect = 0;
+                render(sweep, sustain, release, out, manifest);
+            }
         } else if (mode == "worst") {
             for (int effect : {1, 2, 3, 8, 10}) {
                 for (double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
