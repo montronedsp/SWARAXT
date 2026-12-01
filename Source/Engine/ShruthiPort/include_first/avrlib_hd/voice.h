@@ -30,6 +30,7 @@
 #include "avrlib_hd/oscillator.h"
 #include "avrlib_hd/random.h"
 #include "avrlib_hd/research_renderer.h"
+#include "avrlib_hd/research_advanced.h"
 #include "avrlib_hd/sub_oscillator.h"
 #include "avrlib_hd/transient_generator.h"
 #include "avrlib_hd/types.h"
@@ -186,6 +187,9 @@ class HdVoice {
                                ? size
                                : HdOscillator::kUserWavetableSize;
       std::memcpy(user_wavetable_, data, copy_size);
+      for (auto& oscillator : research_osc_) {
+        oscillator.InvalidateWavetables();
+      }
     }
   }
 
@@ -297,6 +301,9 @@ class HdVoice {
   void set_user_wavetable(uint8_t* wt) {
     osc_[0].set_user_wavetable(wt);
     osc_[1].set_user_wavetable(wt);
+    for (auto& oscillator : research_osc_) {
+      oscillator.InvalidateWavetables();
+    }
   }
 
   uint8_t modulation_source(uint8_t i) const { return modulation_sources_[i]; }
@@ -333,6 +340,10 @@ class HdVoice {
     renderer_ = renderer;
     for (auto& oscillator : research_osc_) {
       oscillator.Reset();
+    }
+    if (renderer == SynthesisRenderer::hd) {
+      advanced_osc_[0].Reset(0x9e3779b9u);
+      advanced_osc_[1].Reset(0x85ebca77u);
     }
     research_audio_source_ = 128;
   }
@@ -763,12 +774,22 @@ class HdVoice {
 
       if (renderer_ == SynthesisRenderer::hd) {
         const auto shape = patch.osc[i].shape;
-        const auto wave = shape <= kRealTriangle
-            ? static_cast<ResearchOscillator::Wave>(shape)
-            : ResearchOscillator::Wave::silence;
         const auto parameter = U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestPwm1 + i]));
-        research_osc_[i].Render(wave, increment, parameter, kAudioBlockSize,
-                                i == 0 ? osc1_scratch_ : osc2_scratch_);
+        auto* output = i == 0 ? osc1_scratch_ : osc2_scratch_;
+        if (ResearchAdvancedOscillator::Supports(shape)) {
+          advanced_osc_[i].Render(shape, parameter, secondary_for_research(patch.osc[i].range),
+                                  osc_[i].research_tables(), increment, research_osc_[i],
+                                  kAudioBlockSize, output);
+        } else if (IsResearchWavetable(shape)) {
+          advanced_osc_[i].LeaveNonlinear();
+          RenderResearchWavetable(i, shape, parameter, increment, output);
+        } else {
+          advanced_osc_[i].LeaveNonlinear();
+          const auto wave = shape <= kRealTriangle
+              ? static_cast<ResearchOscillator::Wave>(shape)
+              : ResearchOscillator::Wave::silence;
+          research_osc_[i].Render(wave, increment, parameter, kAudioBlockSize, output);
+        }
         continue;
       }
 
@@ -810,6 +831,50 @@ class HdVoice {
   // =========================================================================
   // RenderMixer: ops, sub, transient, bitcrush, noise, output.
   // =========================================================================
+  static bool IsResearchWavetable(uint8_t shape) noexcept {
+    return (shape >= kRealWavetable1 && shape <= kRealWavetableUser)
+        || (shape >= kRealWavetable9 && shape <= kRealWavetable9 + 9);
+  }
+
+  static uint8_t secondary_for_research(int8_t range) noexcept {
+    return static_cast<uint8_t>(std::clamp(static_cast<int>(range), -24, 24) + 24);
+  }
+
+  static bool IsResearchShapeSupported(uint8_t shape) noexcept {
+    return shape <= kRealTriangle || IsResearchWavetable(shape) || ResearchAdvancedOscillator::Supports(shape);
+  }
+
+  void RenderResearchWavetable(int oscillator, uint8_t shape, uint8_t parameter,
+                               uint32_t increment, float* output) noexcept {
+    constexpr int stride = 129;
+    const uint8_t* a = nullptr;
+    const uint8_t* b = nullptr;
+    uint8_t balance = 0;
+    if (shape == kRealWavetableUser) {
+      const auto* user = osc_[oscillator].research_user_wavetable();
+      if (user != nullptr) {
+        const auto frame = parameter >> 4;
+        a = user + frame * stride;
+        b = frame < HdOscillator::kUserWavetableSize / stride - 1 ? a + stride : a;
+        balance = static_cast<uint8_t>((parameter & 15u) << 4);
+      }
+    } else {
+      const auto& tables = osc_[oscillator].research_tables();
+      if (tables.waves != nullptr && tables.wavetables != nullptr) {
+        const auto bank = shape >= kRealWavetable9 ? shape - kRealWavetable9 + 8
+                                                 : shape - kRealWavetable1;
+        const auto* definition = tables.wavetables + 18 * bank;
+        const auto position = static_cast<unsigned>(parameter) * 2u * definition[0];
+        const auto index = position >> 8;
+        a = tables.waves + definition[1 + index] * stride;
+        b = tables.waves + definition[2 + index] * stride;
+        balance = static_cast<uint8_t>(position);
+      }
+    }
+    research_osc_[oscillator].RenderWavetable(a, b, balance * (1.0f / 256.0f),
+                                              increment, kAudioBlockSize, output);
+  }
+
   void RenderResearchMixer(const HdVoicePatch& patch) noexcept {
     // Preserve the control RNG cadence of the supported Original combinations.
     if (random_ != nullptr) {
@@ -817,7 +882,7 @@ class HdVoice {
     }
     // Reject the whole audio block when an unsupported source or operator
     // is active. Continue the firmware control transaction and oscillator phase.
-    if (patch.osc[0].shape > kRealTriangle || patch.osc[1].shape > kRealTriangle
+    if (!IsResearchShapeSupported(patch.osc[0].shape) || !IsResearchShapeSupported(patch.osc[1].shape)
         || patch.osc[0].option != kMixOpSum
         || U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestMixSubOsc])) != 0
         || S16ShiftRight8(dst_[kModDestMixNoise]) != 0) {
@@ -1008,6 +1073,7 @@ class HdVoice {
   uint8_t user_wavetable_[HdOscillator::kUserWavetableSize + 1]{};
 
   ResearchOscillator research_osc_[2] {};
+  ResearchAdvancedOscillator advanced_osc_[2] {};
   float research_output_[kAudioBlockSize] {};
   uint8_t research_audio_source_ = 128;
   SynthesisRenderer renderer_ = SynthesisRenderer::original;

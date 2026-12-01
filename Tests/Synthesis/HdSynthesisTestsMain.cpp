@@ -133,6 +133,71 @@ void testOscillator()
     check(first == split, "phase is independent of render block partition");
 }
 
+void testWavetableOracle()
+{
+    std::array<uint8_t, 129> triangle {}, constant {};
+    constant.fill(160);
+    for (int i = 0; i <= 128; ++i)
+        triangle[i] = static_cast<uint8_t>(64 + 2 * std::min(i, 128 - i));
+
+    Oscillator oscillator;
+    constexpr int n = 64;
+    std::array<float, n> result {};
+    // 1/8 cycle per sample leaves the fundamental and third harmonic
+    // of this triangle. Its fourth harmonic is zero even without taper.
+    oscillator.RenderWavetable(triangle.data(), constant.data(), 0.25f, 1u << 21,
+                              n, result.data());
+    for (int i = 0; i < n; ++i)
+    {
+        const double angle = (i + 1) * pi / 4;
+        const double expected = 0.25 * 0.25 - 0.75 * 4 / (pi * pi)
+            * (std::cos(angle) + std::cos(3 * angle) / 9);
+        check(std::abs(result[i] - expected) < 3e-8,
+              "band-limited wavetable agrees with an analytical piecewise-linear triangle");
+    }
+}
+
+void testFmAliasing()
+{
+    constexpr int n = 256;
+    constexpr int fundamental = 47;
+    constexpr int aliasBin = n - 4 * fundamental;
+    constexpr uint32_t increment = fundamental * (1u << 24) / n;
+    constexpr int parameter = 127;
+    std::array<uint16_t, 25> ratios {};
+    ratios.fill(768);  // Carrier and modulator at the documented 1:3 ratio.
+    avrlib_hd::OscillatorTables tables {};
+    tables.fm_frequency_ratios = ratios.data();
+    avrlib_hd::ResearchAdvancedOscillator fm;
+    Oscillator oscillator;
+    std::array<float, n * 2> filtered {}, naive {};
+    for (int i = 0; i < n * 2; i += 40)
+        fm.Render(avrlib_hd::kRealFm, parameter, 24, tables, increment, oscillator,
+                  std::min(40, n * 2 - i), filtered.data() + i);
+    for (int i = 0; i < n * 2; ++i)
+    {
+        const double angle = 2 * pi * fundamental * (i + 1) / n;
+        naive[i] = static_cast<float>(std::sin(angle + 2 * pi * parameter / 256
+                  * (1 + std::sin(3 * angle))));
+    }
+    const auto amplitude = [](const auto& data, int bin) {
+        double real = 0.0, imag = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double angle = 2 * pi * bin * i / n;
+            real += data[n + i] * std::cos(angle);
+            imag += data[n + i] * std::sin(angle);
+        }
+        return 2 * std::hypot(real, imag) / n;
+    };
+    const auto originalAlias = amplitude(naive, aliasBin);
+    const auto hdAlias = amplitude(filtered, aliasBin);
+    std::printf("FM 1:3 coherent first upper-sideband alias: native %.9g, HD %.9g\n",
+                originalAlias, hdAlias);
+    check(originalAlias > 0.1 && hdAlias < 0.001 && amplitude(filtered, fundamental) > 0.2,
+          "local FM band-limiting rejects the aliased upper sideband and retains the carrier");
+}
+
 void testClosedVcaTransaction()
 {
     std::array<uint16_t, 97> incrementTable {};
@@ -263,10 +328,12 @@ void capture(void* data, const Engine::DebugBlockCapture& b)
 
 Render run(Renderer mode, int first, int second, int balance, int parameter,
            Quality quality, bool dual, int midi, float cutoff, float resonance,
-           int fx = 0, int detune = 0, bool exerciseLifecycle = false, bool pitchMatrix = false)
+           int fx = 0, int detune = 0, bool exerciseLifecycle = false, bool pitchMatrix = false,
+           int length = rate * 2, int mixer = 0)
 {
     auto processor = std::make_unique<SwaraXtAudioProcessor>(mode);
     patch(*processor, first, second, balance, parameter, cutoff, resonance, fx, detune);
+    set(*processor, ids::osc1Option, static_cast<float>(mixer));
     if (pitchMatrix)
     {
         set(*processor, "mod.row1.source", shruthi::MOD_SRC_PITCH_BEND);
@@ -294,9 +361,9 @@ Render run(Renderer mode, int first, int second, int balance, int parameter,
             messages.addEvent(msg, time - position);
     };
     constexpr std::array<int, 4> sizes { 127, 32, 192, 65 };
-    while (position < rate * 2)
+    while (position < length)
     {
-        const int n = std::min(rate * 2 - position, sizes[block++ % sizes.size()]);
+        const int n = std::min(length - position, sizes[block++ % sizes.size()]);
         audio.setSize(2, n, false, false, true);
         messages.clear();
         schedule(0, juce::MidiMessage::noteOn(1, midi, static_cast<juce::uint8>(100)));
@@ -375,6 +442,26 @@ void testStartupAudio()
     check(peak > 0.005f, "a fresh HD instance renders audible audio without editing its patch");
 }
 
+void testShapeMatrix()
+{
+    for (int shape = 0; shape <= 34; ++shape)
+        for (int note : { 36, 69, 105, 127 })
+            for (int parameter : { 0, 127 })
+            {
+                const auto rendered = run(Renderer::hd, shape, 0, 0, parameter, Quality::eco, false,
+                                          note, 15000, 0, 0, 0, false, false, rate / 6);
+                const auto& input = rendered.input;
+                const auto valid = !input.empty() && std::all_of(input.begin(), input.end(),
+                    [](float value) { return std::isfinite(value) && std::abs(value) < 4.0f; });
+                const auto level = input.empty() ? 0.0 : rms(input);
+                const bool expectedLevel = shape == 0 ? level == 0.0 : level > 1e-5;
+                if (!valid || !expectedLevel)
+                    std::fprintf(stderr, "Shape %d MIDI %d parameter %d native RMS %.9f\n",
+                                 shape, note, parameter, level);
+                check(valid && expectedLevel, "admitted primary shape reaches the analog input");
+            }
+}
+
 void testProcessor(const fs::path& directory)
 {
     const auto original = run(Renderer::original, 0, 1, 2, 0, Quality::high, false, 69, 15000, 0);
@@ -389,7 +476,8 @@ void testProcessor(const fs::path& directory)
           "HD delivers sub-byte signal information at the analog input");
     check(hd.latency > 0 && original.latency == hd.latency, "renderer preserves reported latency");
     const auto quiet = run(Renderer::hd, 0, 0, 0, 0, Quality::high, false, 60, 3000, 0);
-    const auto rejected = run(Renderer::hd, 4, 1, 0, 0, Quality::high, false, 60, 3000, 0);
+    const auto rejected = run(Renderer::hd, 1, 1, 0, 0, Quality::high, false, 60, 3000, 0,
+                              0, 0, false, false, rate / 4, avrlib_hd::kMixOpBits);
     check(!quiet.input.empty() && rms(quiet.input) == 0.0 && rms(quiet.audio) == 0.0,
           "HD silence stays exact at the circuit and host output");
     check(!rejected.input.empty() && rms(rejected.input) == 0.0 && rms(rejected.audio) == 0.0,
@@ -460,6 +548,8 @@ int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
     testOscillator();
+    testWavetableOracle();
+    testFmAliasing();
     testTransport();
     testClosedVcaTransaction();
     testStartupAudio();
@@ -467,6 +557,7 @@ int main(int argc, char** argv)
     const auto previous = _CrtSetAllocHook(countHeapOperations);
 #endif
     testProcessor(argc == 2 ? fs::path(argv[1]) : fs::path());
+    testShapeMatrix();
 #if defined(_MSC_VER) && defined(_DEBUG)
     _CrtSetAllocHook(previous);
     std::printf("Callback heap operations: %zu\n", heapOperations);

@@ -16,17 +16,46 @@ class ResearchOscillator {
  public:
   enum class Wave : uint8_t { silence, saw, pulse, triangle, diagnosticSine };
 
-  void Reset() noexcept { phase_ = 0; }
+  void Reset() noexcept {
+    phase_ = 0;
+    InvalidateWavetables();
+  }
+
+  void InvalidateWavetables() noexcept {
+    for (auto& frame : frames_) {
+      frame.source = nullptr;
+    }
+  }
+
+  uint32_t phase() const noexcept { return phase_; }
+  void set_phase(uint32_t phase) noexcept { phase_ = phase & (cycle - 1); }
+
+  void RenderWavetable(const uint8_t* a, const uint8_t* b, float balance,
+                       uint32_t increment, int count, float* out) noexcept {
+    if (a == nullptr || b == nullptr || increment == 0 || increment >= cycle / 2) {
+      Render(Wave::silence, increment, 0, count, out);
+      return;
+    }
+    const auto& left = Analyze(a, frames_[0]);
+    const auto& right = a == b ? left : Analyze(b, frames_[1]);
+    const double mix = balance;
+    const double step = static_cast<double>(increment) / cycle;
+    const int partials = std::min(maxHarmonics, static_cast<int>(0.5 / step));
+    std::array<double, maxHarmonics> cosine {};
+    std::array<double, maxHarmonics> sine {};
+    for (int n = 0; n < partials; ++n) {
+      const auto taper = BandGain((n + 1) * step);
+      cosine[n] = taper * (left.cosine[n] + mix * (right.cosine[n] - left.cosine[n]));
+      sine[n] = taper * (left.sine[n] + mix * (right.sine[n] - left.sine[n]));
+    }
+    RenderSeries(increment, count, out, left.mean + mix * (right.mean - left.mean),
+                 cosine, sine, partials);
+  }
 
   void Render(Wave wave, uint32_t increment, uint8_t parameter,
               int count, float* out) noexcept {
-    constexpr uint32_t cycle = 1u << 24;
-    constexpr uint32_t mask = cycle - 1;
-    constexpr double pi = 3.14159265358979323846;
-    constexpr double radiansPerTick = 2.0 * pi / cycle;
-    constexpr int maxHarmonics = 64;
     if (wave == Wave::silence || increment == 0 || increment >= cycle / 2) {
-      phase_ = (phase_ + increment * static_cast<uint32_t>(count)) & mask;
+      phase_ = (phase_ + increment * static_cast<uint32_t>(count)) & (cycle - 1);
       std::fill_n(out, count, 0.0f);
       return;
     }
@@ -69,9 +98,7 @@ class ResearchOscillator {
 
       for (int n = 1; n <= partials; ++n) {
         const double frequency = n * step;
-        const double taper = frequency >= 0.5 ? 0.0
-            : frequency > 0.45 ? 0.5 * (1.0 + std::cos(pi * (frequency - 0.45) / 0.05))
-            : 1.0;
+        const double taper = BandGain(frequency);
         const double angle = 2.0 * pi * n * corner;
         if (wave == Wave::triangle) {
           cosine[n - 1] = taper * 4.0 * ((n % 2 == 0 ? 1.0 : -1.0) - std::cos(angle))
@@ -85,8 +112,68 @@ class ResearchOscillator {
       }
     }
 
+    RenderSeries(increment, count, out, mean, cosine, sine, partials);
+  }
+
+ private:
+  static constexpr uint32_t cycle = 1u << 24;
+  static constexpr double pi = 3.14159265358979323846;
+  static constexpr int maxHarmonics = 64;
+
+  struct WaveFrame {
+    const uint8_t* source = nullptr;
+    std::array<double, maxHarmonics> cosine {};
+    std::array<double, maxHarmonics> sine {};
+    double mean = 0.0;
+  };
+
+  static double BandGain(double frequency) noexcept {
+    return frequency >= 0.5 ? 0.0
+        : frequency > 0.45 ? 0.5 * (1.0 + std::cos(pi * (frequency - 0.45) / 0.05))
+        : 1.0;
+  }
+
+  static const WaveFrame& Analyze(const uint8_t* source, WaveFrame& frame) noexcept {
+    if (source == frame.source) {
+      return frame;
+    }
+    constexpr int knots = 128;
+    std::array<double, knots> amplitudes {};
+    double sum = 0.0;
+    for (int i = 0; i < knots; ++i) {
+      amplitudes[i] = (static_cast<int>(source[i]) - 128) / 128.0;
+      sum += amplitudes[i];
+    }
+    frame.mean = sum / knots;
+    for (int n = 1; n <= maxHarmonics; ++n) {
+      const double angle = 2 * pi * n / knots;
+      const double c = std::cos(angle), s = std::sin(angle);
+      double ci = 1.0, si = 0.0;
+      double real = 0.0, imaginary = 0.0;
+      for (double amplitude : amplitudes) {
+        real += amplitude * ci;
+        imaginary += amplitude * si;
+        const double next = ci * c - si * s;
+        si = si * c + ci * s;
+        ci = next;
+      }
+      // A periodic piecewise-linear interpolation is a triangular
+      // reconstruction kernel, so its Fourier response is sinc squared.
+      const double sinc = std::sin(angle * 0.5) / (angle * 0.5);
+      const double scale = (2.0 / knots) * sinc * sinc;
+      frame.cosine[n - 1] = real * scale;
+      frame.sine[n - 1] = imaginary * scale;
+    }
+    frame.source = source;
+    return frame;
+  }
+
+  void RenderSeries(uint32_t increment, int count, float* out, double mean,
+                    const std::array<double, maxHarmonics>& cosine,
+                    const std::array<double, maxHarmonics>& sine, int partials) noexcept {
+    constexpr double radiansPerTick = 2 * pi / cycle;
     for (int i = 0; i < count; ++i) {
-      phase_ = (phase_ + increment) & mask;
+      phase_ = (phase_ + increment) & (cycle - 1);
       const double angle = radiansPerTick * phase_;
       const double c = std::cos(angle);
       const double s = std::sin(angle);
@@ -103,8 +190,8 @@ class ResearchOscillator {
     }
   }
 
- private:
   uint32_t phase_ = 0;
+  std::array<WaveFrame, 2> frames_ {};
 };
 
 }  // namespace avrlib_hd

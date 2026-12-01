@@ -82,10 +82,10 @@ code.
 | Category | Values | HD research behavior |
 |---|---|---|
 | Oscillator shapes 0–3 | None, Saw, Square/PWM, Triangle | Supported. Shape parameters remain active for Saw, PWM and Triangle. |
-| Oscillator shapes 4–10 | CZ Saw, CZ Resonance, CZ Triangle, CZ Pulse, CZ Sync, Quad Saw Pad, FM | Unsupported. |
-| Oscillator shapes 11–19 | Wavetables 1–8 and user wavetable | Unsupported. |
-| Oscillator shapes 20–24 | 8-bit Land, Crushed Sine, Dirty PWM, Filtered Noise, Vowel | Unsupported. |
-| Oscillator shapes 25–34 | Wavetables 9–18 | Unsupported. |
+| Oscillator shapes 4–10 | CZ Saw, CZ Resonance, CZ Triangle, CZ Pulse, CZ Sync, Quad Saw Pad, FM | HD shape renderers. CZ and FM use a local 32× evaluator and decimator. Quad saw uses four independently phased PolyBLEP ramps. |
+| Oscillator shapes 11–19 | Wavetables 1–8 and user wavetable | Float interpolation of the waveform and table sweep, with pitch-dependent harmonic pruning. |
+| Oscillator shapes 20–24 | 8-bit Land, Crushed Sine, Dirty PWM, Filtered Noise, Vowel | Explicit phase-bit and hold behavior, separate HD noise state, and oversampled ROM formants. |
+| Oscillator shapes 25–34 | Wavetables 9–18 | Same playback as the first eight banks. |
 | Diagnostic waveform | Analytic sine | Test interface only. |
 | Mixer operator 0 | SUM | Supported. |
 | Mixer operators 1–9 | Sync, Ring Mod, XOR, Fuzz, Crush 4, Crush 8, Fold, Bits, DUO | Unsupported. |
@@ -101,8 +101,7 @@ that activates an unsupported shape, non-SUM operation, sub/transient or
 noise may therefore produce silence. Fresh HD instances start on the
 existing Pulse Lead factory patch. Select Pulse Lead from the preset menu
 if a saved project opens on an unsupported sound. For a custom audition,
-select Saw, Square/PWM,
-Triangle or None for both oscillators, select SUM, set sub and noise to
+choose both oscillator shapes, select SUM, set sub and noise to
 zero, and disable matrix sends to sub and noise. Start with FX Off.
 
 ## Local build and measurement
@@ -185,3 +184,28 @@ strictness 5. No DAW acceptance is represented by this run.
 - The Windows x64 research build uses VST3 class
   `ABCDEF019182FAEB4D6E547253774872`. The installed Swara XT and its presets
   were left in place.
+
+## Primary waveform extension
+
+The wavetable renderer analyzes each 128-point periodic ROM or RAM wave
+as a piecewise-linear curve. The triangular interpolation kernel weights
+its Fourier coefficients by sinc squared. The renderer blends adjacent
+frames at the admitted firmware position and tapers high harmonics as
+pitch approaches Nyquist. Frame analysis is bounded and cached per
+oscillator. The ROM stores 8-bit samples. Continuous interpolation and
+band-limiting avoid further audio quantization.
+
+CZ and FM evaluate their phase transforms, carrier and window at 32
+substeps per native sample. Vowel uses the shape's half-rate formant
+advance, ROM formant curves and separate breath jitter. The local
+Blackman decimator has a 12-native-sample phase delay. This is part of
+these waveform renderers. The firmware control and output clocks retain
+their existing rates. The coherent FM fixture measures one folded
+upper sideband against a direct analytical evaluation of the same
+carrier, ratio and modulation index. Dynamic and worst-cost comparisons
+remain part of complete qualification.
+
+The 8-bit Land and Dirty PWM phase operations and Crushed Sine’s held
+samples retain intentional digital character. Filtered Noise and
+Vowel consume a dedicated per-oscillator random stream. The original
+control random stream retains its existing admitted mixer draw cadence.
