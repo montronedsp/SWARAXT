@@ -341,6 +341,10 @@ class HdVoice {
     ProcessModulationMatrix(patch);
     UpdateDestinations(patch, sys);
     RenderOscillators(patch, sys);
+    if (modulation_destination(kModDestVca) == 0) {
+      std::memset(output_, 128, kAudioBlockSize);
+      return;
+    }
     RenderMixer(patch);
   }
 
