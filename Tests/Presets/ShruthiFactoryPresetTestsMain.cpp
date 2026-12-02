@@ -82,36 +82,42 @@ void renderSmoke(SwaraXtAudioProcessor& proc, int midiNote)
 
 void verifyOfficialImportParity()
 {
-    for (std::size_t i = 0; i < swaraxt::kShruthiFactoryPresetCount; ++i)
-    {
-        const auto& record = swaraxt::kShruthiFactoryPresets[i];
-        SwaraXtAudioProcessor actual;
-        actual.setCurrentProgram(swaraxt::kShruthiFactoryPresetStart + static_cast<int>(i));
-        SwaraXtAudioProcessor expected;
-        for (auto* p : expected.getParameters()) p->setValueNotifyingHost(p->getDefaultValue());
-        shruthi::Patch patch {};
-        expect(swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch),
-               "official patch decodes");
-        swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, expected.getApvts());
-        for (auto* p : expected.getParameters())
+    using Renderer = avrlib_hd::SynthesisRenderer;
+    for (const auto renderer : {Renderer::original, Renderer::hd})
+        for (std::size_t i = 0; i < swaraxt::kShruthiFactoryPresetCount; ++i)
         {
-            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
-                if (!nearlyEqual(getFloat(actual, ranged->paramID.toRawUTF8()),
-                                 getFloat(expected, ranged->paramID.toRawUTF8())))
-                {
-                    std::printf("FAIL: official %s param %s\n", record.displayName, ranged->paramID.toRawUTF8());
-                    ++failures;
-                }
+            const auto& record = swaraxt::kShruthiFactoryPresets[i];
+            SwaraXtAudioProcessor actual(renderer);
+            actual.setCurrentProgram(swaraxt::kShruthiFactoryPresetStart + static_cast<int>(i));
+            SwaraXtAudioProcessor expected;
+            for (auto* p : expected.getParameters()) p->setValueNotifyingHost(p->getDefaultValue());
+            auto* selection = expected.getApvts().getParameter("synthesis.hd");
+            expect(selection != nullptr, "factory fixture includes the renderer parameter");
+            if (selection != nullptr)
+                selection->setValueNotifyingHost(renderer == Renderer::hd ? 1.0f : 0.0f);
+            shruthi::Patch patch {};
+            expect(swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch),
+                   "official patch decodes");
+            swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, expected.getApvts());
+            for (auto* p : expected.getParameters())
+            {
+                if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
+                    if (!nearlyEqual(getFloat(actual, ranged->paramID.toRawUTF8()),
+                                     getFloat(expected, ranged->paramID.toRawUTF8())))
+                    {
+                        std::printf("FAIL: official %s param %s\n", record.displayName, ranged->paramID.toRawUTF8());
+                        ++failures;
+                    }
+            }
+            juce::MemoryBlock saved;
+            actual.getStateInformation(saved);
+            SwaraXtAudioProcessor restored;
+            restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+            for (auto* p : actual.getParameters())
+                if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
+                    expect(nearlyEqual(getFloat(actual, ranged->paramID.toRawUTF8()),
+                                       getFloat(restored, ranged->paramID.toRawUTF8())), "official preset state roundtrip");
         }
-        juce::MemoryBlock saved;
-        actual.getStateInformation(saved);
-        SwaraXtAudioProcessor restored;
-        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-        for (auto* p : actual.getParameters())
-            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p))
-                expect(nearlyEqual(getFloat(actual, ranged->paramID.toRawUTF8()),
-                                   getFloat(restored, ranged->paramID.toRawUTF8())), "official preset state roundtrip");
-    }
 }
 
 void verifyUserFactoryParity()
