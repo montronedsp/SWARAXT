@@ -20,7 +20,7 @@ class NativeGateTests(unittest.TestCase):
         self.host = 'PASS: actual plugin two-instance audio/editor/state/reopen lifecycle\nBOOLEAN_NORMALIZATION_PASS\n'
         self.peer = 'DELIBERATE_PREMATURE_PEER_TEARDOWN\nX Error of failed request: BadDrawable\n'
         self.validator = 'Result: 123 tests passed, 0 tests failed\n'
-        self.pluginval = 'Num plugins found: 1\nStrictness level: 10\nv1.4.0\nSUCCESS\n'
+        self.pluginval = 'Num plugins found: 1\nStrictness level: 10\nv1.4.1\nSUCCESS\n'
         for compiler, profile in desktop.LINUX_PROFILES:
             directory = self.root / (compiler + '-' + profile)
             directory.mkdir()
@@ -133,6 +133,39 @@ class NativeGateTests(unittest.TestCase):
         self.write(directory, {**report, 'test_count': 89})
         with self.assertRaisesRegex(RuntimeError, 'Missing native regression'):
             self.gate()
+
+
+class FocusedHdGateTests(unittest.TestCase):
+    def test_exact_focused_report_does_not_satisfy_full_gate(self):
+        names = ('SwaraXTHdSynthesisTests', 'SwaraXTGuiSyncTests')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ctest.xml'
+
+            def write(cases):
+                path.write_text('<testsuite>' + cases + '</testsuite>')
+
+            correct = ''.join(f'<testcase name="{name}"/>' for name in names)
+            write(correct)
+            desktop.validate_hd_ctest(path)
+            with self.assertRaisesRegex(RuntimeError, 'Missing native regression'):
+                desktop.validate_ctest(path, 2)
+
+            for invalid in (
+                correct.replace(names[1], names[0]),
+                correct.replace(names[1], 'UnrelatedTest'),
+                f'<testcase name="{names[0]}"/>',
+            ):
+                with self.subTest(report=invalid):
+                    write(invalid)
+                    with self.assertRaisesRegex(RuntimeError, 'Missing or unexpected HD'):
+                        desktop.validate_hd_ctest(path)
+
+            for tag in ('failure', 'error', 'skipped'):
+                with self.subTest(tag=tag):
+                    write(correct.replace(f'<testcase name="{names[1]}"/>',
+                                          f'<testcase name="{names[1]}"><{tag}/></testcase>'))
+                    with self.assertRaisesRegex(RuntimeError, 'Failed, errored or skipped HD'):
+                        desktop.validate_hd_ctest(path)
 
 
 class CampaignCommandEvidenceTests(unittest.TestCase):

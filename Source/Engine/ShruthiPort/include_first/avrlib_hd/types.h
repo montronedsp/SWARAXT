@@ -12,6 +12,8 @@
 
 namespace avrlib_hd {
 
+enum class SynthesisRenderer : uint8_t { original, hd };
+
 using Sample       = float;   // 0-centred audio sample, nominally [-1, 1].
 using ControlValue = float;   // control-path value, nominally [0, 1].
 using ModSource    = float;   // bipolar modulation source, nominally [-1, 1].

@@ -992,9 +992,14 @@ void SkinColourOverride::clear()
 std::unique_ptr<juce::PropertiesFile> UiPreferences::open()
 {
     juce::PropertiesFile::Options options;
+#if defined(SWARAXT_HD_RESEARCH_PLUGIN)
+    options.applicationName = "Swara XT HD Research";
+    options.folderName = "MontroneDSP/Swara XT HD Research";
+#else
     options.applicationName = "Swara XT";
-    options.filenameSuffix = ".settings";
     options.folderName = "MontroneDSP/Swara XT";
+#endif
+    options.filenameSuffix = ".settings";
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
     return std::make_unique<juce::PropertiesFile>(options);

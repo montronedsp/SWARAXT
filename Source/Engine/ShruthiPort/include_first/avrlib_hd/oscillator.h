@@ -178,7 +178,12 @@ class HdOscillator {
   void RenderHd(OscWave wave, uint8_t note, uint32_t increment,
                 uint8_t parameter, int num, float* out);
 
-  uint32_t phase_for_tests() const { return phase_; }
+  const OscillatorTables& research_tables() const noexcept { return tables_; }
+  const uint8_t* research_user_wavetable() const noexcept { return user_wavetable_; }
+
+  uint32_t phase() const noexcept { return phase_; }
+  void set_phase(uint32_t phase) noexcept { phase_ = phase & 0xFFFFFFu; }
+  uint32_t phase_for_tests() const { return phase(); }
   uint8_t parameter_for_tests() const { return parameter_; }
   uint8_t secondary_parameter_for_tests() const { return secondary_parameter_; }
   uint8_t shape_for_tests() const { return shape_; }

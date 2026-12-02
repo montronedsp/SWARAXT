@@ -56,6 +56,15 @@ def validate_ctest(path, expected):
         raise RuntimeError('Failed, errored or skipped native regression')
 
 
+def validate_hd_ctest(path):
+    cases = list(ET.parse(path).getroot().iter('testcase'))
+    expected = {'SwaraXTHdSynthesisTests', 'SwaraXTGuiSyncTests'}
+    if len(cases) != len(expected) or {case.get('name') for case in cases} != expected:
+        raise RuntimeError('Missing or unexpected HD regression cases')
+    if any(list(case.iter(tag)) for case in cases for tag in ('failure', 'error', 'skipped')):
+        raise RuntimeError('Failed, errored or skipped HD regression')
+
+
 def verify_binary(path, system):
     data = path.read_bytes()
     if system == 'Linux':
@@ -438,11 +447,11 @@ class Campaign(Evidence):
         shutil.copytree(bundle, stage / bundle.name)
         files = {p.relative_to(stage).as_posix(): sha(p) for p in sorted(stage.rglob('*')) if p.is_file()}
         manifest = {k: self.report[k] for k in ('source_sha', 'run_id', 'platform', 'architecture', 'compiler', 'profile', 'juce_sha')}
-        manifest.update(version='1.4.0', formats=['VST3'], standalone=False, files=files,
+        manifest.update(version='1.4.1', formats=['VST3'], standalone=False, files=files,
                         dependency_overlay=self.report['dependency_overlay'],
                         distribution='UNSIGNED_CANDIDATE; full workflow gate required')
         (stage / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
-        name = 'swaraxt-' + self.system.lower() + '-' + self.args.compiler + '-vst3-1.4.0'
+        name = 'swaraxt-' + self.system.lower() + '-' + self.args.compiler + '-vst3-1.4.1'
         archive = Path(shutil.make_archive(str(self.root / name), 'zip', stage))
         (self.root / (name + '.sha256')).write_text(sha(archive) + '  ' + archive.name + '\n')
         self.report['candidate'] = {'archive': archive.name, 'sha256': sha(archive), 'manifest': manifest}
@@ -493,6 +502,11 @@ class Campaign(Evidence):
         if self.args.profile == 'Release':
             self.validators(bundle)
         self.build(build, 'build-regressions', ['SwaraXTQualificationTests'])
+        # Record the HD regressions before running the frozen audio authority.
+        self.run('hd-renderer-regressions', ['ctest', '--test-dir', build, '--no-tests=error',
+                 '--output-on-failure', '--verbose', '-R', '^SwaraXT(HdSynthesis|GuiSync)Tests$',
+                 '--output-junit', self.root / 'hd-renderer-regressions.xml'], timeout=900)
+        validate_hd_ctest(self.root / 'hd-renderer-regressions.xml')
         self.reference(juce, build)
         self.audit(build)
         inventory = json.loads(self.output(['ctest', '--test-dir', build, '--show-only=json-v1']))
@@ -673,7 +687,7 @@ def gate(system, evidence, context=None):
                     if commands.get(name) != 0:
                         raise RuntimeError('Missing successful external validator: ' + name)
                 text = (path.parent / 'pluginval.log').read_text(errors='replace')
-                if not all(marker in text for marker in ('Num plugins found: 1', 'Strictness level: 10', 'v1.4.0', 'SUCCESS')):
+                if not all(marker in text for marker in ('Num plugins found: 1', 'Strictness level: 10', 'v1.4.1', 'SUCCESS')):
                     raise RuntimeError('Incomplete pluginval product/stress validation')
                 result = re.search(r'Result: (\d+) tests passed, (\d+) tests failed',
                     (path.parent / 'validator-extensive.log').read_text(errors='replace'))

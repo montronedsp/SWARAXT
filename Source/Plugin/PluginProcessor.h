@@ -25,7 +25,8 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
         bool isFactory = false;
     };
 
-    SwaraXtAudioProcessor();
+    explicit SwaraXtAudioProcessor(
+        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original);
     ~SwaraXtAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -37,7 +38,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Swara XT"; }
+    const juce::String getName() const override;
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }

@@ -29,6 +29,9 @@
 #include "avrlib_hd/mod_matrix.h"
 #include "avrlib_hd/oscillator.h"
 #include "avrlib_hd/random.h"
+#include "avrlib_hd/research_renderer.h"
+#include "avrlib_hd/research_advanced.h"
+#include "avrlib_hd/research_mixer_audio.h"
 #include "avrlib_hd/sub_oscillator.h"
 #include "avrlib_hd/transient_generator.h"
 #include "avrlib_hd/types.h"
@@ -185,6 +188,10 @@ class HdVoice {
                                ? size
                                : HdOscillator::kUserWavetableSize;
       std::memcpy(user_wavetable_, data, copy_size);
+      research_user_matches_rom_ = false;
+      for (auto& oscillator : research_osc_) {
+        oscillator.InvalidateWavetables();
+      }
     }
   }
 
@@ -203,6 +210,9 @@ class HdVoice {
       ++trigger_count_;
       gate_ = 255;
       transient_gen_.Trigger();
+      if (renderer_ == SynthesisRenderer::hd) {
+        research_transient_.Trigger();
+      }
       modulation_sources_[kModSourceVelocity] =
           static_cast<uint8_t>(velocity << 1);
       modulation_sources_[kModSourceRandom] =
@@ -293,9 +303,20 @@ class HdVoice {
     envelope_[0].set_tables(tables);
     envelope_[1].set_tables(tables);
   }
+  // Bind the immutable ROM frames after loading the exact ROM prefix into
+  // the user bank. A later user upload must use its own frame analyses.
+  void BindResearchWavetableBank(const ResearchOscillator::WaveFrame* frames, int count) noexcept {
+    research_wavetable_bank_ = frames;
+    research_wavetable_count_ = count;
+    research_user_matches_rom_ = true;
+  }
   void set_user_wavetable(uint8_t* wt) {
+    research_user_matches_rom_ = false;
     osc_[0].set_user_wavetable(wt);
     osc_[1].set_user_wavetable(wt);
+    for (auto& oscillator : research_osc_) {
+      oscillator.InvalidateWavetables();
+    }
   }
 
   uint8_t modulation_source(uint8_t i) const { return modulation_sources_[i]; }
@@ -328,6 +349,51 @@ class HdVoice {
   const HdOscillator* oscillator(int i) const { return &osc_[i]; }
 
   // Accessors for parity testing.
+  void set_synthesis_renderer(SynthesisRenderer renderer) noexcept {
+    renderer_ = renderer;
+    for (auto& oscillator : research_osc_) {
+      oscillator.Reset();
+    }
+    if (renderer == SynthesisRenderer::hd) {
+      advanced_osc_[0].Reset(0x9e3779b9u);
+      advanced_osc_[1].Reset(0x85ebca77u);
+      research_sub_.Reset();
+      research_transient_ = {};
+      research_noise_ = 0xbe21ee65u;
+    }
+    research_audio_source_ = 128;
+  }
+
+  void SwitchSynthesisRenderer(SynthesisRenderer renderer) noexcept {
+    if (renderer_ == renderer) return;
+
+    // Share phase, transient progress and the previous AUDIO modulation tap.
+    // Algorithm-specific secondary phase and noise remain renderer-owned.
+    if (renderer == SynthesisRenderer::hd) {
+      for (int i = 0; i < 2; ++i) {
+        research_osc_[i].set_phase(osc_[i].phase());
+        advanced_osc_[i].LeaveNonlinear();
+      }
+      research_sub_.set_phase(sub_osc_.phase());
+      research_transient_.counter_ = transient_gen_.counter_;
+      research_transient_.gain_ = transient_gen_.gain_;
+      research_transient_.decimation_ = transient_gen_.decimate_;
+      research_audio_source_ = buffer_[0];
+    } else {
+      for (int i = 0; i < 2; ++i)
+        osc_[i].set_phase(research_osc_[i].phase());
+      sub_osc_.set_phase(research_sub_.phase());
+      transient_gen_.counter_ = research_transient_.counter_;
+      transient_gen_.gain_ = research_transient_.gain_;
+      transient_gen_.decimate_ = research_transient_.decimation_;
+      buffer_[0] = research_audio_source_;
+    }
+    renderer_ = renderer;
+  }
+
+  const float* research_output() const { return research_output_; }
+  const float* research_osc1() const { return osc1_scratch_; }
+  const float* research_osc2() const { return osc2_scratch_; }
   const uint8_t* output_buffer() const { return output_; }
   const uint8_t* osc1_buffer() const { return osc1_premix_; }
   const uint8_t* osc2_buffer() const { return osc2_buffer_; }
@@ -342,10 +408,19 @@ class HdVoice {
     UpdateDestinations(patch, sys);
     RenderOscillators(patch, sys);
     if (modulation_destination(kModDestVca) == 0) {
-      std::memset(output_, 128, kAudioBlockSize);
+      if (renderer_ == SynthesisRenderer::hd) {
+        std::fill_n(research_output_, kAudioBlockSize, 0.0f);
+        SetResearchAudioSource(osc1_scratch_[0]);
+      } else {
+        std::memset(output_, 128, kAudioBlockSize);
+      }
       return;
     }
-    RenderMixer(patch);
+    if (renderer_ == SynthesisRenderer::hd) {
+      RenderResearchMixer(patch);
+    } else {
+      RenderMixer(patch);
+    }
   }
 
   void ProcessControlBlock(const HdVoicePatch& patch,
@@ -455,7 +530,8 @@ class HdVoice {
     modulation_sources_[kModSourceNote] =
         U14ShiftRight6(static_cast<uint16_t>(pitch_value_));
     modulation_sources_[kModSourceGate] = gate_;
-    modulation_sources_[kModSourceAudio] = buffer_[0];
+    modulation_sources_[kModSourceAudio] = renderer_ == SynthesisRenderer::hd
+        ? research_audio_source_ : buffer_[0];
 
     for (int i = 0; i < 2; ++i) {
       if (patch.ops[i].op == kOpCvNone) {
@@ -739,6 +815,40 @@ class HdVoice {
         }
       }
 
+      if (renderer_ == SynthesisRenderer::hd) {
+        if (i == 0) {
+          research_sub_increment_ = increment >> 1;
+        }
+        const bool suppress = i == 1 && patch.osc[0].option == kMixOpDuo && !pitch_bass_note_;
+        const auto shape = suppress ? uint8_t{kRealSilence} : patch.osc[i].shape;
+        const auto parameter = U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestPwm1 + i]));
+        auto* output = i == 0 ? osc1_scratch_ : osc2_scratch_;
+        const bool sync = patch.osc[0].option == kMixOpSync;
+        if (sync && i == 0) {
+          if (shape != kRealSilence && shape != kRealFilteredNoise && shape != kRealVowel) {
+            ResearchAdvancedOscillator::MasterWraps(research_osc_[0].phase(), increment,
+                                                    kAudioBlockSize, research_sync_.data());
+          } else {
+            research_sync_.fill(0);
+          }
+        }
+        const auto* resets = sync && i == 1 ? research_sync_.data() : nullptr;
+        if (ResearchAdvancedOscillator::Supports(shape) || (resets != nullptr && shape <= kRealTriangle)) {
+          advanced_osc_[i].Render(shape, parameter, secondary_for_research(patch.osc[i].range),
+                                  osc_[i].research_tables(), increment, research_osc_[i],
+                                  kAudioBlockSize, output, resets);
+        } else if (IsResearchWavetable(shape)) {
+          RenderResearchWavetable(i, shape, parameter, increment, output, resets);
+        } else {
+          advanced_osc_[i].LeaveNonlinear();
+          const auto wave = shape <= kRealTriangle
+              ? static_cast<ResearchOscillator::Wave>(shape)
+              : ResearchOscillator::Wave::silence;
+          research_osc_[i].Render(wave, increment, parameter, kAudioBlockSize, output);
+        }
+        continue;
+      }
+
       int8_t midi_note = avrlib::SignedByteFromBits(U15ShiftRight7(static_cast<uint16_t>(pitch)));
       if (midi_note < 12) {
         midi_note = 12;
@@ -769,14 +879,79 @@ class HdVoice {
         }
       }
     }
-    std::memcpy(osc1_premix_, buffer_, kAudioBlockSize);
+    if (renderer_ == SynthesisRenderer::original) {
+      std::memcpy(osc1_premix_, buffer_, kAudioBlockSize);
+    }
   }
 
   // =========================================================================
   // RenderMixer: ops, sub, transient, bitcrush, noise, output.
   // =========================================================================
-  void RenderMixer(const HdVoicePatch& patch) {
-    uint8_t op = patch.osc[0].option;
+  static bool IsResearchWavetable(uint8_t shape) noexcept {
+    return (shape >= kRealWavetable1 && shape <= kRealWavetableUser)
+        || (shape >= kRealWavetable9 && shape <= kRealWavetable9 + 9);
+  }
+
+  static uint8_t secondary_for_research(int8_t range) noexcept {
+    return static_cast<uint8_t>(std::clamp(static_cast<int>(range), -24, 24) + 24);
+  }
+
+  static bool IsResearchShapeSupported(uint8_t shape) noexcept {
+    return shape <= kRealTriangle || IsResearchWavetable(shape) || ResearchAdvancedOscillator::Supports(shape);
+  }
+
+  void RenderResearchWavetable(int oscillator, uint8_t shape, uint8_t parameter,
+                               uint32_t increment, float* output, const uint8_t* resets) noexcept {
+    constexpr int stride = ResearchOscillator::wavetableStride;
+    int analyzedA = -1;
+    int analyzedB = -1;
+    const uint8_t* a = nullptr;
+    const uint8_t* b = nullptr;
+    uint8_t balance = 0;
+    if (shape == kRealWavetableUser) {
+      const auto* user = osc_[oscillator].research_user_wavetable();
+      if (user != nullptr) {
+        const int frame = parameter >> 4;
+        const int next = std::min(frame + 1, HdOscillator::kUserWavetableSize / stride - 1);
+        a = user + frame * stride;
+        b = user + next * stride;
+        if (research_user_matches_rom_) {
+          analyzedA = frame;
+          analyzedB = next;
+        }
+        balance = static_cast<uint8_t>((parameter & 15u) << 4);
+      }
+    } else {
+      const auto& tables = osc_[oscillator].research_tables();
+      if (tables.waves != nullptr && tables.wavetables != nullptr) {
+        const auto bank = shape >= kRealWavetable9 ? shape - kRealWavetable9 + 8
+                                                 : shape - kRealWavetable1;
+        const auto* definition = tables.wavetables + 18 * bank;
+        const auto position = static_cast<unsigned>(parameter) * 2u * definition[0];
+        const auto index = position >> 8;
+        analyzedA = definition[1 + index];
+        analyzedB = definition[2 + index];
+        a = tables.waves + analyzedA * stride;
+        b = tables.waves + analyzedB * stride;
+        balance = static_cast<uint8_t>(position);
+      }
+    }
+    const auto fraction = balance * (1.0f / 256.0f);
+    if (resets != nullptr) {
+      advanced_osc_[oscillator].RenderSyncedWavetable(a, b, fraction, increment,
+          research_osc_[oscillator], kAudioBlockSize, output, resets);
+    } else {
+      advanced_osc_[oscillator].LeaveNonlinear();
+      const auto analyzed = [this](int index) {
+        return index >= 0 && index < research_wavetable_count_
+            ? &research_wavetable_bank_[index] : nullptr;
+      };
+      research_osc_[oscillator].RenderWavetable(a, b, fraction, increment, kAudioBlockSize, output,
+          analyzed(analyzedA), analyzed(analyzedB));
+    }
+  }
+
+  uint8_t MixerSourceMask(uint8_t op) const noexcept {
     uint8_t enabled_source_bitmask = 0xff;
 
     static const uint8_t four_step_sequence[4] = {4, 1, 8, 2};
@@ -795,6 +970,140 @@ class HdVoice {
       enabled_source_bitmask =
           static_cast<uint8_t>(modulation_sources_[kModSourceSeq] >> 4);
     }
+
+    return enabled_source_bitmask;
+  }
+
+  static uint8_t EncodeDigitalSample(float sample) noexcept {
+    return static_cast<uint8_t>(std::lround(std::clamp(sample * 128.0f + 128.0f, 0.0f, 255.0f)));
+  }
+
+  static float DecodeDigitalSample(uint8_t byte) noexcept {
+    return (static_cast<int>(byte) - 128) * (1.0f / 128.0f);
+  }
+
+  void RenderResearchMixer(const HdVoicePatch& patch) noexcept {
+    // Preserve the admitted firmware draw for the shared control stream.
+    if (random_ != nullptr) {
+      random_->GetByte();
+    }
+    if (!IsResearchShapeSupported(patch.osc[0].shape) || !IsResearchShapeSupported(patch.osc[1].shape)) {
+      std::fill_n(research_output_, kAudioBlockSize, 0.0f);
+      research_audio_source_ = 128;
+      return;
+    }
+
+    const uint8_t op = patch.osc[0].option;
+    const auto enabled = MixerSourceMask(op);
+    auto second = U14ShiftRight6(static_cast<uint16_t>(dst_[kModDestMixBalance]));
+    auto first = static_cast<uint8_t>(~second);
+    if (enabled != 0xff && (enabled & 3) != 3) {
+      second = (enabled & 1) != 0 ? 255 : 0;
+      first = (enabled & 2) != 0 ? 255 : 0;
+    }
+    constexpr float scale = 1.0f / 255.0f;
+    const float a = second == static_cast<uint8_t>(~first) ? 1.0f - second * scale : first * scale;
+    const float b = second * scale;
+    const auto* distortion = tables_->distortion;
+    const int bits = second >> 5;
+    const auto bitMask = static_cast<uint8_t>(255 - ((1 << bits) - 1));
+
+    for (int i = 0; i < kAudioBlockSize; ++i) {
+      const float x = osc1_scratch_[i];
+      const float y = osc2_scratch_[i];
+      const float half = 0.5f * (x + y);
+      switch (op) {
+        case kMixOpRingMod:
+          research_output_[i] = a * x + b * (0.5f * x * y);
+          break;
+        case kMixOpFuzz: {
+          float distorted = half;
+          if (distortion != nullptr) {
+            const float position = std::clamp(128.0f + 128.0f * half, 0.0f, 255.0f);
+            const int index = static_cast<int>(position);
+            const auto low = DecodeDigitalSample(distortion[index]);
+            const auto high = DecodeDigitalSample(distortion[std::min(index + 1, 255)]);
+            distorted = low + (position - index) * (high - low);
+          }
+          research_output_[i] = a * half + b * distorted;
+          break;
+        }
+        case kMixOpXor:
+          research_output_[i] = DecodeDigitalSample(static_cast<uint8_t>(
+              EncodeDigitalSample(x) ^ EncodeDigitalSample(y) ^ second));
+          break;
+        case kMixOpFold: {
+          const float shifted = half + 1.0f;
+          const float folded = shifted - 2.0f * std::floor((shifted + 1.0f) * 0.5f);
+          research_output_[i] = a * half + b * folded;
+          break;
+        }
+        case kMixOpBits: {
+          const auto quantized = (EncodeDigitalSample(x) >> 1) + (EncodeDigitalSample(y) >> 1);
+          research_output_[i] = DecodeDigitalSample(static_cast<uint8_t>(quantized & bitMask));
+          break;
+        }
+        default:
+          research_output_[i] = a * x + b * y;
+          break;
+      }
+    }
+
+    auto sub = U15ShiftRight7(static_cast<uint16_t>(dst_[kModDestMixSubOsc]));
+    auto noise = S16ShiftRight8(dst_[kModDestMixNoise]);
+    if (enabled != 0xff) {
+      sub = (enabled & 4) != 0 ? sub : 0;
+      if ((enabled & 3) == 0) {
+        sub = static_cast<uint8_t>(sub << 1);
+      }
+      noise = (enabled & 8) != 0 ? noise : 0;
+      if (enabled == 8) {
+        noise = static_cast<uint8_t>(noise << 1);
+      }
+    }
+    if (patch.mix_sub_osc_shape < kSubOscShapeClick) {
+      std::array<float, kAudioBlockSize> rendered {};
+      if (sub == 0) {
+        auto increment = research_sub_increment_;
+        if (patch.mix_sub_osc_shape >= 3) {
+          increment >>= 1;
+        }
+        research_sub_.Render(ResearchOscillator::Wave::silence, increment, 0, kAudioBlockSize, rendered.data());
+      } else {
+        research_sub_.RenderSub(patch.mix_sub_osc_shape, research_sub_increment_, kAudioBlockSize, rendered.data());
+        const float gain = sub * scale;
+        for (int i = 0; i < kAudioBlockSize; ++i) {
+          research_output_[i] = (1.0f - gain) * research_output_[i] + gain * rendered[i];
+        }
+      }
+    } else {
+      if (sub < 128) {
+        sub = static_cast<uint8_t>(sub << 1);
+      }
+      research_transient_.Mix(patch.mix_sub_osc_shape, research_output_, kAudioBlockSize, sub * scale);
+    }
+
+    const int hold = op == kMixOpCrush4 ? 4 : op == kMixOpCrush8 ? 8 : 1;
+    SetResearchAudioSource(research_output_[0]); // pre-noise AUDIO history
+    const float noiseGain = noise * scale;
+    for (int i = 0; i < kAudioBlockSize; i += hold) {
+      const float sample = research_output_[i];
+      for (int j = 0; j < hold; ++j) {
+        const float noiseSample = ResearchNoiseSample(research_noise_);
+        research_output_[i + j] = (1.0f - noiseGain) * sample + noiseGain * noiseSample;
+      }
+    }
+  }
+
+  void SetResearchAudioSource(float sample) noexcept {
+    // Match the source used by the firmware transaction without quantizing
+    // the published audio. A closed transaction latches oscillator 1.
+    research_audio_source_ = EncodeDigitalSample(sample);
+  }
+
+  void RenderMixer(const HdVoicePatch& patch) {
+    const uint8_t op = patch.osc[0].option;
+    const uint8_t enabled_source_bitmask = MixerSourceMask(op);
 
     uint8_t osc_2_gain = U14ShiftRight6(
         static_cast<uint16_t>(dst_[kModDestMixBalance]));
@@ -940,6 +1249,20 @@ class HdVoice {
   uint8_t volume_ = 0;
   uint8_t output_[kAudioBlockSize]{};
   uint8_t user_wavetable_[HdOscillator::kUserWavetableSize + 1]{};
+
+  const ResearchOscillator::WaveFrame* research_wavetable_bank_ = nullptr;
+  int research_wavetable_count_ = 0;
+  bool research_user_matches_rom_ = false;
+  ResearchOscillator research_osc_[2] {};
+  ResearchAdvancedOscillator advanced_osc_[2] {};
+  ResearchOscillator research_sub_ {};
+  ResearchTransient research_transient_ {};
+  uint32_t research_sub_increment_ = 0;
+  std::array<uint8_t, kAudioBlockSize> research_sync_ {};
+  uint32_t research_noise_ = 0xbe21ee65u;
+  float research_output_[kAudioBlockSize] {};
+  uint8_t research_audio_source_ = 128;
+  SynthesisRenderer renderer_ = SynthesisRenderer::original;
 
   Random* random_ = nullptr;
   HdOscillator osc_[2]{};

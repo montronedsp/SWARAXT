@@ -94,6 +94,7 @@ class SwaraXtEngine {
         float rawOsc1[kAudioBlockSize] {};
         float rawOsc2[kAudioBlockSize] {};
         float postShruthiMixer[kAudioBlockSize] {};
+        float analogInput[kAudioBlockSize] {};
         float filterOutput[kAudioBlockSize] {}; // completed analog path, includes IR3109 VCA
         float postVca[kAudioBlockSize] {};
         float vcaTarget[kAudioBlockSize] {};
@@ -109,6 +110,7 @@ class SwaraXtEngine {
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
         float dualUndelayed[kAudioBlockSize] {}; // complete Dual output/VCA before compensation
 #endif
+        bool hdRenderer = false;
         int samples = 0;
         uint32_t nativeBlockIndex = 0;
         uint8_t lfo1 = 0;
@@ -167,7 +169,8 @@ class SwaraXtEngine {
     const CpuProfile& cpuProfileForTests() const noexcept { return cpuProfile_; }
 #endif
 
-    SwaraXtEngine();
+    explicit SwaraXtEngine(
+        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original);
     SwaraXtEngine(const SwaraXtEngine&) = delete;
     SwaraXtEngine& operator=(const SwaraXtEngine&) = delete;
     SwaraXtEngine(SwaraXtEngine&&) = delete;
@@ -400,6 +403,9 @@ class SwaraXtEngine {
     void setPostMixerTarget(float linear) noexcept;
     void snapPostMixerGain(float linear) noexcept;
     float nextPostMixerGain() noexcept;
+    void readSynthesisRenderer() noexcept;
+    void adoptSynthesisRendererAtBoundary(bool silent = false) noexcept;
+    float nextSynthesisInputGain() noexcept;
     void updateHostLfoRates(double bpm) noexcept;
     void prepareHostClock(const HostTransportSnapshot& transport, int numSamples) noexcept;
     void resetHostState() noexcept;
@@ -423,6 +429,8 @@ class SwaraXtEngine {
     uint8_t heldOutputChannel(uint8_t external) const noexcept;
 
     shruthi::HostAudioRing audioRing_;
+    avrlib_hd::SynthesisRenderer requestedRenderer_;
+    int synthesisFadeLevel_ = kAudioBlockSize;
     avrlib::Random random_;
     struct ScheduledMidi {
         uint64_t sample = 0;

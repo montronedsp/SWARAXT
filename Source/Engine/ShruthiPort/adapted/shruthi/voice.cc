@@ -45,6 +45,14 @@ namespace shruthi {
 
 #if SWARAXT_USE_AVRLIB_HD_VOICE
 
+namespace {
+// Analyze immutable ROM at module load. Host callbacks only interpolate the
+// resulting coefficients, even when modulation selects new frames.
+constexpr auto kRomWavetableFrames = WAV_RES_WAVES_SIZE / avrlib_hd::ResearchOscillator::wavetableStride;
+const auto kResearchWavetableBank =
+    avrlib_hd::ResearchOscillator::AnalyzeWavetableBank<kRomWavetableFrames>(wav_res_waves);
+}
+
 void Voice::InitHdVoice() {
   avrlib_hd::OscillatorTables osc_tables{};
   osc_tables.waveform_table =
@@ -76,6 +84,7 @@ void Voice::InitHdVoice() {
   hd_voice_.mutable_oscillator(1)->set_tables(osc_tables);
   hd_voice_.set_user_wavetable(
       wav_res_waves, avrlib_hd::HdOscillator::kUserWavetableSize);
+  hd_voice_.BindResearchWavetableBank(kResearchWavetableBank.data(), kRomWavetableFrames);
 }
 
 void Voice::MirrorHdPatchFromPart() {
@@ -152,6 +161,13 @@ void Voice::CopyHdStateToVoice() {
 }
 
 void Voice::WriteHdOutputToRing() {
+  if (audio_out_->renderer() == avrlib_hd::SynthesisRenderer::hd) {
+    const auto* out = hd_voice_.research_output();
+    for (int i = 0; i < kAudioBlockSize; ++i) {
+      audio_out_->OverwriteHd(out[i]);
+    }
+    return;
+  }
   const uint8_t* out = hd_voice_.output_buffer();
   for (int i = 0; i < kAudioBlockSize; ++i) {
     audio_out_->Overwrite(out[i]);
@@ -203,6 +219,7 @@ void Voice::Init(Part* part, HostAudioRing* audio_out, avrlib::Random* random) {
   audio_out_ = audio_out;
   random_ = random;
   InitHdVoice();
+  hd_voice_.set_synthesis_renderer(audio_out_->renderer());
   ResetAllControllers();
   CopyHdStateToVoice();
 }

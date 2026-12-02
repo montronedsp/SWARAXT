@@ -28,6 +28,13 @@ void HostAudioRing::Overwrite(uint8_t sample)
     writePtr_ = static_cast<uint16_t>((w + 1u) & (buffer_size - 1));
 }
 
+void HostAudioRing::OverwriteHd(float sample) noexcept
+{
+    const uint16_t w = writePtr_;
+    hdRing_[w & (buffer_size - 1)] = sample;
+    writePtr_ = static_cast<uint16_t>((w + 1u) & (buffer_size - 1));
+}
+
 uint16_t HostAudioRing::readable() const
 {
     return static_cast<uint16_t>((writePtr_ - readPtr_) & (buffer_size - 1));
@@ -45,6 +52,16 @@ int HostAudioRing::readBlockRaw(float* destination, int maxSamples)
 {
     const int available = static_cast<int>(readable());
     const int count = std::min(maxSamples, available);
+
+    if (renderer_ == avrlib_hd::SynthesisRenderer::hd)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            destination[i] = hdRing_[readPtr_ & (buffer_size - 1)];
+            readPtr_ = static_cast<uint16_t>((readPtr_ + 1u) & (buffer_size - 1));
+        }
+        return count;
+    }
 
     for (int i = 0; i < count; ++i)
     {

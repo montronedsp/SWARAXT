@@ -48,6 +48,9 @@ enum SubOscWave {
 
 class HdSubOscillator {
  public:
+  uint32_t phase() const noexcept { return phase_; }
+  void set_phase(uint32_t phase) noexcept { phase_ = phase & 0xFFFFFFu; }
+
   HdSubOscillator() = default;
 
   void set_increment(uint32_t increment24) {

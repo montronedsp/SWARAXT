@@ -106,7 +106,8 @@ constexpr double kMaxDcDrainSeconds = 25.0;
 
 }
 
-SwaraXtEngine::SwaraXtEngine()
+SwaraXtEngine::SwaraXtEngine(avrlib_hd::SynthesisRenderer renderer)
+    : audioRing_(renderer), requestedRenderer_(renderer)
 {
     for (auto& slot : tuningSlots_)
         slot = std::make_unique<tuning::PublishedTuning>();
@@ -160,6 +161,13 @@ void SwaraXtEngine::reset()
     terminalFxBias_.reset();
     clearSequencePlayback();
     random_.Seed(0x21);
+    readSynthesisRenderer();
+    if (audioRing_.renderer() != requestedRenderer_)
+    {
+        audioRing_.Init();
+        audioRing_.setRendererWhenEmpty(requestedRenderer_);
+    }
+    synthesisFadeLevel_ = kAudioBlockSize;
     part_.Init(audioRing_, random_, midiDispatcher_, storage_);
     installSequencerMidiTap();
     // Collapse pending Offs and release held notes so external gear cannot stick
@@ -269,6 +277,7 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     if (parameterCache_ == nullptr || ! parameterCache_->bound)
         return;
 
+    readSynthesisRenderer();
     patchBridge_.applyCacheToEngine(*parameterCache_);
     if (sequenceState_ != nullptr)
     {
@@ -1126,6 +1135,32 @@ void SwaraXtEngine::fillInternalQueue(bool checkDormant)
     }
 }
 
+void SwaraXtEngine::readSynthesisRenderer() noexcept
+{
+    if (parameterCache_ != nullptr && parameterCache_->bound)
+        requestedRenderer_ = parameterCache_->synthesisHd->load(std::memory_order_relaxed) >= 0.5f
+            ? avrlib_hd::SynthesisRenderer::hd : avrlib_hd::SynthesisRenderer::original;
+}
+
+void SwaraXtEngine::adoptSynthesisRendererAtBoundary(bool silent) noexcept
+{
+    if (audioRing_.renderer() != requestedRenderer_
+        && (silent || synthesisFadeLevel_ == 0)
+        && audioRing_.setRendererWhenEmpty(requestedRenderer_))
+        part_.mutable_voice()->SwitchSynthesisRenderer(requestedRenderer_);
+    if (silent)
+        synthesisFadeLevel_ = kAudioBlockSize;
+}
+
+float SwaraXtEngine::nextSynthesisInputGain() noexcept
+{
+    if (audioRing_.renderer() != requestedRenderer_)
+        synthesisFadeLevel_ = std::max(0, synthesisFadeLevel_ - 1);
+    else if (synthesisFadeLevel_ < kAudioBlockSize)
+        ++synthesisFadeLevel_;
+    return static_cast<float>(synthesisFadeLevel_) / static_cast<float>(kAudioBlockSize);
+}
+
 void SwaraXtEngine::renderInternalBlock()
 {
     terminalFxBias_.reset();
@@ -1145,6 +1180,7 @@ void SwaraXtEngine::renderInternalBlock()
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto voiceStart = ProfileClock::now();
 #endif
+    adoptSynthesisRendererAtBoundary();
     part_.ProcessBlock();
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     cpuProfile_.nativeVoiceNanoseconds += static_cast<uint64_t>(
@@ -1162,6 +1198,7 @@ void SwaraXtEngine::renderInternalBlock()
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     DebugBlockCapture capture;
     capture.samples = read;
+    capture.hdRenderer = audioRing_.renderer() == avrlib_hd::SynthesisRenderer::hd;
     capture.nativeBlockIndex = debugInternalBlockCount_;
     const auto* rawOsc1 = part_.voice().debug_osc1_buffer();
     const auto* rawOsc2 = part_.voice().debug_osc2_buffer();
@@ -1174,15 +1211,23 @@ void SwaraXtEngine::renderInternalBlock()
     capture.cutoff = part_.voice().cutoff();
     capture.resonance = part_.voice().resonance();
     capture.vca = part_.voice().vca();
-    for (int i = 0; i < kAudioBlockSize; ++i)
+    if (audioRing_.renderer() == avrlib_hd::SynthesisRenderer::hd)
     {
-        capture.rawOsc1[i] = (static_cast<float>(rawOsc1[i]) - 128.0f) / 128.0f;
-        capture.rawOsc2[i] = (static_cast<float>(rawOsc2[i]) - 128.0f) / 128.0f;
+        std::copy_n(part_.voice().debug_research_osc1(), kAudioBlockSize, capture.rawOsc1);
+        std::copy_n(part_.voice().debug_research_osc2(), kAudioBlockSize, capture.rawOsc2);
+    }
+    else
+    {
+        for (int i = 0; i < kAudioBlockSize; ++i)
+        {
+            capture.rawOsc1[i] = (static_cast<float>(rawOsc1[i]) - 128.0f) / 128.0f;
+            capture.rawOsc2[i] = (static_cast<float>(rawOsc2[i]) - 128.0f) / 128.0f;
+        }
     }
 #endif
 
-    // Preserve the held native byte target. The selected analog path performs
-    // CV reconstruction and VCA multiplication before FIR decimation.
+    // Preserve the held native VCA byte target. The selected analog path
+    // reconstructs the CV and applies it before FIR decimation.
     const float vcaTarget = static_cast<float>(vca) / 255.0f;
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     const auto filterStart = ProfileClock::now();
@@ -1199,8 +1244,12 @@ void SwaraXtEngine::renderInternalBlock()
         for (int i = 0; i < read; ++i)
         {
             float mixer = temp[i] * nextPostMixerGain();
+            mixer *= nextSynthesisInputGain();
             if (! std::isfinite(mixer))
                 mixer = 0.0f;
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+            capture.analogInput[i] = mixer;
+#endif
             float filtered = processSelectedFilterSample(mixer, vcaTarget);
             if (! std::isfinite(filtered))
                 filtered = 0.0f;
@@ -1233,8 +1282,12 @@ void SwaraXtEngine::renderInternalBlock()
         {
             const auto index = static_cast<std::size_t>(i);
             float mixer = temp[i] * nextPostMixerGain();
+            mixer *= nextSynthesisInputGain();
             if (! std::isfinite(mixer))
                 mixer = 0.0f;
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+            capture.analogInput[i] = mixer;
+#endif
             const auto filtered = processSelectedFilterSample(mixer, vcaTarget);
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;
@@ -1387,6 +1440,7 @@ void SwaraXtEngine::updateDormantWakeState()
 
     dormant_ = false;
     audioRing_.Init();
+    adoptSynthesisRendererAtBoundary(true);
     internalQueue_.reset(previousBias);
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     filter_.reset();
@@ -1428,6 +1482,7 @@ void SwaraXtEngine::advanceDormantControl()
     while (dormantNativeSamples_ >= static_cast<double>(kAudioBlockSize))
     {
         dormantNativeSamples_ -= static_cast<double>(kAudioBlockSize);
+        adoptSynthesisRendererAtBoundary(true);
         part_.ProcessControlBlock();
         // The physical board reconstructs CV even when its VCA is closed.
         updateManualFilterSelection(experimentalSvfControl_.selection());

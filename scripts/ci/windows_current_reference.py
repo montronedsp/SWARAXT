@@ -9,9 +9,10 @@ from pathlib import Path
 import re
 import subprocess
 import windows_reference_policy as paths
+from current_reference import historical_hd_layout
 
 POLICY = 'windows-current-msvc-v1'
-PACKAGE_SHA256 = '2b82a6f6abb197636dec3c748ae378bf5a2f6781f2cfcb0f51e76b1fe19e71f1'
+PACKAGE_SHA256 = 'c6e71ddafea080125b89e1775f39b29355764f159a113b8dfc7cc2c5415cea18'
 PACKAGE_FILE = 'Tests/References/windows-current-' + PACKAGE_SHA256 + '.json'
 # Admitted for fresh qualification, not a claim of native audio acceptance.
 # Verified by hosted run 43994991391 (ImageVersion 20261112.366.7).
@@ -56,6 +57,8 @@ def checked_fixture(root, relative, expected):
     data = paths.trusted_file(root, relative).read_bytes()
     normalized = data.replace(b'\r\n', b'\n')
     if digest(normalized) == expected:
+        return data
+    if historical_hd_layout(relative, normalized, expected) is not None:
         return data
     if relative == 'Tests/Filter/DualSvfIntegrationAuditMain.cpp':
         # Linux current-header dispatch and absolute output paths do not change

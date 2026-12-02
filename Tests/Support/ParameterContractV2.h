@@ -68,22 +68,25 @@ inline constexpr ParameterContract parameterContractV2[] {
     // parameters instead preserve JUCE's nearest-even integer tie contract.
     {"seq.midiOut", 0, 1, 0, 1, 1, false, true}, {"midi.inputTuning", 0, 2, 0, 1},
 };
-static_assert(std::size(parameterContractV2) == 86 + 7 + 1 + 1);
+static_assert(std::size(parameterContractV2) == 95);
+inline constexpr ParameterContract hdRendererContract {"synthesis.hd", 0, 1, 1, 1, 3, false, true};
 
 template <typename Check>
 void checkParameterContract(const juce::AudioProcessor& processor, Check check)
 {
     const auto& parameters = processor.getParameters();
-    check(parameters.size() == static_cast<int>(std::size(parameterContractV2)),
-          "parameter contract v2 count");
+    constexpr int historicalCount = static_cast<int>(std::size(parameterContractV2));
+    check(parameters.size() == historicalCount + 1, "95 historical parameters and one HD append");
     std::set<std::string> ids;
     for (int index = 0; index < parameters.size(); ++index) {
         const auto* p = dynamic_cast<const juce::RangedAudioParameter*>(parameters[index]);
         check(p != nullptr, "parameter retains ranged identity");
         if (p == nullptr) continue;
         check(ids.insert(p->paramID.toStdString()).second, "no duplicate parameter IDs");
-        if (index >= static_cast<int>(std::size(parameterContractV2))) continue;
-        const auto& expected = parameterContractV2[index];
+        if (index > historicalCount) continue;
+        const auto& expected = index == historicalCount ? hdRendererContract : parameterContractV2[index];
+        if (index == historicalCount)
+            check(p->isBoolean() && !p->isAutomatable(), "HD is a non-automatable boolean");
         const auto field = [&](bool valid, const char* label, double actual, double current) {
             if (!valid)
                 std::fprintf(stderr, "parameter=%s %s actual=%.9g expected=%.9g\n",
