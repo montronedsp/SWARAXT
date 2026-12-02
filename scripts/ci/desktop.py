@@ -56,6 +56,15 @@ def validate_ctest(path, expected):
         raise RuntimeError('Failed, errored or skipped native regression')
 
 
+def validate_hd_ctest(path):
+    cases = list(ET.parse(path).getroot().iter('testcase'))
+    expected = {'SwaraXTHdSynthesisTests', 'SwaraXTGuiSyncTests'}
+    if len(cases) != len(expected) or {case.get('name') for case in cases} != expected:
+        raise RuntimeError('Missing or unexpected HD regression cases')
+    if any(list(case.iter(tag)) for case in cases for tag in ('failure', 'error', 'skipped')):
+        raise RuntimeError('Failed, errored or skipped HD regression')
+
+
 def verify_binary(path, system):
     data = path.read_bytes()
     if system == 'Linux':
@@ -497,7 +506,7 @@ class Campaign(Evidence):
         self.run('hd-renderer-regressions', ['ctest', '--test-dir', build, '--no-tests=error',
                  '--output-on-failure', '--verbose', '-R', '^SwaraXT(HdSynthesis|GuiSync)Tests$',
                  '--output-junit', self.root / 'hd-renderer-regressions.xml'], timeout=900)
-        validate_ctest(self.root / 'hd-renderer-regressions.xml', 2)
+        validate_hd_ctest(self.root / 'hd-renderer-regressions.xml')
         self.reference(juce, build)
         self.audit(build)
         inventory = json.loads(self.output(['ctest', '--test-dir', build, '--show-only=json-v1']))

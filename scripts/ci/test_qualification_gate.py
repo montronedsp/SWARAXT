@@ -135,6 +135,39 @@ class NativeGateTests(unittest.TestCase):
             self.gate()
 
 
+class FocusedHdGateTests(unittest.TestCase):
+    def test_exact_focused_report_does_not_satisfy_full_gate(self):
+        names = ('SwaraXTHdSynthesisTests', 'SwaraXTGuiSyncTests')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ctest.xml'
+
+            def write(cases):
+                path.write_text('<testsuite>' + cases + '</testsuite>')
+
+            correct = ''.join(f'<testcase name="{name}"/>' for name in names)
+            write(correct)
+            desktop.validate_hd_ctest(path)
+            with self.assertRaisesRegex(RuntimeError, 'Missing native regression'):
+                desktop.validate_ctest(path, 2)
+
+            for invalid in (
+                correct.replace(names[1], names[0]),
+                correct.replace(names[1], 'UnrelatedTest'),
+                f'<testcase name="{names[0]}"/>',
+            ):
+                with self.subTest(report=invalid):
+                    write(invalid)
+                    with self.assertRaisesRegex(RuntimeError, 'Missing or unexpected HD'):
+                        desktop.validate_hd_ctest(path)
+
+            for tag in ('failure', 'error', 'skipped'):
+                with self.subTest(tag=tag):
+                    write(correct.replace(f'<testcase name="{names[1]}"/>',
+                                          f'<testcase name="{names[1]}"><{tag}/></testcase>'))
+                    with self.assertRaisesRegex(RuntimeError, 'Failed, errored or skipped HD'):
+                        desktop.validate_hd_ctest(path)
+
+
 class CampaignCommandEvidenceTests(unittest.TestCase):
     def setUp(self):
         from types import SimpleNamespace
