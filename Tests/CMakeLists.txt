@@ -814,6 +814,11 @@ add_test(NAME SwaraXTHostSrcExactParityTests COMMAND SwaraXTHostSrcExactParityTe
 swaraxt_add_plugin_console_test(SwaraXTDspFxIntegratedExactParityTests
     Parity/DspFxIntegratedExactParityTestsMain.cpp)
 target_include_directories(SwaraXTDspFxIntegratedExactParityTests PRIVATE "${CMAKE_SOURCE_DIR}/Tests")
+if(MSVC)
+    # The processor locals and tuning initialization exceed the default
+    # 1 MiB executable stack in Debug and ASan builds.
+    target_link_options(SwaraXTDspFxIntegratedExactParityTests PRIVATE "/STACK:8388608")
+endif()
 
 swaraxt_add_plugin_console_test(SwaraXTConditioningTests Conditioning/ConditioningTestsMain.cpp)
 target_compile_definitions(SwaraXTConditioningTests PRIVATE SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1)
