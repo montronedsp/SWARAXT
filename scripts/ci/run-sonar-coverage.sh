@@ -11,6 +11,7 @@ targets=(
     AvrlibHdUnitTests AvrlibHdOscillatorParityTests AvrlibHdModMatrixParityTests
     AvrlibHdOscillatorTests AvrlibHdModMatrixTests SwaraXTTuningFuzzRegressionTests SwaraXTFirmwareParameterTests
     AvrlibHdEnvLfoParityTests SwaraXTIR3109BoardTests SwaraXTDualSvfSection2Tests
+    SwaraXTHdSynthesisTests
     SwaraBoardAlgorithmTests SwaraBoardDelayWrapTests SwaraXTStreamingSrcTests
     SwaraXTMidiCc120EmergencySilenceTests SwaraXTPresetStateRestoreTests SwaraXTTuningTableTests
     SwaraXTGuiSyncTests SwaraXTDualSvfGuiTests SwaraXTGuiIndexLayoutTests
@@ -183,5 +184,8 @@ probe(fir, "sum += history[tap + 3] * coefficients[tap + 3]")
 tuning = "Source/Engine/SwaraXtEngine.cpp"
 probe(tuning, "if (copyTuning && stableTuning_", branches=2)
 probe(tuning, "*stableTuning_ = *tuningSlots_[static_cast<size_t>(slot)];")
+hd = "Source/Engine/ShruthiPort/include_first/avrlib_hd/research_advanced.h"
+probe(hd, "RenderNonlinear(wave, parameter, secondary, tables, increment")
+probe(hd, "RenderNative(wave, parameter, tables, increment")
 print(f"Generic Coverage XML contains {len(files)} production source paths")
 PY
