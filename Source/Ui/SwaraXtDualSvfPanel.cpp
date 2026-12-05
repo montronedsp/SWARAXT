@@ -90,10 +90,10 @@ int SvfSegments::selectedIndex() const noexcept
 
 DualSvfPanel::DualSvfPanel(SwaraXtAudioProcessor& processor) : processor_(processor)
 {
-    setName("Experimental Dual SVF controls");
+    setName("Dual SVF controls");
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
     for (auto* label : { &title_, &requested_, &path_, &filter1Title_, &filter2Title_,
-                         &section2Note_, &session_ })
+                         &section2Note_ })
     {
         addAndMakeVisible(*label);
         setTextRole(*label, TextRole::parameterLabel);
@@ -105,8 +105,6 @@ DualSvfPanel::DualSvfPanel(SwaraXtAudioProcessor& processor) : processor_(proces
     title_.setJustificationType(juce::Justification::centredLeft);
     filter1Title_.setText("FILTER 1", juce::dontSendNotification);
     filter2Title_.setText("FILTER 2", juce::dontSendNotification);
-    session_.setText("SESSION ONLY", juce::dontSendNotification);
-    setTextRole(session_, TextRole::smallIndex);
     for (auto* segments : { &routing_, &mode1_, &mode2_, &control2_ })
         addAndMakeVisible(*segments);
     cutoff2_ = std::make_unique<SwaraXtKnob>("CUTOFF 2");
@@ -119,7 +117,7 @@ DualSvfPanel::DualSvfPanel(SwaraXtAudioProcessor& processor) : processor_(proces
     resonance2_->slider().setName("Filter 2 resonance");
     cutoff2_->slider().setTooltip("Independent: 0-127. Relative: 64 = zero, 52 = -12 semitones, 76 = +12. CV1 matrix rows also retain their FX destination.");
     resonance2_->slider().setTooltip("Filter 2 resonance: 0-63. CV2 matrix rows also retain their FX destination.");
-    control2_.buttonForTests(0).setTooltip("Legacy Follow: Filter 1 controls both cutoff and resonance");
+    control2_.buttonForTests(0).setTooltip("Follow: Filter 1 controls both cutoff and resonance");
     control2_.buttonForTests(1).setTooltip("Independent Filter 2 cutoff and resonance");
     control2_.buttonForTests(2).setTooltip("Cutoff offset from Filter 1; independent resonance; 64 = zero offset");
     cutoff2_->slider().onValueChange = [this] {
@@ -208,7 +206,6 @@ void DualSvfPanel::sync(const ExperimentalSvfSelection& requested)
 void DualSvfPanel::resized()
 {
     title_.setBounds(16, 8, 110, 24);
-    session_.setBounds(126, 10, getWidth() - 204, 20);
     close_.setBounds(getWidth() - 66, 12, 50, 22);
     requested_.setBounds(16, 34, getWidth() - 32, 18);
     routing_.setBounds(16, 58, getWidth() - 32, 24);
@@ -238,7 +235,7 @@ void DualSvfPanel::lookAndFeelChanged()
 {
     for (auto* label : { &title_, &filter1Title_, &filter2Title_ })
         label->setColour(juce::Label::textColourId, Palette::skin().primaryText);
-    for (auto* label : { &requested_, &path_, &section2Note_, &session_ })
+    for (auto* label : { &requested_, &path_, &section2Note_ })
         label->setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     close_.setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText);
     repaint();

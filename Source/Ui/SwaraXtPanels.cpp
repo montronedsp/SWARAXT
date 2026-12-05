@@ -12,6 +12,12 @@
 
 namespace swaraxt::ui {
 
+namespace {
+constexpr std::array<FilterQuality, 3> filterQualities {
+    FilterQuality::eco, FilterQuality::normal, FilterQuality::high
+};
+}
+
 MainPanel::MainPanel()
 {
     modulationView_ = std::make_unique<ModPanel>();
@@ -27,9 +33,10 @@ MainPanel::MainPanel()
     auto addKnob = [this](const char* label, KnobSize size = KnobSize::standard) {
         knobs_.push_back(std::make_unique<SwaraXtKnob>(label, size));
     };
-    addKnob("MIX");
+    addKnob("BALANCE");
     addKnob("SUB");
     addKnob("NOISE");
+    addKnob("MIXER OUT");
     addKnob("CUTOFF", KnobSize::large);
     addKnob("RES", KnobSize::large);
     addKnob("ENV");
@@ -73,7 +80,7 @@ MainPanel::MainPanel()
     sourceModule_.body().addAndMakeVisible(osc1_);
     sourceModule_.body().addAndMakeVisible(osc2_);
 
-    for (int i = kMixBalance; i <= kMixNoise; ++i)
+    for (int i = kMixBalance; i <= kMixOut; ++i)
         mixModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
     mixModule_.body().addAndMakeVisible(*selectors_[static_cast<size_t>(kMixOperator)]);
     mixModule_.body().addAndMakeVisible(*selectors_[static_cast<size_t>(kSubShape)]);
@@ -85,8 +92,17 @@ MainPanel::MainPanel()
     filterModel_.addItem("Classic IR3109", 1);
     filterModel_.addItem("Dual SVF", 2);
     filterModel_.setName("Filter model");
-    filterModel_.setTooltip("Classic IR3109 / experimental Dual SVF (session only)");
+    filterModel_.setTitle("Filter model");
+    filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
     filterModel_.setScrollWheelEnabled(false);
+    filterModule_.setName("Filter");
+    filterModule_.setTitleVisible(false);
+    filterModule_.addAndMakeVisible(filterQualityLabel_);
+    filterModule_.addAndMakeVisible(filterQuality_);
+    setTextRole(filterQualityLabel_, TextRole::smallIndex);
+    filterQualityLabel_.setJustificationType(juce::Justification::centredLeft);
+    filterQualityLabel_.setTitle("Classic filter quality");
+    filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
     filterModule_.addAndMakeVisible(dualSvfViewButton_);
     dualSvfViewButton_.setTooltip("Open routing, section modes and Filter 2 control");
     dualSvfViewButton_.onClick = [this] {
@@ -94,7 +110,7 @@ MainPanel::MainPanel()
     };
     perfModule_.addAndMakeVisible(boardViewButton_);
     boardViewButton_.getProperties().set("swaraxtSecondaryAction", true);
-    boardViewButton_.setTooltip("Effects after the Classic filter and post-mixer level");
+    boardViewButton_.setTooltip("Effects after the selected filter");
     perfModule_.body().addChildComponent(*boardView_);
     boardViewButton_.onClick = [this] { setBoardEditorView(!showingBoard_); };
 
@@ -148,10 +164,14 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         processor_->setExperimentalSvfEnabled(filterModel_.getSelectedId() == 2);
         refreshExperimentalSvf();
     };
+    filterQuality_.onSelect = [this](int index) {
+        processor_->selectFilterQuality(filterQualities[static_cast<std::size_t>(index)]);
+        refreshExperimentalSvf();
+    };
     refreshExperimentalSvf();
     auto& apvts = processor.getApvts();
     const char* knobIds[] = {
-        swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise,
+        swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise, swaraxt::IDs::postMixer,
         swaraxt::IDs::filterCutoff, swaraxt::IDs::filterResonance, swaraxt::IDs::filterEnvDepth,
         swaraxt::IDs::filterKeyTracking, swaraxt::IDs::filterLfoDepth,
         swaraxt::IDs::env1Attack, swaraxt::IDs::env1Decay, swaraxt::IDs::env1Sustain, swaraxt::IDs::env1Release,
@@ -170,7 +190,7 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         setSliderDefault(apvts, knobIds[i], knobs_[i]->slider());
         sliderAttachments_.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             apvts, knobIds[i], knobs_[i]->slider()));
-        if (dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(knobIds[i])) != nullptr) {
+        if (i != kMixOut && dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(knobIds[i])) != nullptr) {
             auto& slider = knobs_[i]->slider();
             const bool frequency = juce::String(knobIds[i]) == swaraxt::IDs::filterCutoff;
             slider.textFromValueFunction = [frequency](double value) {
@@ -196,6 +216,12 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         swaraxt::IDs::perfLegato,
         swaraxt::IDs::midiInputTuning
     };
+
+    auto& mixerOut = knobs_[kMixOut]->slider();
+    mixerOut.setComponentID(IDs::postMixer);
+    mixerOut.setName("Mixer Out");
+    mixerOut.setTitle("Mixer Out");
+    mixerOut.setTooltip("Mixer output gain before the filter");
 
     selectorAttachments_.clear();
     selectorAttachments_.reserve(selectors_.size());
@@ -231,6 +257,7 @@ void MainPanel::setSkinAssets(const SkinAssetCache& assets)
 
 void MainPanel::lookAndFeelChanged()
 {
+    filterQualityLabel_.setColour(juce::Label::textColourId, Palette::skin().primaryText);
     env1Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     env2Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOffId,
@@ -247,6 +274,9 @@ void MainPanel::refreshExperimentalSvf()
 {
     if (processor_ == nullptr) return;
     const auto requested = processor_->experimentalSvfSelection();
+    const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
+    filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
+    filterQualityLabel_.setText(requested.enabled ? "CLASSIC" : "QUALITY", juce::dontSendNotification);
     const auto packed = ExperimentalSvfSelection::pack(requested);
     if (displayedSvfSelection_ == packed) return;
     displayedSvfSelection_ = packed;
@@ -375,9 +405,10 @@ void MainPanel::reflow()
     lfoModule_.setBounds(26, 209, 318, 298);
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 180, 347, showingSequencer_ ? 398 : 323);
     filterModule_.setBounds(769, 22, 318, 132);
-    filterModel_.setBounds(0, 1, 122, 20);
-    dualSvfViewButton_.setBounds(241, 1, 77, 20);
-    filterModule_.setPrimaryActionBounds(dualSvfViewButton_.getBounds());
+    filterModel_.setBounds(0, 1, 96, 20);
+    filterQualityLabel_.setBounds(99, 1, 39, 20);
+    filterQuality_.setBounds(141, 1, 135, 20);
+    dualSvfViewButton_.setBounds(279, 1, 39, 20);
     if (dualSvfView_) dualSvfView_->setBounds(769, 155, 318, 348);
     perfModule_.setBounds(769, 157, 318, 100);
     envModule_.setBounds(769, 260, 318, 243);
@@ -411,7 +442,7 @@ void MainPanel::reflow()
     modulationView_->reflow();
     sequencerView_->reflow();
     layoutRow(mix.removeFromTop(68),
-               { knobs_[kMixBalance].get(), knobs_[kMixSub].get(), knobs_[kMixNoise].get() });
+               { knobs_[kMixBalance].get(), knobs_[kMixSub].get(), knobs_[kMixNoise].get(), knobs_[kMixOut].get() });
     mix.removeFromTop(4);
     layoutRow(mix, { selectors_[kMixOperator].get(), selectors_[kSubShape].get() }, 5);
 
@@ -474,7 +505,7 @@ void MainPanel::reflow()
 
     const bool showMix = ! showingModulation_ && ! showingSequencer_;
     juce::ignoreUnused(showMix);
-    for (int i = kMixBalance; i <= kMixNoise; ++i)
+    for (int i = kMixBalance; i <= kMixOut; ++i)
         knobs_[static_cast<size_t>(i)]->setVisible(! showingSequencer_);
     selectors_[kMixOperator]->setVisible(! showingSequencer_);
     selectors_[kSubShape]->setVisible(! showingSequencer_);

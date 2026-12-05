@@ -39,12 +39,15 @@ class MainPanel : public juce::Component {
     DualSvfPanel& dualSvfPanelForTests() noexcept { return *dualSvfView_; }
     SeqPanel& sequencerForTests() noexcept { return *sequencerView_; }
     juce::ComboBox& filterModelForTests() noexcept { return filterModel_; }
+    SvfSegments& filterQualityForTests() noexcept { return filterQuality_; }
+    const juce::Label& filterQualityLabelForTests() const noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
     juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
     bool showingSequencer() const noexcept { return showingSequencer_; }
     std::function<void()> workspaceChanged;
     BoardPanel& boardPanelForTests() noexcept { return *boardView_; }
+    SwaraXtKnob& mixerOutForTests() noexcept { return *knobs_[kMixOut]; }
     void setSequencerHostSyncForTests(bool enabled);
     void setSequencerPatternForTests(int pattern);
     int sequencerPatternForTests() const;
@@ -130,6 +133,7 @@ class MainPanel : public juce::Component {
         kMixBalance,
         kMixSub,
         kMixNoise,
+        kMixOut,
         kFilterCutoff,
         kFilterResonance,
         kFilterEnv,
@@ -173,7 +177,7 @@ class MainPanel : public juce::Component {
     SwaraXtModulePanel lfoModule_ { "LFO 1", "LFO 2", 136 };
     SwaraXtModulePanel perfModule_ { "GLOBAL" };
 
-    OscillatorPanel osc1_ { "OSC 1", false };
+    OscillatorPanel osc1_ { "OSC 1", false, true };
     OscillatorPanel osc2_ { "OSC 2", true };
 
     EnvelopeTrace env1Trace_;
@@ -183,6 +187,8 @@ class MainPanel : public juce::Component {
     juce::TextButton seqViewButton_ { "SEQ/ARP" };
     juce::TextButton boardViewButton_ { "FX" };
     juce::ComboBox filterModel_;
+    juce::Label filterQualityLabel_;
+    SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" } };
     juce::TextButton dualSvfViewButton_ { "DUAL..." };
     std::unique_ptr<DualSvfPanel> dualSvfView_;
     SwaraXtAudioProcessor* processor_ = nullptr;

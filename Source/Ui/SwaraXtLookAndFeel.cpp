@@ -137,10 +137,13 @@ void SwaraXtLookAndFeel::drawButtonBackground(juce::Graphics& g,
         "swaraxtPresetNavigation", false);
     const bool secondaryAction = button.getProperties().getWithDefault(
         "swaraxtSecondaryAction", false);
-    auto fill = presetNavigation || secondaryAction
+    const bool synthesisToggle = button.getProperties().getWithDefault("swaraxtSynthesisToggle", false);
+    auto fill = presetNavigation || secondaryAction || synthesisToggle
         ? Palette::skin().displayBackground
         : (button.getToggleState() ? Palette::accent().withAlpha(0.28f)
                                    : Palette::panelRaised());
+    if (synthesisToggle && button.getToggleState())
+        fill = Palette::accent();
     if (shouldDrawButtonAsDown)
         fill = fill.brighter(0.08f);
     else if (shouldDrawButtonAsHighlighted)
@@ -155,6 +158,8 @@ void SwaraXtLookAndFeel::drawButtonBackground(juce::Graphics& g,
                            ? Palette::skin().displayBorder.withMultipliedAlpha(
                                  secondaryAction ? 0.72f : 1.0f)
                            : Palette::line()));
+    if (synthesisToggle && button.hasKeyboardFocus(true))
+        g.setColour(Palette::skin().focus);
     g.drawRoundedRectangle(bounds, radius, 1.0f);
 }
 
@@ -352,9 +357,11 @@ void SwaraXtLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& but
 {
     const bool displayAction = button.getProperties().getWithDefault("swaraxtPresetNavigation", false)
         || button.getProperties().getWithDefault("swaraxtSecondaryAction", false);
-    const auto text = displayAction ? Palette::skin().displayText
-        : button.findColour(button.getToggleState() ? juce::TextButton::textColourOnId
-                                                   : juce::TextButton::textColourOffId);
+    const bool synthesisToggle = button.getProperties().getWithDefault("swaraxtSynthesisToggle", false);
+    const auto text = synthesisToggle && button.getToggleState() ? Palette::accent().contrasting()
+        : (displayAction || synthesisToggle ? Palette::skin().displayText
+            : button.findColour(button.getToggleState() ? juce::TextButton::textColourOnId
+                                                       : juce::TextButton::textColourOffId));
     g.setColour(text.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
     singleLineText(getTextButtonFont(button, button.getHeight()), button.getButtonText(),
                    button.getLocalBounds().toFloat().reduced(3.0f, 0.0f),

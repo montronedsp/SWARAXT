@@ -3,6 +3,8 @@
 
 #include "Ui/SwaraXtSkin.h"
 
+#include <stdexcept>
+
 #include <BinaryData.h>
 #include <cstring>
 
@@ -924,7 +926,12 @@ bool SkinColourCatalog::saveText(const juce::File& destination, const SkinPalett
 
 juce::File SkinColourOverride::file()
 {
+#if defined(SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES)
+    static const juce::TemporaryFile isolated(".txt");
+    return isolated.getFile();
+#else
     return SkinUserSvg::directory().getChildFile("colours.txt");
+#endif
 }
 
 bool SkinColourOverride::hasFile()
@@ -989,7 +996,7 @@ void SkinColourOverride::clear()
     refresh();
 }
 
-std::unique_ptr<juce::PropertiesFile> UiPreferences::open()
+std::unique_ptr<juce::PropertiesFile> UiPreferences::open(const juce::File& file)
 {
     juce::PropertiesFile::Options options;
 #if defined(SWARAXT_HD_RESEARCH_PLUGIN)
@@ -1002,6 +1009,8 @@ std::unique_ptr<juce::PropertiesFile> UiPreferences::open()
     options.filenameSuffix = ".settings";
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
+    if (file != juce::File {})
+        return std::make_unique<juce::PropertiesFile>(file, options);
     return std::make_unique<juce::PropertiesFile>(options);
 }
 
@@ -1063,18 +1072,39 @@ void UiPreferences::save(SkinId skin, DecorationId decoration, GuiSize size)
     properties->saveIfNeeded();
 }
 
-swaraxt::FilterQuality UiPreferences::loadFilterQuality()
+std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality(const juce::File& file)
 {
-    const auto properties = open();
-    const auto value = properties->getValue("filter_quality", "normal");
-    if (value == "eco") return swaraxt::FilterQuality::eco;
-    if (value == "high") return swaraxt::FilterQuality::high;
-    return swaraxt::FilterQuality::normal;
+    if (file != juce::File {})
+        return open(file);
+#if defined(SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES)
+    // Historical audio fixtures compare the established Normal configuration.
+    // Tests for factory initialization use a separate empty preference location.
+    static const auto isolated = [] {
+        auto temporary = std::make_unique<juce::TemporaryFile>(".settings");
+        auto properties = open(temporary->getFile());
+        properties->setValue("filter_quality", "normal");
+        if (!properties->saveIfNeeded())
+            throw std::runtime_error("Could not initialize isolated filter-quality preferences");
+        return temporary;
+    }();
+    return open(isolated->getFile());
+#else
+    return open();
+#endif
 }
 
-void UiPreferences::saveFilterQuality(swaraxt::FilterQuality quality)
+swaraxt::FilterQuality UiPreferences::loadFilterQuality(const juce::File& file)
 {
-    auto properties = open();
+    const auto properties = openFilterQuality(file);
+    const auto value = properties->getValue("filter_quality", "eco");
+    if (value == "high") return swaraxt::FilterQuality::high;
+    if (value == "normal") return swaraxt::FilterQuality::normal;
+    return swaraxt::FilterQuality::eco;
+}
+
+void UiPreferences::saveFilterQuality(swaraxt::FilterQuality quality, const juce::File& file)
+{
+    auto properties = openFilterQuality(file);
     const char* value = "high";
     if (quality == swaraxt::FilterQuality::normal) value = "normal";
     else if (quality == swaraxt::FilterQuality::eco) value = "eco";

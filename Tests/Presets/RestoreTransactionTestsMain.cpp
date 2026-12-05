@@ -47,6 +47,9 @@ void parameter(Processor& p, int value)
 float parameter(Processor& p) { return p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load(); }
 void target(Processor& p)
 {
+    p.setFilterSelection({true, swaraxt::ShruthiSvfDualRouting::parallel,
+        swaraxt::ShruthiSvf2pMode::bandPass, swaraxt::ShruthiSvf2pMode::highPass,
+        swaraxt::ShruthiSvfSection2Control::relative, 14, 51});
     parameter(p, 93); p.sequenceState().setLength(7);
     p.setFilterQuality(swaraxt::FilterQuality::eco);
     expect(p.loadBuiltinTuning(3), "target tuning publishes");
@@ -257,6 +260,12 @@ void frozenCallback()
     std::thread writer([&] { restore(p, wanted); });
     expect(pause.entered.wait(15000), "writer paused with new parameters and quality but unpublished tuning");
     for (int i = 0; i < 8; ++i) render(p);
+    expect(p.experimentalSvfSelection().enabled
+        && !p.engineForTests().appliedFilterSelectionForTests().enabled,
+        "an unadmitted callback keeps the preceding applied filter cohort");
+    const auto committed = tree(save(p)).getChildWithName("FILTER_SELECTION");
+    expect(committed.isValid() && committed.getProperty("model").toString() == "0",
+        "concurrent state save retains the preceding filter record");
     expect(parameter(p) == 93 && p.filterQuality() == swaraxt::FilterQuality::eco, "new scalar controls are staged");
     expect(p.engineForTests().shruthiPart().patch().osc[0].parameter != 93
         && p.engineForTests().appliedSequenceForTests().length == 16
@@ -264,7 +273,8 @@ void frozenCallback()
         && p.engineForTests().filter().quality() == swaraxt::FilterQuality::normal, "busy callbacks retain old patch, sequence, tuning AND quality");
     pause.release.signal(); writer.join(); p.setStatePublicationHook(nullptr, nullptr); render(p);
     expect(p.engineForTests().shruthiPart().patch().osc[0].parameter == 93
-        && p.engineForTests().filter().quality() == swaraxt::FilterQuality::eco, "later admission converges without a queue");
+        && p.engineForTests().appliedFilterSelectionForTests().enabled
+        && p.filterQuality() == swaraxt::FilterQuality::eco, "later admission converges without a queue");
 }
 void createOnlyCollision()
 {

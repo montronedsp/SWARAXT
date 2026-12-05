@@ -459,7 +459,7 @@ class ShruthiSvfDual
     DualSvfAnalogBoard board_;
 };
 
-// Session-only Dual-SVF selector published from the message thread.
+// Complete filter selection published by a control-thread writer.
 // One packed word is a complete consistent choice so readers never observe
 // mixed routing/mode/enable from independent stores.
 // Bit 7 used to select Paper versus Eagle. It is ignored. Historical words

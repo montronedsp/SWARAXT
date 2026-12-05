@@ -324,6 +324,7 @@ function(swaraxt_add_plugin_console_test target)
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0
             JUCE_VST3_CAN_REPLACE_VST2=0
+            SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES=1
     )
     target_link_libraries(${target}
         PRIVATE

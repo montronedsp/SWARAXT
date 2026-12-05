@@ -53,7 +53,7 @@ class DualSvfPanel final : public juce::Component {
     void published();
     SwaraXtAudioProcessor& processor_;
     juce::Label title_, requested_, path_, filter1Title_, filter2Title_;
-    juce::Label section2Note_, session_;
+    juce::Label section2Note_;
     juce::TextButton close_ { "CLOSE" };
     SvfSegments routing_ { "Filter path", { "SECTION 1", "SERIAL", "PARALLEL" } };
     SvfSegments mode1_ { "Filter 1 mode", { "LP", "BP", "HP" } };
