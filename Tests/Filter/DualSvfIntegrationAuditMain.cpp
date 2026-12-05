@@ -526,19 +526,35 @@ void contracts(const std::filesystem::path& out) {
     auto p=std::make_unique<SwaraXtAudioProcessor>(); neutral(*p); p->prepareToPlay(48000,64);
     juce::MemoryBlock before,after; p->getStateInformation(before);
     Sel s; s.enabled=true; s.routing=Route::serial; s.control2=Control::relative; s.cutoff2=76;
-    select(*p,s); p->getStateInformation(after); check(before==after,"Dual choices absent from serialized state");
-    p->setStateInformation(before.getData(),static_cast<int>(before.getSize())); check(Sel::pack(p->experimentalSvfSelection())==Sel::pack(s),"same-instance restore retains current prototype selection");
+    select(*p,s); p->getStateInformation(after);
+    check(before!=after,"Dual choices are present in serialized state");
+    const auto sameRequest = [](const SwaraXtAudioProcessor& processor, const Sel& expected) {
+        return Sel::pack(processor.experimentalSvfSelection()) == Sel::pack(expected);
+    };
+    p->setStateInformation(before.getData(),static_cast<int>(before.getSize()));
+    check(sameRequest(*p,Sel {}),"same-instance restore applies the saved Classic selection");
+    p->setStateInformation(after.getData(),static_cast<int>(after.getSize()));
+    check(sameRequest(*p,s),"same-instance restore reapplies the complete saved Dual configuration");
     auto fresh=std::make_unique<SwaraXtAudioProcessor>(); fresh->setStateInformation(after.getData(),static_cast<int>(after.getSize()));
-    check(!fresh->experimentalSvfSelection().enabled,"fresh session restore returns to Classic");
-    p->setCurrentProgram(1); check(Sel::pack(p->experimentalSvfSelection())==Sel::pack(s),"factory preset retains prototype selection");
-    p->releaseResources(); p->prepareToPlay(192000,16); check(Sel::pack(p->experimentalSvfSelection())==Sel::pack(s),"prepare/reprepare retains prototype request");
+    check(sameRequest(*fresh,s),"fresh session restores the complete Dual configuration");
+
+    juce::String error;
+    bool factoryLoaded=false;
+    for (const auto& entry:p->getPresetEntries())
+        if (entry.isFactory && entry.factoryIndex==1)
+            factoryLoaded=p->loadPresetEntry(entry,error);
+    check(factoryLoaded && sameRequest(*p,Sel {}),"factory browsing selects canonical Classic and latent defaults");
+    select(*p,s);
+    p->releaseResources(); p->prepareToPlay(192000,16);
+    check(sameRequest(*p,s),"prepare/reprepare retains the requested filter selection");
     p->setUserPresetDirectoryForTests(juce::File(juce::String((out/"user-presets").string())));
-    juce::String error; check(p->saveUserPreset("F2 contract",true,error),"external user preset saved");
-    s.routing=Route::parallel; select(*p,s);
+    check(p->saveUserPreset("F2 contract",true,error),"external user preset saved");
+    auto changed=s; changed.routing=Route::parallel; select(*p,changed);
     bool loaded=false; for (const auto& entry:p->getPresetEntries()) if (entry.name=="F2 contract") loaded=p->loadPresetEntry(entry,error);
-    check(loaded && Sel::pack(p->experimentalSvfSelection())==Sel::pack(s),"user preset retains current rather than saved prototype selection");
+    check(loaded && sameRequest(*p,s),"user preset re-applies its saved Dual configuration");
     { auto editor=std::make_unique<SwaraXtAudioProcessorEditor>(*p); editor.reset(); }
-    { auto editor=std::make_unique<SwaraXtAudioProcessorEditor>(*p); check(Sel::pack(p->experimentalSvfSelection())==Sel::pack(s),"editor reopen retains prototype selection"); }
+    { auto editor=std::make_unique<SwaraXtAudioProcessorEditor>(*p);
+      check(sameRequest(*p,s),"editor reopen retains the requested filter selection"); }
     std::puts("Contracts: fresh/same-instance session, factory/user presets, reprepare and editor reopen checked.");
 }
 void tails(const std::filesystem::path& out) {
