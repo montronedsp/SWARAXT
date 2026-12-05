@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -59,6 +60,13 @@ public:
         const double output = 0.5 * (apply(input[0], even_, design_->even, design_->evenCount) + previousOdd_);
         previousOdd_ = apply(input[1], odd_, design_->odd, design_->oddCount);
         return output;
+    }
+
+    bool atZero() const noexcept
+    {
+        return previousOdd_ == 0.0
+            && std::all_of(even_.begin(), even_.end(), [](double value) { return value == 0.0; })
+            && std::all_of(odd_.begin(), odd_.end(), [](double value) { return value == 0.0; });
     }
 
     double residualEnergy(double level = 0.0) const noexcept

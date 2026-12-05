@@ -35,6 +35,22 @@ public:
     int inputDelay() const noexcept { return depth_ <= 1 ? depth_ * 2 : kInputDelay; }
     int latency() const noexcept { return depth_ == 0 ? 0 : kLatency; }
 
+    bool atZero() const noexcept
+    {
+        for (int i = 0; i < depth_; ++i)
+        {
+            const auto stage = static_cast<std::size_t>(i);
+            if (!up_[stage].atZero() || !down_[stage].atZero()) return false;
+        }
+        return paddingRemaining_ == 0 && padding_[0] == 0.0f && padding_[1] == 0.0f;
+    }
+
+    void advanceZero() noexcept
+    {
+        // The zero padding history stays unchanged. Keep its cursor aligned.
+        if (depth_ == 1) paddingPosition_ = 1 - paddingPosition_;
+    }
+
     bool tailActive() const noexcept
     {
         double residual = 0.0;

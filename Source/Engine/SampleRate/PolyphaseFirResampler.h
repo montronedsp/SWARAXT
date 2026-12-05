@@ -62,6 +62,10 @@ class PolyphaseFirResampler {
     // minimum, so a target equal to it would stall the producer.
     int queueTargetSize() const noexcept { return kTaps + 8; }
     float readInterpolated() noexcept;
+    void consumeSilentSample() noexcept
+    {
+        if (advanceReadWindow()) fraction_ += step_;
+    }
     int size() const noexcept { return size_; }
     bool isConstant(float level) const noexcept;
     // Discard sounding history without moving either cursor or the fractional phase.
@@ -106,6 +110,7 @@ class PolyphaseFirResampler {
     int readIndex_ = 0;
     int writeIndex_ = 0;
     int size_ = 0;
+    bool advanceReadWindow() noexcept;
     double fraction_ = 0.0;
     double step_ = 1.0;
     double stopbandDb_ = 100, requestedCutoff_ = 1, designedCutoff_ = 1;
@@ -248,10 +253,10 @@ int PolyphaseFirResampler<T, P, I>::minimumReadableSize() const noexcept
 }
 
 template <int T, int P, bool I>
-float PolyphaseFirResampler<T, P, I>::readInterpolated() noexcept
+bool PolyphaseFirResampler<T, P, I>::advanceReadWindow() noexcept
 {
     if (size_ < kTaps)
-        return 0.0f;
+        return false;
 
     const int maxAdvances = 2 + static_cast<int>(std::ceil(step_)) + 8;
     int advances = 0;
@@ -262,9 +267,14 @@ float PolyphaseFirResampler<T, P, I>::readInterpolated() noexcept
         --size_;
         ++advances;
     }
-    if (fraction_ >= 1.0 || size_ < kTaps)
-        return 0.0f;
+    return fraction_ < 1.0 && size_ >= kTaps;
+}
 
+template <int T, int P, bool I>
+float PolyphaseFirResampler<T, P, I>::readInterpolated() noexcept
+{
+    if (!advanceReadWindow())
+        return 0.0f;
     const double phasePosition = fraction_ * static_cast<double>(kPhases);
     float accumulator = 0.0f;
 

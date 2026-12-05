@@ -82,6 +82,13 @@ class DualSvfAnalogBoard
 
     double gain() const noexcept { return gain_; }
     double lastVolts() const noexcept { return lastVolts_; }
+    bool signalAtZero() const noexcept
+    {
+        return inputHp_.atZero() && inputLp_.atZero()
+            && branch1_.atZero() && branch2_.atZero() && outputLp_.atZero()
+            && lastVolts_ == 0.0;
+    }
+    void advanceZeroSignalControls() noexcept { advanceControl(0.0); }
 
     // Volts into the SVF, after C34/R20 and the inverting R13 feedback.
     double conditionInput(double sourceVolts) noexcept
@@ -101,11 +108,7 @@ class DualSvfAnalogBoard
             branch1Volts = 0.0;
         if (! std::isfinite(branch2Volts))
             branch2Volts = 0.0;
-        const double target = kControlGain * clampPwm(pwmVolts);
-        controlVolts_ += (1.0 - control_) * (target - controlVolts_);
-        if (pwmVolts == 0.0 && controlVolts_ < 1.0e-12)
-            controlVolts_ = 0.0;
-        gain_ = gainFromControlVolts(controlVolts_);
+        advanceControl(pwmVolts);
 
         const double i1 = branch1_.highpass(branch1Volts);
         const double i2 = branch2_.highpass(branch2Volts);
@@ -122,6 +125,15 @@ class DualSvfAnalogBoard
     }
 
  private:
+    void advanceControl(double pwmVolts) noexcept
+    {
+        const double target = kControlGain * clampPwm(pwmVolts);
+        controlVolts_ += (1.0 - control_) * (target - controlVolts_);
+        if (pwmVolts == 0.0 && controlVolts_ < 1.0e-12)
+            controlVolts_ = 0.0;
+        gain_ = gainFromControlVolts(controlVolts_);
+    }
+
     struct Pole
     {
         double coeff = 0.0;
@@ -140,6 +152,8 @@ class DualSvfAnalogBoard
             state = 0.0;
             previous = 0.0;
         }
+
+        bool atZero() const noexcept { return state == 0.0 && previous == 0.0; }
 
         double highpass(double x) noexcept
         {

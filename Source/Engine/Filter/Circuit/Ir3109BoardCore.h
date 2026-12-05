@@ -79,6 +79,24 @@ public:
     double resonanceCv() const noexcept { return resonanceCv_; }
     double vcaControl() const noexcept { return vcaCv_ / 5; }
     bool outputTailActive() const noexcept { return std::abs(lastOutput_) > 1.e-7 || std::abs(outputAc_.state()) > 1.e-7; }
+    bool signalAtZero() const noexcept {
+#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
+        if (identityForLatencyTests) return false;
+#endif
+        return inputAc_.state() == 0.0 && inputPole_.state() == 0.0
+            && compensationAc_.state() == 0.0 && sharedAc_.state() == 0.0
+            && vcaIvPole_.state() == 0.0 && outputAc_.state() == 0.0
+            && outputPole_.state() == 0.0 && lastOutput_ == 0.0
+            && std::all_of(poles_.begin(), poles_.end(), [](const auto& pole) {
+                return pole.integrator() == 0.0 && pole.output() == 0.0;
+            });
+    }
+    void advanceZeroSignalControls(int oversamples) noexcept {
+        // Replay the actual recurrence. Audio coefficients can be calculated
+        // on the next nonzero input because every signal state is still zero.
+        for (int i = 0; i < oversamples; ++i)
+            advanceControlSample();
+    }
     static double cutoffHzFromCv(double cv) noexcept {
         // Recovered ir3109_scaling.py empirical transfer prior. Selected trim
         // settings: R40=3k (30k+3k input), R41=0 (68k bias). Both are within the
@@ -100,10 +118,7 @@ public:
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
         if (identityForLatencyTests) return input;
 #endif
-        cutoffCv_ += cutoffAlpha_ * (cutoffTarget_ - cutoffCv_);
-        resonanceCv_ += resonanceAlpha_ * (resonanceTarget_ - resonanceCv_);
-        vcaCv_ += vcaAlpha_ * (vcaTarget_ - vcaCv_);
-        if (vcaTarget_ == 0 && vcaCv_ < 1.e-12) vcaCv_ = 0;
+        advanceControlSample();
         if (cutoffCv_ != lastCutoffCv_) {
             const auto hz = cutoffHzFromCv(cutoffCv_);
             for (auto& pole : poles_) pole.setCutoffHz(hz);
@@ -154,6 +169,12 @@ public:
         return static_cast<float>(lastOutput_);
     }
 private:
+    void advanceControlSample() noexcept {
+        cutoffCv_ += cutoffAlpha_ * (cutoffTarget_ - cutoffCv_);
+        resonanceCv_ += resonanceAlpha_ * (resonanceTarget_ - resonanceCv_);
+        vcaCv_ += vcaAlpha_ * (vcaTarget_ - vcaCv_);
+        if (vcaTarget_ == 0 && vcaCv_ < 1.e-12) vcaCv_ = 0;
+    }
 #if defined(_MSC_VER) && !defined(_DEBUG)
     struct DoubleDouble { double hi, lo; };
     static DoubleDouble splitSum(double a, double b) noexcept

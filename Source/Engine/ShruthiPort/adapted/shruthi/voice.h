@@ -105,6 +105,13 @@ class Voice {
     return envelope_[1].dead();
 #endif
   }
+  void setSilentOscillatorAdvancement(bool enabled) noexcept {
+#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+    hd_voice_.setSilentOscillatorAdvancement(enabled);
+#else
+    (void)enabled;
+#endif
+  }
   uint8_t modulation_destination(uint8_t i) const {
     return static_cast<uint8_t>(modulation_destinations_[i]);
   }
