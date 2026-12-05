@@ -133,11 +133,12 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
     panicDeclickRemaining_ = 0;
     lastHostSample_ = 0.0f;
     maxDcDrainSamples_ = static_cast<uint64_t>(std::ceil(boundedRate * kMaxDcDrainSeconds));
-    // Guard covers native SRC latency plus a short Classic AC-coupling settle.
+    // History retirement is independent of reported converter group delay.
+    constexpr int legacyGuard = FilterRateConverter::kLatency + SWARAXT_SRC_FIR_TAPS / 2;
 #if defined(SWARAXT_RESEARCH_HOST_HYBRID)
-    const int historyGuard = HostRateConverter::kDcProtectionHistory;
+    const int historyGuard = boundedRate >= kInternalSampleRate ? HostRateConverter::kDcProtectionHistory : legacyGuard;
 #else
-    const int historyGuard = FilterRateConverter::kLatency + SWARAXT_SRC_FIR_TAPS / 2;
+    const int historyGuard = legacyGuard;
 #endif
     hostDcProtectionGuardSamples_ = static_cast<int>(std::ceil(
         (static_cast<double>(historyGuard + kAudioBlockSize + 256)

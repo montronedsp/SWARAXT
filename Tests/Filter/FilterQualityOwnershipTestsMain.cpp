@@ -141,7 +141,19 @@ Render render(double rate,int block,bool dual,int route,int fx,Q initial,int pat
 #endif
     }
     out.allocations=audioAllocations;audioAllocations=0;check(out.allocations==0,"quality operations allocate no callback memory");
-    check(p->getLatencySamples()==static_cast<int>(std::ceil(384*rate/SwaraXtEngine::kInternalSampleRate)),"host latency remains 384 native samples");
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+    constexpr int expectedClassicLatency = 6;
+#else
+    constexpr int expectedClassicLatency = 256;
+#endif
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+    const int expectedHostLatency = rate >= SwaraXtEngine::kInternalSampleRate ? 8 : 128;
+#else
+    constexpr int expectedHostLatency = 128;
+#endif
+    const auto expected = static_cast<int>(std::ceil((expectedClassicLatency + expectedHostLatency)
+                                                    * rate / SwaraXtEngine::kInternalSampleRate));
+    check(p->getLatencySamples() == expected, "quality and filter changes preserve the configured host latency");
     return out;
 }
 void dualIndependence(bool one=false){
