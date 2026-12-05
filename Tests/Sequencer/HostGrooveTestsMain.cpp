@@ -355,12 +355,12 @@ void testBoundedTransport(SwaraXtAudioProcessor& processor)
 // An optional capture uses the real processor and keeps file I/O outside processBlock.
 void capture(const std::filesystem::path& directory, int groove, int length, int amount,
              int rate, int blocks, int cycles, avrlib_hd::SynthesisRenderer renderer,
-             bool host = true)
+             bool host = true, bool live = false)
 {
     const auto name = std::to_string(groove) + "-" + std::to_string(length) + "-"
         + std::to_string(amount) + "-" + std::to_string(rate) + "-" + std::to_string(blocks)
         + (renderer == avrlib_hd::SynthesisRenderer::hd ? "-hd" : "-original")
-        + (host ? "" : "-internal");
+        + (host ? "" : "-internal") + (live ? "-live" : "");
     const auto base = directory / name;
     std::ofstream timing(base.string() + "-timing.csv");
     std::ofstream output(base.string() + "-host.f32", std::ios::binary);
@@ -398,16 +398,55 @@ void capture(const std::filesystem::path& directory, int groove, int length, int
     juce::AudioBuffer<float> audio(2, maxBlock);
     juce::MidiBuffer midi;
     midi.ensureSize(4096);
-    const auto total = static_cast<int64_t>(rate) * (length * cycles + 16) / 8;
+    const auto total = live ? static_cast<int64_t>(8 * rate)
+        : static_cast<int64_t>(rate) * (length * cycles + 16) / 8;
     const int irregular[] { 64, 128, 512, 16, 97, 256, 32, 215 };
+    const int edits[] { 1080, 48000, 72000, 96000, 120000, 144000, 168000,
+                        192000, 216000, 240000, 264000, 288000, 312000, 336000 };
+    const char* editNames[] { "amount", "template", "length", "division", "rotation", "tempo",
+        "loop", "missing-ppq", "return-ppq", "forward-seek", "stop", "restart", "internal", "host" };
+    std::ofstream controls;
+    if (live)
+    {
+        playHead.ppq = 320.0;
+        controls.open(base.string() + "-controls.csv");
+        controls << "host_sample,operation,ppq,bpm\n" << std::setprecision(17);
+    }
+    std::size_t nextEdit = 0;
     int blockIndex = 0;
     for (int64_t sample = 0; sample < total;)
     {
-        const int requested = blocks == 0 ? irregular[blockIndex++ % 8] : blocks;
-        const int count = static_cast<int>(std::min<int64_t>(requested, total - sample));
-        playHead.ppq = static_cast<double>(sample) * 2.0 / rate;
-        audio.setSize(2, count, false, false, true);
         midi.clear();
+        if (live && nextEdit < std::size(edits) && sample == edits[nextEdit])
+        {
+            switch (nextEdit)
+            {
+                case 0: setInt(*p, swaraxt::IDs::seqSwing, 127); break;
+                case 1: snapshot.grooveTemplate = 1; p->sequenceState().store(snapshot); break;
+                case 2: snapshot.length = 7; p->sequenceState().store(snapshot); break;
+                case 3: setInt(*p, swaraxt::IDs::arpGate, 6); break;
+                case 4: snapshot.rotation = 2; p->sequenceState().store(snapshot); break;
+                case 5: playHead.bpm = 90.0; break;
+                case 6: playHead.ppq = 320.0; break;
+                case 7: playHead.providePpq = false; break;
+                case 8: playHead.providePpq = true; break;
+                case 9: playHead.ppq = 333.125; break;
+                case 10: playHead.playing = false; break;
+                case 11: playHead.playing = true; playHead.ppq = 320.0; break;
+                case 12:
+                    setInt(*p, swaraxt::IDs::seqClockMode, 0);
+                    midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+                    break;
+                case 13: setInt(*p, swaraxt::IDs::seqClockMode, 1); break;
+            }
+            controls << sample << ',' << editNames[nextEdit++] << ',' << playHead.ppq << ',' << playHead.bpm << '\n';
+        }
+        const int requested = blocks == 0 ? irregular[blockIndex++ % 8] : blocks;
+        const auto nextBoundary = live && nextEdit < std::size(edits) ? edits[nextEdit] : total;
+        const int count = static_cast<int>(std::min<int64_t>(requested, nextBoundary - sample));
+        if (!live)
+            playHead.ppq = static_cast<double>(sample) * 2.0 / rate;
+        audio.setSize(2, count, false, false, true);
         if (!host && sample == 0)
             midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
         events.items.clear();
@@ -426,6 +465,8 @@ void capture(const std::filesystem::path& directory, int groove, int length, int
         output.write(reinterpret_cast<const char*>(audio.getReadPointer(0)),
                      static_cast<std::streamsize>(count * sizeof(float)));
         sample += count;
+        if (live && playHead.playing)
+            playHead.ppq += count * playHead.bpm / (60.0 * rate);
     }
     p->engineForTests().setClockTrace(nullptr, nullptr);
     p->releaseResources();
@@ -456,6 +497,12 @@ int main(int argc, char** argv)
 {
     if (argc == 2)
         return captureSuite(argv[1]);
+    if (argc == 3 && std::string(argv[1]) == "--live")
+    {
+        std::filesystem::create_directories(argv[2]);
+        capture(argv[2], 0, 5, 0, 48000, 64, 0, avrlib_hd::SynthesisRenderer::original, true, true);
+        return failures == 0 ? 0 : 1;
+    }
     testLegacyTemplateCollision();
     SwaraXtAudioProcessor processor;
     processor.prepareToPlay(48000.0, 256);
