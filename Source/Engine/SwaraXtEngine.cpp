@@ -473,6 +473,7 @@ void SwaraXtEngine::resetHostState() noexcept
     blockPpqPerSample_ = 0.0;
 #if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     hostClockEventCount_ = 0;
+    clockTraceNativeBlock_ = 0;
 #endif
     hostTimingKey_ = 0xffffffffu;
 }
@@ -1163,6 +1164,9 @@ float SwaraXtEngine::nextSynthesisInputGain() noexcept
 
 void SwaraXtEngine::renderInternalBlock()
 {
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+    ++clockTraceNativeBlock_;
+#endif
     terminalFxBias_.reset();
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     using ProfileClock = std::chrono::steady_clock;
@@ -1618,6 +1622,9 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             int dispatched = 0;
             while (dispatched < 2 && hostTickPpq(nextHostClockTick_) <= duePpq)
             {
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+                traceClock(ClockTrace::clock);
+#endif
                 part_.Clock(false);
 #if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
                 ++hostClockEventCount_;
@@ -1828,6 +1835,19 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
 #endif
 }
 
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+void SwaraXtEngine::traceClock(ClockTrace::Kind kind, int note) const noexcept
+{
+    if (clockTraceSink_ == nullptr)
+        return;
+    const auto offset = juce::jmax(0, renderHostCursor_);
+    clockTraceSink_(clockTraceContext_, { kind, hostBlockOrigin_ + static_cast<uint64_t>(offset),
+        nextHostClockTick_, blockStartPpq_ + blockPpqPerSample_ * static_cast<double>(offset),
+        hostTickPpq(nextHostClockTick_), clockTraceNativeBlock_, internalQueue_.size(),
+        sequencerMidiLeadSamples(), part_.step(), part_.prescaler_for_tests(), note });
+}
+#endif
+
 void SwaraXtEngine::installSequencerMidiTap() noexcept
 {
     midiDispatcher_.setSequencerNoteTap({
@@ -1849,6 +1869,9 @@ void SwaraXtEngine::sequencerNoteOffTap(void* context, uint8_t note) noexcept
 
 void SwaraXtEngine::onSequencerNoteOn(uint8_t identity, uint8_t velocity, uint8_t external) noexcept
 {
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+    traceClock(ClockTrace::noteOn, external);
+#endif
     if (! sequencerMidiAllowed_ || midiOutput_ == nullptr
         || identity >= 128 || external >= 128)
         return;
@@ -1877,6 +1900,9 @@ void SwaraXtEngine::onSequencerNoteOn(uint8_t identity, uint8_t velocity, uint8_
 
 void SwaraXtEngine::onSequencerNoteOff(uint8_t identity) noexcept
 {
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+    traceClock(ClockTrace::noteOff, identity);
+#endif
     if (identity >= 128)
         return;
     const uint8_t external = identityExternal_[identity];
@@ -1956,6 +1982,9 @@ bool SwaraXtEngine::enqueueScheduledMidi(uint64_t sample, bool noteOn, uint8_t n
 
 bool SwaraXtEngine::scheduleSequencerMidi(bool noteOn, uint8_t note, uint8_t velocity, uint8_t channel) noexcept
 {
+#if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
+    traceClock(noteOn ? ClockTrace::midiOn : ClockTrace::midiOff, note);
+#endif
     const uint64_t sample = hostBlockOrigin_
         + static_cast<uint64_t>(juce::jmax(0, renderHostCursor_))
         + static_cast<uint64_t>(sequencerMidiLeadSamples());

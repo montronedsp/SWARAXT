@@ -316,6 +316,26 @@ class SwaraXtEngine {
     uint8_t advanceRandomForTests() noexcept { return random_.GetByte(); }
 #if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     uint64_t hostClockEventCountForTests() const noexcept { return hostClockEventCount_; }
+    struct ClockTrace {
+        enum Kind { clock, noteOn, noteOff, midiOn, midiOff };
+        Kind kind;
+        uint64_t sample;
+        uint64_t nextTick;
+        double ppq;
+        double tickPpq;
+        uint64_t nativeBlock;
+        int queueDepth;
+        int midiLead;
+        int step;
+        int prescaler;
+        int note;
+    };
+    using ClockTraceSink = void (*)(void*, const ClockTrace&) noexcept;
+    void setClockTrace(void* context, ClockTraceSink sink) noexcept
+    {
+        clockTraceContext_ = context;
+        clockTraceSink_ = sink;
+    }
 #endif
     double hostTickPpqForTests(uint64_t tick) const noexcept { return hostTickPpq(tick); }
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
@@ -637,6 +657,10 @@ class SwaraXtEngine {
     double blockPpqPerSample_ = 0.0;
 #if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
     uint64_t hostClockEventCount_ = 0;
+    uint64_t clockTraceNativeBlock_ = 0;
+    void* clockTraceContext_ = nullptr;
+    ClockTraceSink clockTraceSink_ = nullptr;
+    void traceClock(ClockTrace::Kind kind, int note = -1) const noexcept;
 #endif
 
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
