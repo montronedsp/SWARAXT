@@ -23,6 +23,7 @@ class AudioBuffer;
 #include "Engine/Filter/SwaraXtFilter.h"
 #include "Engine/DspBoard/BoardPostDacFilter.h"
 #include "Engine/DspBoard/BoardProcessor.h"
+#include "Engine/GrooveClock.h"
 #include "Engine/HostTransport.h"
 #include "Engine/ParameterCache.h"
 #include "Engine/PatchBridge.h"
@@ -651,6 +652,8 @@ class SwaraXtEngine {
     bool hostTransportWasPlaying_ = false;
     bool hostClockNeedsAlignment_ = true;
     uint64_t nextHostClockTick_ = 0;
+    double nextHostClockPpq_ = 0.0;
+    groove::HostTimeline hostTimeline_;
     double blockStartPpq_ = 0.0;
     double expectedNextPpq_ = 0.0;
     double fallbackPpq_ = 0.0;

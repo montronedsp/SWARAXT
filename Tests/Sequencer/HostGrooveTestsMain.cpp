@@ -1,8 +1,8 @@
 // Copyright 2026 MontroneDSP.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Independent Shruthi groove oracle and HOST alignment regression.
-// Expected PPQ values replay Part's per-clock swing update. They do not call
-// SwaraXtEngine::hostTickPpq or GrooveClock.h.
+// Expected PPQ values replay Part's per-clock swing update and scale each
+// nominal cycle independently of the production prefix table.
 
 #include <JuceHeader.h>
 
@@ -78,6 +78,18 @@ int64_t firmwareUnits(uint64_t tick, uint64_t stepTicks, int length, int groove,
 double oraclePpq(uint64_t tick, uint64_t stepTicks, int length, int groove, int amount)
 {
     return static_cast<double>(firmwareUnits(tick, stepTicks, length, groove, amount)) / 3072.0;
+}
+
+double tempoPreservingPpq(uint64_t tick, uint64_t stepTicks, int length, int groove, int amount)
+{
+    const auto period = stepTicks * static_cast<uint64_t>(length);
+    const auto cycle = tick / period;
+    const auto referenceStart = cycle == 0 ? uint64_t{0} : period;
+    const auto start = firmwareUnits(referenceStart, stepTicks, length, groove, amount);
+    const auto end = firmwareUnits(referenceStart + period, stepTicks, length, groove, amount);
+    const auto at = firmwareUnits(referenceStart + tick % period, stepTicks, length, groove, amount);
+    return static_cast<double>(cycle * period) / 24.0
+        + static_cast<double>(period) / 24.0 * static_cast<double>(at - start) / static_cast<double>(end - start);
 }
 
 // The pre-correction HOST scheduler. It ignores the groove template.
@@ -170,23 +182,23 @@ void testHostMatchesOracle(SwaraXtAudioProcessor& processor)
     expect(stepTicks == 6, "division 7 is six MIDI clocks per step");
 
     const int amounts[] = { 0, 1, 16, 32, 63, 64, 96, 126, 127 };
+    setInt(processor, swaraxt::IDs::arpGate, 7);
     for (int groove = 0; groove < 6; ++groove)
     {
-        settings->seq_groove_template = static_cast<uint8_t>(groove);
         for (int length = 1; length <= 16; ++length)
         {
-            settings->pattern_size = static_cast<uint8_t>(length);
+            auto snapshot = processor.sequenceState().snapshot();
+            snapshot.grooveTemplate = static_cast<uint8_t>(groove);
+            snapshot.length = static_cast<uint8_t>(length);
+            processor.sequenceState().store(snapshot);
             for (int amount : amounts)
             {
                 setInt(processor, swaraxt::IDs::seqSwing, amount);
                 processBlock(processor, 32);
-                settings->seq_groove_template = static_cast<uint8_t>(groove);
-                settings->pattern_size = static_cast<uint8_t>(length);
-                settings->arp_clock_division = 7;
                 double previous = -1.0;
                 for (uint64_t tick = 0; tick < 48; ++tick)
                 {
-                    const double expected = oraclePpq(tick, stepTicks, length, groove, amount);
+                    const double expected = tempoPreservingPpq(tick, stepTicks, length, groove, amount);
                     const double actual = processor.engineForTests().hostTickPpqForTests(tick);
                     if (std::abs(actual - expected) > 1.0e-9)
                     {
@@ -216,15 +228,8 @@ void testHostMatchesOracle(SwaraXtAudioProcessor& processor)
         }
     }
 
-    settings->pattern_size = 16;
-    settings->seq_groove_template = 5;
-    setInt(processor, swaraxt::IDs::seqSwing, 127);
-    processBlock(processor, 32);
-    settings->pattern_size = 16;
-    settings->seq_groove_template = 5;
-    settings->arp_clock_division = 7;
     const uint64_t lateTick = 1000003;
-    const double lateExpected = oraclePpq(lateTick, stepTicks, 16, 5, 127);
+    const double lateExpected = tempoPreservingPpq(lateTick, stepTicks, 16, 5, 127);
     const double lateActual = processor.engineForTests().hostTickPpqForTests(lateTick);
     expect(std::abs(lateActual - lateExpected) < 1.0e-6, "long monkey timeline matches the oracle");
     const double legacy = legacyHostPpq(3, stepTicks, 127);

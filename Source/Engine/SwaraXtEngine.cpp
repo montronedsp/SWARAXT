@@ -3,7 +3,6 @@
 
 #include "Engine/SwaraXtEngine.h"
 #include "Engine/Filter/ShruthiSvfSection2Control.h"
-#include "Engine/GrooveClock.h"
 #include "BuiltinTunings.h"
 
 #include <JuceHeader.h>
@@ -467,6 +466,7 @@ void SwaraXtEngine::resetHostState() noexcept
     hostTransportWasPlaying_ = false;
     hostClockNeedsAlignment_ = true;
     nextHostClockTick_ = 0;
+    nextHostClockPpq_ = 0.0;
     blockStartPpq_ = 0.0;
     expectedNextPpq_ = 0.0;
     fallbackPpq_ = 0.0;
@@ -495,52 +495,12 @@ void SwaraXtEngine::updateHostLfoRates(double bpm) noexcept
 
 double SwaraXtEngine::hostTickPpq(uint64_t tick) const noexcept
 {
-    // Past the host PPQ contract the mapping stays finite and strictly after
-    // every in-range position, so the inverse search cannot walk tick by tick.
-    if (tick > (uint64_t{1} << 42))
-        return std::numeric_limits<double>::max();
-
-    const auto& settings = part_.sequencer_settings();
-    const int stepTicks = static_cast<int>(juce::jmax<uint64_t>(1, part_.clock_ticks_per_step()));
-    const int length = hostPatternLength(settings);
-    const int groove = hostGrooveTemplate(settings);
-    const int amount = juce::jlimit(0, 127, sequencerSwing_);
-    const auto units = groove::unitsBeforeTick(tick, length, stepTicks, groove, amount);
-    return static_cast<double>(units) / 3072.0;
+    return hostTimeline_.tickPpq(tick);
 }
 
 uint64_t SwaraXtEngine::hostClockTickAtPpq(double ppq) const noexcept
 {
-    if (!(ppq > 0.0))
-        return 0;
-
-    // Every groove scale is in [96, 159] / 128. The widened constants keep the
-    // bracket valid if a division rounds, and the search is at most 64 probes.
-    constexpr double kMinScale = 0.74;
-    constexpr double kMaxScale = 1.25;
-    const double straightTicks = ppq * 24.0;
-    uint64_t low = 0;
-    const double lowEstimate = straightTicks / kMaxScale;
-    if (lowEstimate > 4.0 && std::isfinite(lowEstimate))
-        low = static_cast<uint64_t>(lowEstimate) - 4;
-
-    double highEstimate = straightTicks / kMinScale + 4.0;
-    constexpr double kMaxTick = static_cast<double>(uint64_t{1} << 42);
-    if (! std::isfinite(highEstimate) || highEstimate > kMaxTick)
-        highEstimate = kMaxTick;
-    uint64_t high = static_cast<uint64_t>(std::ceil(highEstimate));
-    if (high < low)
-        high = low;
-
-    for (int iteration = 0; iteration < 64 && low < high; ++iteration)
-    {
-        const uint64_t mid = low + (high - low) / 2;
-        if (hostTickPpq(mid) < ppq)
-            low = mid + 1;
-        else
-            high = mid;
-    }
-    return low;
+    return hostTimeline_.tickAtOrAfter(ppq);
 }
 
 uint32_t SwaraXtEngine::currentHostTimingKey() const noexcept
@@ -594,6 +554,10 @@ void SwaraXtEngine::prepareHostClock(const HostTransportSnapshot& transport, int
     {
         // A groove, amount, length, or division edit remaps absolute tick
         // times. Realign to the current PPQ instead of emitting the backlog.
+        const auto& settings = part_.sequencer_settings();
+        hostTimeline_.configure(hostPatternLength(settings),
+            juce::jmax(1, static_cast<int>(part_.clock_ticks_per_step())),
+            hostGrooveTemplate(settings), juce::jlimit(0, 127, sequencerSwing_));
         hostTimingKey_ = timingKey;
         hostClockNeedsAlignment_ = true;
     }
@@ -606,6 +570,7 @@ void SwaraXtEngine::prepareHostClock(const HostTransportSnapshot& transport, int
         if (discontinuity || (timingChanged && hostTransportWasPlaying_))
             forceFlushSequencerMidiRelease(hostBlockOrigin_);
         nextHostClockTick_ = hostClockTickAtPpq(blockStartPpq_ - tolerance);
+        nextHostClockPpq_ = hostTickPpq(nextHostClockTick_);
         part_.AlignExternalClock(nextHostClockTick_);
         hostClockNeedsAlignment_ = false;
     }
@@ -1620,7 +1585,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             const double samplePpq = blockStartPpq_ + blockPpqPerSample_ * static_cast<double>(i);
             const double duePpq = samplePpq + blockPpqPerSample_ * 0.5;
             int dispatched = 0;
-            while (dispatched < 2 && hostTickPpq(nextHostClockTick_) <= duePpq)
+            while (dispatched < 2 && nextHostClockPpq_ <= duePpq)
             {
 #if defined(SWARAXT_ENABLE_HOST_CLOCK_TESTS)
                 traceClock(ClockTrace::clock);
@@ -1630,14 +1595,16 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                 ++hostClockEventCount_;
 #endif
                 ++nextHostClockTick_;
+                nextHostClockPpq_ = hostTickPpq(nextHostClockTick_);
                 ++dispatched;
             }
             // Valid tempos cannot place a third clock inside one sample.
             // If the mapping is nevertheless still behind, jump to the tick
             // that belongs at this position instead of catching up one by one.
-            if (hostTickPpq(nextHostClockTick_) <= duePpq)
+            if (nextHostClockPpq_ <= duePpq)
             {
                 nextHostClockTick_ = hostClockTickAtPpq(duePpq);
+                nextHostClockPpq_ = hostTickPpq(nextHostClockTick_);
                 part_.AlignExternalClock(nextHostClockTick_);
             }
             updateDormantWakeState();
