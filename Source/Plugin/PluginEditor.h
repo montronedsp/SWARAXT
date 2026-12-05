@@ -174,7 +174,6 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void applyDecoration(swaraxt::ui::DecorationId decoration, bool persist);
     void applyManufacturerMark(swaraxt::ui::ManufacturerMark mark, bool persist);
     void applyGuiSize(swaraxt::ui::GuiSize size, bool persist);
-    void applyFilterQuality(swaraxt::FilterQuality quality, bool persist);
     void promptLoadManufacturerMarkSvg();
     void clearManufacturerMarkSvg();
     void promptLoadDecorationSvg();
@@ -193,7 +192,6 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::legacy;
     swaraxt::ui::ManufacturerMark manufacturerMark_ = swaraxt::ui::ManufacturerMarkDefinition::defaultMark;
     swaraxt::ui::GuiSize guiSize_ = swaraxt::ui::GuiSize::medium;
-    swaraxt::FilterQuality filterQuality_ = swaraxt::FilterQuality::normal;
     swaraxt::ui::SkinAssetCache assets_ { swaraxt::ui::SkinRegistry::pastel() };
     swaraxt::ui::DecorationAssetCache decorationAssets_ {
         swaraxt::ui::DecorationId::legacy, swaraxt::ui::SkinRegistry::pastel().palette

@@ -466,6 +466,102 @@ void testFilterQualityDefaultAndStateLifecycle()
     }
 }
 
+void testFilterQualityOwnership()
+{
+    using Q = swaraxt::FilterQuality;
+    using Prefs = swaraxt::ui::UiPreferences;
+    const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("swara-quality-" + juce::Uuid().toString());
+    SwaraXtAudioProcessor untouched, processor;
+    processor.setUserPresetDirectoryForTests(directory);
+    processor.prepareToPlay(48000, 128);
+    juce::String error;
+    const std::array values { Q::high, Q::normal, Q::eco };
+    for (auto quality : values)
+    {
+        {
+            SwaraXtAudioProcessorEditor editor(processor);
+            editor.contextMenuCallbackForTests()(301 + static_cast<int>(quality));
+        }
+        SwaraXtAudioProcessor newInstance;
+        expect(Prefs::loadFilterQuality() == quality && newInstance.filterQuality() == quality,
+               "an explicit quality selection is the headless default for new processors");
+        expect(untouched.filterQuality() == Q::normal, "changing a global default never changes an existing instance");
+        expect(processor.loadPresetEntry(processor.getPresetEntries().front(), error)
+            && processor.filterQuality() == quality, "factory browsing retains the processing preference");
+
+        const auto hostState = captureState(processor);
+        expect(processor.saveUserPreset("Quality policy", true, error), "user preset saves");
+        const auto userFile = directory.getChildFile("Quality policy.swaraxtpreset");
+        juce::MemoryBlock userData;
+        expect(userFile.loadFileAsData(userData), "saved user file is readable");
+        auto user = juce::AudioProcessor::getXmlFromBinary(userData.getData(), static_cast<int>(userData.getSize()));
+        expect(user != nullptr && !user->hasAttribute("filterQuality"), "new user presets omit instance quality");
+        if (user == nullptr)
+            break;
+
+        const auto otherQuality = values[(static_cast<std::size_t>(quality) + 1) % values.size()];
+        processor.setFilterQuality(otherQuality);
+        expect(processor.loadPresetEntry({"New", userFile, -1, false}, error)
+            && processor.filterQuality() == otherQuality, "new user presets preserve current instance quality");
+        const auto oldFile = directory.getChildFile("Old.swaraxtpreset");
+        for (bool hasQuality : { false, true })
+        {
+            user->setAttribute("stateVersion", 3);
+            if (hasQuality)
+                user->setAttribute("filterQuality", static_cast<int>(quality));
+            juce::MemoryBlock legacy;
+            juce::AudioProcessor::copyXmlToBinary(*user, legacy);
+            expect(oldFile.replaceWithData(legacy.getData(), legacy.getSize())
+                && processor.loadPresetEntry({"Old", oldFile, -1, false}, error)
+                && processor.filterQuality() == otherQuality, "legacy user presets ignore present or missing quality");
+        }
+
+        // A project may choose a different quality from the persistent default.
+        auto project = juce::AudioProcessor::getXmlFromBinary(hostState.getData(), static_cast<int>(hostState.getSize()));
+        project->setAttribute("filterQuality", static_cast<int>(otherQuality));
+        juce::MemoryBlock alternate;
+        juce::AudioProcessor::copyXmlToBinary(*project, alternate);
+        restoreState(newInstance, alternate);
+        expect(newInstance.filterQuality() == otherQuality && Prefs::loadFilterQuality() == quality,
+               "host restore sets instance quality without replacing the global default");
+        for (int i = 0; i < 2; ++i)
+        {
+            SwaraXtAudioProcessorEditor reopened(newInstance);
+            expect(newInstance.filterQuality() == otherQuality, "editor recreation never writes quality");
+        }
+        newInstance.prepareToPlay(96000, 128);
+        expect(newInstance.engineForTests().filter().quality() == otherQuality, "reprepare adopts the saved processing quality");
+        newInstance.setExperimentalSvfEnabled(true);
+        for (int i = 0; i < 8; ++i) processControlState(newInstance);
+        newInstance.setExperimentalSvfEnabled(false);
+        for (int i = 0; i < 8; ++i) processControlState(newInstance);
+        expect(newInstance.filterQuality() == otherQuality
+            && newInstance.engineForTests().filter().quality() == otherQuality,
+            "returning from Dual retains the requested Classic quality");
+
+        project->removeAttribute("filterQuality");
+        juce::AudioProcessor::copyXmlToBinary(*project, alternate);
+        restoreState(newInstance, alternate);
+        expect(newInstance.filterQuality() == Q::normal && Prefs::loadFilterQuality() == quality,
+               "legacy host state defaults to Normal without changing the persistent preference");
+    }
+
+    const auto invalid = directory.getChildFile("invalid.settings");
+    expect(Prefs::loadFilterQuality(invalid) == Q::normal, "missing preference file defaults to Normal");
+    expect(invalid.replaceWithText("<broken") && Prefs::loadFilterQuality(invalid) == Q::normal,
+           "malformed preference file defaults to Normal");
+    {
+        juce::PropertiesFile::Options options;
+        juce::PropertiesFile prefs(invalid, options);
+        prefs.setValue("filter_quality", "ultra");
+        expect(prefs.saveIfNeeded() && Prefs::loadFilterQuality(invalid) == Q::normal,
+               "unsupported preference value defaults to Normal");
+    }
+    Prefs::saveFilterQuality(Q::normal);
+    directory.deleteRecursively();
+}
+
 void testLfoPresetSwitchAndMatrixRoundtrip()
 {
     SwaraXtAudioProcessor processor;
@@ -671,6 +767,7 @@ int main(int argc, char* argv[])
     testAudioEquivalence();
     testFilterSelectionRoundtrip();
     testFilterQualityDefaultAndStateLifecycle();
+    testFilterQualityOwnership();
     testLfoPresetSwitchAndMatrixRoundtrip();
     testBulkPublicationKeepsPreviousEngineState();
     testHostSaveDuringBulkPublicationMatchesPreviousState();

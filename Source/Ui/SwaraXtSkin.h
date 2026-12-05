@@ -239,14 +239,15 @@ class UiPreferences {
     static DecorationId loadDecoration();
     static GuiSize loadGuiSize();
     static ManufacturerMark loadManufacturerMark();
-    static swaraxt::FilterQuality loadFilterQuality();
+    static swaraxt::FilterQuality loadFilterQuality(const juce::File& file = {});
     static void save(SkinId skin, DecorationId decoration, GuiSize size);
     static void saveFilterQuality(swaraxt::FilterQuality quality);
     static void saveManufacturerMark(ManufacturerMark mark);
     static juce::File userDataDirectory();
 
  private:
-    static std::unique_ptr<juce::PropertiesFile> open();
+    static std::unique_ptr<juce::PropertiesFile> open(const juce::File& file = {});
+    static std::unique_ptr<juce::PropertiesFile> openFilterQuality();
 };
 
 }  // namespace swaraxt::ui

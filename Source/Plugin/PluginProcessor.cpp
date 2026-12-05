@@ -254,6 +254,7 @@ SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer render
       apvts_(*this, nullptr, kStateRoot, swaraxt::createSwaraXtParameterLayout()),
       engine_(renderer)
 {
+    engine_.setFilterQuality(swaraxt::ui::UiPreferences::loadFilterQuality());
     parameterCache_.bind(apvts_);
     engine_.bindParameters(parameterCache_);
     engine_.bindSequenceState(sequenceState_);
@@ -459,6 +460,16 @@ const juce::String SwaraXtAudioProcessor::getProgramName(int index)
     if (userIndex >= 0 && userIndex < static_cast<int>(swaraxt::kUserFactoryPresetCount))
         return swaraxt::kUserFactoryPresets[static_cast<std::size_t>(userIndex)].displayName;
     return {};
+}
+
+void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
+{
+    const juce::ScopedLock publication(publicationLock_);
+    if (!stateWriterActive_)
+    {
+        engine_.setFilterQuality(quality);
+        swaraxt::ui::UiPreferences::saveFilterQuality(quality);
+    }
 }
 
 void SwaraXtAudioProcessor::setFilterSelection(swaraxt::ExperimentalSvfSelection selection) noexcept
@@ -876,6 +887,7 @@ bool SwaraXtAudioProcessor::saveUserPreset(const juce::String& name,
     {
         xml->setAttribute("presetKind", "user");
         xml->setAttribute("presetName", cleanName);
+        xml->removeAttribute(kFilterQualityProperty);
         xml->removeAttribute("sequenceLocked");
         xml->removeAttribute("randomNoteLower");
         xml->removeAttribute("randomNoteUpper");
@@ -1358,8 +1370,12 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
                 apvts_.getRawParameterValue(swaraxt::IDs::arpPattern)->load()));
             sequenceState_.setArpPatternFromParameter(arp);
         }
-        if (!fromPreset) { setSequenceLocked(locked); setRandomNoteRange(range); }
-        setFilterQuality(quality);
+        if (!fromPreset)
+        {
+            setSequenceLocked(locked);
+            setRandomNoteRange(range);
+            setFilterQuality(quality);
+        }
         currentProgram_ = programIndex;
         currentUserPresetName_ = userName;
         engine_.requestFilterSelection(filterSelection);

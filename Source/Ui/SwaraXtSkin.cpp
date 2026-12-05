@@ -989,7 +989,7 @@ void SkinColourOverride::clear()
     refresh();
 }
 
-std::unique_ptr<juce::PropertiesFile> UiPreferences::open()
+std::unique_ptr<juce::PropertiesFile> UiPreferences::open(const juce::File& file)
 {
     juce::PropertiesFile::Options options;
 #if defined(SWARAXT_HD_RESEARCH_PLUGIN)
@@ -1002,6 +1002,8 @@ std::unique_ptr<juce::PropertiesFile> UiPreferences::open()
     options.filenameSuffix = ".settings";
     options.osxLibrarySubFolder = "Application Support";
     options.storageFormat = juce::PropertiesFile::storeAsXML;
+    if (file != juce::File {})
+        return std::make_unique<juce::PropertiesFile>(file, options);
     return std::make_unique<juce::PropertiesFile>(options);
 }
 
@@ -1063,9 +1065,19 @@ void UiPreferences::save(SkinId skin, DecorationId decoration, GuiSize size)
     properties->saveIfNeeded();
 }
 
-swaraxt::FilterQuality UiPreferences::loadFilterQuality()
+std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality()
 {
-    const auto properties = open();
+#if defined(SWARAXT_ENABLE_ISOLATED_QUALITY_PREFERENCES)
+    static const juce::TemporaryFile isolated(".settings");
+    return open(isolated.getFile());
+#else
+    return open();
+#endif
+}
+
+swaraxt::FilterQuality UiPreferences::loadFilterQuality(const juce::File& file)
+{
+    const auto properties = file == juce::File {} ? openFilterQuality() : open(file);
     const auto value = properties->getValue("filter_quality", "normal");
     if (value == "eco") return swaraxt::FilterQuality::eco;
     if (value == "high") return swaraxt::FilterQuality::high;
@@ -1074,7 +1086,7 @@ swaraxt::FilterQuality UiPreferences::loadFilterQuality()
 
 void UiPreferences::saveFilterQuality(swaraxt::FilterQuality quality)
 {
-    auto properties = open();
+    auto properties = openFilterQuality();
     const char* value = "high";
     if (quality == swaraxt::FilterQuality::normal) value = "normal";
     else if (quality == swaraxt::FilterQuality::eco) value = "eco";

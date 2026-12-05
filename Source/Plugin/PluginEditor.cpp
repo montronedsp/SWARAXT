@@ -164,7 +164,6 @@ SwaraXtAudioProcessorEditor::SwaraXtAudioProcessorEditor(SwaraXtAudioProcessor& 
     swaraxt::ui::SkinColourOverride::refresh();
     lookAndFeel_->applySkin();
     guiSize_ = swaraxt::ui::UiPreferences::loadGuiSize();
-    filterQuality_ = processor_.filterQuality();
     addAndMakeVisible(designSurface_);
     designSurface_.addMouseListener(this, true);
     swaraxt::ui::setTextRole(presetSelector_, swaraxt::ui::TextRole::presetName);
@@ -366,10 +365,11 @@ void SwaraXtAudioProcessorEditor::showContextMenu()
     sizeMenu.addItem(202, "Medium", true, guiSize_ == GuiSize::medium);
     sizeMenu.addItem(203, "Large", true, guiSize_ == GuiSize::large);
 
+    const auto quality = processor_.filterQuality();
     juce::PopupMenu qualityMenu;
-    qualityMenu.addItem(301, "High", true, filterQuality_ == swaraxt::FilterQuality::high);
-    qualityMenu.addItem(302, "Normal", true, filterQuality_ == swaraxt::FilterQuality::normal);
-    qualityMenu.addItem(303, "Eco", true, filterQuality_ == swaraxt::FilterQuality::eco);
+    qualityMenu.addItem(301, "High", true, quality == swaraxt::FilterQuality::high);
+    qualityMenu.addItem(302, "Normal", true, quality == swaraxt::FilterQuality::normal);
+    qualityMenu.addItem(303, "Eco", true, quality == swaraxt::FilterQuality::eco);
 
     juce::PopupMenu midiMenu;
     const int midiChannel = static_cast<int>(processor_.getApvts().getRawParameterValue(swaraxt::IDs::midiChannel)->load());
@@ -403,7 +403,7 @@ void SwaraXtAudioProcessorEditor::showContextMenu()
     juce::PopupMenu menu;
     menu.setLookAndFeel(lookAndFeel_.get());
     menu.addSubMenu("MIDI Channel", midiMenu);
-    menu.addSubMenu("Filter Quality", qualityMenu);
+    menu.addSubMenu("Classic Filter Quality", qualityMenu);
     menu.addSeparator();
     menu.addSubMenu("Manufacturer Mark", markMenu);
     menu.addSubMenu("Background", backgroundMenu);
@@ -459,9 +459,9 @@ std::function<void(int)> SwaraXtAudioProcessorEditor::contextMenuCallback()
         if (result == 201) safeThis->applyGuiSize(GuiSize::small, true);
         if (result == 202) safeThis->applyGuiSize(GuiSize::medium, true);
         if (result == 203) safeThis->applyGuiSize(GuiSize::large, true);
-        if (result == 301) safeThis->applyFilterQuality(swaraxt::FilterQuality::high, true);
-        if (result == 302) safeThis->applyFilterQuality(swaraxt::FilterQuality::normal, true);
-        if (result == 303) safeThis->applyFilterQuality(swaraxt::FilterQuality::eco, true);
+        if (result == 301) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::high);
+        if (result == 302) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::normal);
+        if (result == 303) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::eco);
         safeThis->mainPanel_.refreshExperimentalSvf();
     };
 }
@@ -647,14 +647,6 @@ void SwaraXtAudioProcessorEditor::applyGuiSize(swaraxt::ui::GuiSize size, bool p
     setSize(bounds.getWidth(), bounds.getHeight());
     if (persist)
         swaraxt::ui::UiPreferences::save(skinId_, decorationId_, guiSize_);
-}
-
-void SwaraXtAudioProcessorEditor::applyFilterQuality(swaraxt::FilterQuality quality, bool persist)
-{
-    filterQuality_ = quality;
-    processor_.setFilterQuality(quality);
-    if (persist)
-        swaraxt::ui::UiPreferences::saveFilterQuality(quality);
 }
 
 void SwaraXtAudioProcessorEditor::showAboutPopup()
