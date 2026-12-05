@@ -433,7 +433,7 @@ void testFilterQualityDefaultAndStateLifecycle()
 {
     SwaraXtAudioProcessor fresh;
     expect(fresh.filterQuality() == swaraxt::FilterQuality::normal,
-           "fresh processor defaults to Normal filter quality");
+           "fresh processor uses the Normal preference of the historical test fixture");
     fresh.prepareToPlay(48000.0, 128);
     expect(fresh.engineForTests().filter().quality() == swaraxt::FilterQuality::normal,
            "prepareToPlay applies the Normal filter path");
@@ -576,16 +576,24 @@ void testFilterQualityOwnership()
     }
 
     const auto invalid = directory.getChildFile("invalid.settings");
-    expect(Prefs::loadFilterQuality(invalid) == Q::normal, "missing preference file defaults to Normal");
-    expect(invalid.replaceWithText("<broken") && Prefs::loadFilterQuality(invalid) == Q::normal,
-           "malformed preference file defaults to Normal");
+    SwaraXtAudioProcessor defaults(avrlib_hd::SynthesisRenderer::hd, invalid);
+    defaults.prepareToPlay(48000, 128);
+    expect(defaults.filterQuality() == Q::eco && defaults.engineForTests().filter().quality() == Q::eco
+        && swaraxt::getParameterValue(defaults.getApvts(), swaraxt::IDs::synthesisHd) == 1.0f,
+        "empty preferences start the shipping renderer and Classic filter in HD and Eco");
+    expect(invalid.replaceWithText("<broken") && Prefs::loadFilterQuality(invalid) == Q::eco,
+           "malformed preference file defaults to Eco");
     {
         juce::PropertiesFile::Options options;
         juce::PropertiesFile prefs(invalid, options);
         prefs.setValue("filter_quality", "ultra");
-        expect(prefs.saveIfNeeded() && Prefs::loadFilterQuality(invalid) == Q::normal,
-               "unsupported preference value defaults to Normal");
+        expect(prefs.saveIfNeeded() && Prefs::loadFilterQuality(invalid) == Q::eco,
+               "unsupported preference value defaults to Eco");
     }
+    defaults.selectFilterQuality(Q::high);
+    SwaraXtAudioProcessor explicitDefault(avrlib_hd::SynthesisRenderer::hd, invalid);
+    expect(explicitDefault.filterQuality() == Q::high,
+           "saved explicit quality takes precedence over the new Eco default");
     Prefs::saveFilterQuality(Q::normal);
     directory.deleteRecursively();
 }

@@ -30,9 +30,10 @@ Classic is selected. Factory patches and older states open in Classic. Filter
 model changes use a brief fade through silence.
 
 The **HD** switch sits in the OSC 1 header. **Mixer Out** sets the level
-feeding the filter. Classic filter quality is a per-instance processing
-setting saved with the project. Choosing a quality also sets the default for
-new instances.
+feeding the filter. New instances start in HD with Eco quality unless a
+quality preference has been saved. The FILTER header offers Eco, Normal and
+High for Classic IR3109. Projects save their instance quality. Selecting a
+quality also sets the default for new instances.
 
 <table>
   <tr>

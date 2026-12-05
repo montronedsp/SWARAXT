@@ -63,7 +63,17 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         expect(hasPositiveArea(editor.lfoAttackKnobForTests(bank)), named(attack));
     }
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
-    auto& oscillator = editor.mainPanelForTests().oscillatorForTests(0);
+    auto& panel = editor.mainPanelForTests();
+    const auto& model = panel.filterModelForTests();
+    const auto& quality = panel.filterQualityForTests();
+    const auto& qualifier = panel.filterQualityLabelForTests();
+    const auto& details = panel.dualSvfViewButtonForTests();
+    expect(hasPositiveArea(quality) && !quality.getBounds().intersects(model.getBounds())
+        && !quality.getBounds().intersects(qualifier.getBounds())
+        && !quality.getBounds().intersects(details.getBounds())
+        && !model.getBounds().intersects(qualifier.getBounds()),
+        named("filter model, quality and details share the header without overlap"));
+    auto& oscillator = panel.oscillatorForTests(0);
     const auto* hd = oscillator.findChildWithID(swaraxt::IDs::synthesisHd);
     expect(hd != nullptr && hd->isVisible() && oscillator.getLocalBounds().contains(hd->getBounds())
         && hd->getBottom() <= 22 && hd->getX() >= oscillator.getWidth() / 2,

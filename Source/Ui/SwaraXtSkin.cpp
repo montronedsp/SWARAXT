@@ -3,6 +3,8 @@
 
 #include "Ui/SwaraXtSkin.h"
 
+#include <stdexcept>
+
 #include <BinaryData.h>
 #include <cstring>
 
@@ -1070,11 +1072,22 @@ void UiPreferences::save(SkinId skin, DecorationId decoration, GuiSize size)
     properties->saveIfNeeded();
 }
 
-std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality()
+std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality(const juce::File& file)
 {
+    if (file != juce::File {})
+        return open(file);
 #if defined(SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES)
-    static const juce::TemporaryFile isolated(".settings");
-    return open(isolated.getFile());
+    // Historical audio fixtures compare the established Normal configuration.
+    // Tests for factory initialization use a separate empty preference location.
+    static const auto isolated = [] {
+        auto temporary = std::make_unique<juce::TemporaryFile>(".settings");
+        auto properties = open(temporary->getFile());
+        properties->setValue("filter_quality", "normal");
+        if (!properties->saveIfNeeded())
+            throw std::runtime_error("Could not initialize isolated filter-quality preferences");
+        return temporary;
+    }();
+    return open(isolated->getFile());
 #else
     return open();
 #endif
@@ -1082,16 +1095,16 @@ std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality()
 
 swaraxt::FilterQuality UiPreferences::loadFilterQuality(const juce::File& file)
 {
-    const auto properties = file == juce::File {} ? openFilterQuality() : open(file);
-    const auto value = properties->getValue("filter_quality", "normal");
-    if (value == "eco") return swaraxt::FilterQuality::eco;
+    const auto properties = openFilterQuality(file);
+    const auto value = properties->getValue("filter_quality", "eco");
     if (value == "high") return swaraxt::FilterQuality::high;
-    return swaraxt::FilterQuality::normal;
+    if (value == "normal") return swaraxt::FilterQuality::normal;
+    return swaraxt::FilterQuality::eco;
 }
 
-void UiPreferences::saveFilterQuality(swaraxt::FilterQuality quality)
+void UiPreferences::saveFilterQuality(swaraxt::FilterQuality quality, const juce::File& file)
 {
-    auto properties = openFilterQuality();
+    auto properties = openFilterQuality(file);
     const char* value = "high";
     if (quality == swaraxt::FilterQuality::normal) value = "normal";
     else if (quality == swaraxt::FilterQuality::eco) value = "eco";

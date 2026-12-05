@@ -26,7 +26,8 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     };
 
     explicit SwaraXtAudioProcessor(
-        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original);
+        avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original,
+        juce::File qualityPreferences = {});
     ~SwaraXtAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -231,6 +232,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     swaraxt::ParameterCache parameterCache_;
     swaraxt::SequenceState sequenceState_;
     swaraxt::SwaraXtEngine engine_;
+    const juce::File qualityPreferences_;
     int currentProgram_ = 0;
     std::atomic_flag stateUpdateGate_ = ATOMIC_FLAG_INIT;
     // The pre-transaction blob and metadata are installed before activation.

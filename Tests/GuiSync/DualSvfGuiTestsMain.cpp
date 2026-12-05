@@ -271,6 +271,37 @@ void calibrationAndPersistence()
     std::printf("Calibration + filter persistence: executed\n");
 }
 
+void qualitySelector()
+{
+    using Q = swaraxt::FilterQuality;
+    SwaraXtAudioProcessor processor;
+    SwaraXtAudioProcessorEditor editor(processor);
+    auto& main = editor.mainPanelForTests();
+    auto& quality = main.filterQualityForTests();
+    expect(quality.selectedIndex() == 1, "quality selector reflects the fixture's Normal preference");
+    click(quality.buttonForTests(0));
+    expect(processor.filterQuality() == Q::eco && quality.selectedIndex() == 0,
+           "FILTER selector changes the requested instance quality");
+    editor.contextMenuCallbackForTests()(301);
+    expect(processor.filterQuality() == Q::high && quality.selectedIndex() == 2,
+           "context menu selection updates the FILTER selector");
+    juce::MemoryBlock project;
+    processor.getStateInformation(project);
+    click(quality.buttonForTests(1));
+    processor.setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+    editor.refreshExperimentalSvfForTests();
+    expect(quality.selectedIndex() == 2 && swaraxt::ui::UiPreferences::loadFilterQuality() == Q::normal,
+           "restored instance quality is visible without replacing the global default");
+    processor.setExperimentalSvfEnabled(true);
+    editor.refreshExperimentalSvfForTests();
+    expect(main.filterQualityLabelForTests().getText() == "CLASSIC" && quality.selectedIndex() == 2,
+           "Dual keeps the selected quality visible and identifies its Classic ownership");
+    click(quality.buttonForTests(0));
+    expect(processor.filterQuality() == Q::eco && quality.selectedIndex() == 0,
+           "quality remains selectable while Dual owns the DSP");
+    processor.selectFilterQuality(Q::normal);
+}
+
 void concurrentProcessing()
 {
     SwaraXtAudioProcessor processor;
@@ -701,6 +732,7 @@ int main()
     juce::ScopedJuceInitialiser_GUI juce;
     selectionMatrix();
     calibrationAndPersistence();
+    qualitySelector();
     concurrentProcessing();
     coherentPublication();
     allocationAudit();

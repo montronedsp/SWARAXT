@@ -225,6 +225,7 @@ class SwaraXtModulePanel : public juce::Component {
     void setPrimaryActionBounds(juce::Rectangle<int> bounds);
     void setSecondaryHeaderVisible(bool visible);
     void setTitle(const juce::String& title) { title_.setText(title, juce::dontSendNotification); resized(); repaint(); }
+    void setTitleVisible(bool visible) { title_.setVisible(visible); repaint(); }
     bool secondaryHeaderVisibleForTests() const noexcept { return secondaryHeaderVisible_; }
     juce::Component& body() noexcept { return body_; }
     const juce::Component& body() const noexcept { return body_; }

@@ -260,12 +260,13 @@ SwaraXtAudioProcessor::StateWriterScope::~StateWriterScope()
     }
 }
 
-SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer renderer)
+SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer renderer, juce::File qualityPreferences)
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts_(*this, nullptr, kStateRoot, swaraxt::createSwaraXtParameterLayout()),
-      engine_(renderer)
+      engine_(renderer),
+      qualityPreferences_(std::move(qualityPreferences))
 {
-    engine_.setFilterQuality(swaraxt::ui::UiPreferences::loadFilterQuality());
+    engine_.setFilterQuality(swaraxt::ui::UiPreferences::loadFilterQuality(qualityPreferences_));
     parameterCache_.bind(apvts_);
     engine_.bindParameters(parameterCache_);
     engine_.bindSequenceState(sequenceState_);
@@ -479,7 +480,7 @@ void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
     if (!stateWriterActive_)
     {
         engine_.setFilterQuality(quality);
-        swaraxt::ui::UiPreferences::saveFilterQuality(quality);
+        swaraxt::ui::UiPreferences::saveFilterQuality(quality, qualityPreferences_);
     }
 }
 

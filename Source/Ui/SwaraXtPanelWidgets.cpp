@@ -111,7 +111,7 @@ void SwaraXtModulePanel::paint(juce::Graphics& g)
     const auto paintDivider = [&g, this](const juce::Label& label,
                                          juce::Rectangle<int> actionBounds = {})
     {
-        if (label.getText().isEmpty())
+        if (!label.isVisible() || label.getText().isEmpty())
             return;
         paintSplitDivider(g, static_cast<float>(getWidth()), label.getBounds().toFloat(),
                           actionBounds.toFloat());

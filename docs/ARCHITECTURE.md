@@ -176,6 +176,7 @@ Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
 preset identity and embedded tuning data. Musical presets preserve the
 instance's processing quality even when a legacy file carries a quality field.
 Explicit quality selection updates the persistent default for new processors.
+With no saved preference, new instances use Eco. The plugin factory starts in HD.
 A project restores its own quality and a legacy project without a quality field
 restores Normal. Neither operation changes the persistent default. Sequence
 Lock continues to protect the existing sequence-related state.
@@ -212,7 +213,9 @@ than duplicate right-click entries.
 
 Five skins, three sizes, colours, SVG artwork, decorations and manufacturer
 marks use local UI preferences, separate from musical parameters. The right-click
-menu exposes MIDI channel, Classic quality and interface customization.
+menu exposes MIDI channel, Classic quality and interface customization. The
+FILTER header and menu read the same requested Classic quality, including while
+Dual is active.
 `SwaraXtSkinEditor` is a separate palette preview/edit/save/load utility.
 
 ## Platform builds and real-time boundaries

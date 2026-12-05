@@ -12,6 +12,12 @@
 
 namespace swaraxt::ui {
 
+namespace {
+constexpr std::array<FilterQuality, 3> filterQualities {
+    FilterQuality::eco, FilterQuality::normal, FilterQuality::high
+};
+}
+
 MainPanel::MainPanel()
 {
     modulationView_ = std::make_unique<ModPanel>();
@@ -89,6 +95,14 @@ MainPanel::MainPanel()
     filterModel_.setTitle("Filter model");
     filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
     filterModel_.setScrollWheelEnabled(false);
+    filterModule_.setName("Filter");
+    filterModule_.setTitleVisible(false);
+    filterModule_.addAndMakeVisible(filterQualityLabel_);
+    filterModule_.addAndMakeVisible(filterQuality_);
+    setTextRole(filterQualityLabel_, TextRole::smallIndex);
+    filterQualityLabel_.setJustificationType(juce::Justification::centredLeft);
+    filterQualityLabel_.setTitle("Classic filter quality");
+    filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
     filterModule_.addAndMakeVisible(dualSvfViewButton_);
     dualSvfViewButton_.setTooltip("Open routing, section modes and Filter 2 control");
     dualSvfViewButton_.onClick = [this] {
@@ -148,6 +162,10 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     dualSvfView_->selectionChanged = [this] { refreshExperimentalSvf(); };
     filterModel_.onChange = [this] {
         processor_->setExperimentalSvfEnabled(filterModel_.getSelectedId() == 2);
+        refreshExperimentalSvf();
+    };
+    filterQuality_.onSelect = [this](int index) {
+        processor_->selectFilterQuality(filterQualities[static_cast<std::size_t>(index)]);
         refreshExperimentalSvf();
     };
     refreshExperimentalSvf();
@@ -239,6 +257,7 @@ void MainPanel::setSkinAssets(const SkinAssetCache& assets)
 
 void MainPanel::lookAndFeelChanged()
 {
+    filterQualityLabel_.setColour(juce::Label::textColourId, Palette::skin().primaryText);
     env1Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     env2Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOffId,
@@ -255,6 +274,9 @@ void MainPanel::refreshExperimentalSvf()
 {
     if (processor_ == nullptr) return;
     const auto requested = processor_->experimentalSvfSelection();
+    const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
+    filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
+    filterQualityLabel_.setText(requested.enabled ? "CLASSIC" : "QUALITY", juce::dontSendNotification);
     const auto packed = ExperimentalSvfSelection::pack(requested);
     if (displayedSvfSelection_ == packed) return;
     displayedSvfSelection_ = packed;
@@ -383,9 +405,10 @@ void MainPanel::reflow()
     lfoModule_.setBounds(26, 209, 318, 298);
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 180, 347, showingSequencer_ ? 398 : 323);
     filterModule_.setBounds(769, 22, 318, 132);
-    filterModel_.setBounds(0, 1, 122, 20);
-    dualSvfViewButton_.setBounds(241, 1, 77, 20);
-    filterModule_.setPrimaryActionBounds(dualSvfViewButton_.getBounds());
+    filterModel_.setBounds(0, 1, 96, 20);
+    filterQualityLabel_.setBounds(99, 1, 39, 20);
+    filterQuality_.setBounds(141, 1, 135, 20);
+    dualSvfViewButton_.setBounds(279, 1, 39, 20);
     if (dualSvfView_) dualSvfView_->setBounds(769, 155, 318, 348);
     perfModule_.setBounds(769, 157, 318, 100);
     envModule_.setBounds(769, 260, 318, 243);
