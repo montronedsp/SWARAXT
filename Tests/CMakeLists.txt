@@ -710,7 +710,7 @@ add_test(NAME SwaraXTUnitTests COMMAND SwaraXTTests)
 # Cutoff parameter-contract tests (production path via processInstrumentSample,
 # not the removed legacy processSample() cascade).
 add_executable(SwaraXTCutoffAuthorityTests Filter/CutoffAuthorityTests.cpp)
-target_include_directories(SwaraXTCutoffAuthorityTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+target_include_directories(SwaraXTCutoffAuthorityTests PRIVATE "${CMAKE_SOURCE_DIR}/Source" "${CMAKE_BINARY_DIR}/generated")
 swaraxt_enable_warnings(SwaraXTCutoffAuthorityTests)
 swaraxt_enable_warnings_as_errors(SwaraXTCutoffAuthorityTests)
 add_test(NAME SwaraXTCutoffAuthorityTests COMMAND SwaraXTCutoffAuthorityTests)
@@ -724,13 +724,13 @@ set_tests_properties(SwaraXTCutoffContractTests PROPERTIES TIMEOUT 60)
 
 add_executable(SwaraXTIR3109BoardTests Architecture/Ir3109BoardTests.cpp)
 target_compile_definitions(SwaraXTIR3109BoardTests PRIVATE SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1)
-target_include_directories(SwaraXTIR3109BoardTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+target_include_directories(SwaraXTIR3109BoardTests PRIVATE "${CMAKE_SOURCE_DIR}/Source" "${CMAKE_BINARY_DIR}/generated")
 swaraxt_enable_warnings(SwaraXTIR3109BoardTests)
 add_test(NAME SwaraXTIR3109BoardTests COMMAND SwaraXTIR3109BoardTests)
 
 foreach(solver_target IN ITEMS SwaraXTIR3109SolverTests SwaraXTIR3109SolverBench)
     add_executable(${solver_target} Filter/ProductionSolverTestsMain.cpp)
-    target_include_directories(${solver_target} PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+    target_include_directories(${solver_target} PRIVATE "${CMAKE_SOURCE_DIR}/Source" "${CMAKE_BINARY_DIR}/generated")
     target_compile_definitions(${solver_target} PRIVATE SWARAXT_ENABLE_IR3109_SOLVER_TESTS=1)
     swaraxt_enable_warnings(${solver_target})
     swaraxt_enable_warnings_as_errors(${solver_target})
@@ -800,7 +800,6 @@ swaraxt_add_plugin_console_test(SwaraXTOutputConditioningCapture DcAudit/OutputC
 target_compile_definitions(SwaraXTOutputConditioningCapture PRIVATE SWARAXT_ENABLE_DC_AUDIT_TAPS=1
     SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
 swaraxt_enable_warnings_as_errors(SwaraXTOutputConditioningCapture)
-swaraxt_enable_rate_research(SwaraXTOutputConditioningCapture)
 
 add_executable(SwaraXTHostSrcTests Architecture/HostSrcTests.cpp)
 target_include_directories(SwaraXTHostSrcTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
@@ -936,9 +935,3 @@ target_compile_features(SwaraXTRateConversionContracts PRIVATE cxx_std_17)
 swaraxt_enable_warnings(SwaraXTRateConversionContracts)
 swaraxt_enable_warnings_as_errors(SwaraXTRateConversionContracts)
 add_test(NAME SwaraXTRateConversionContracts COMMAND SwaraXTRateConversionContracts)
-
-# These state, transport and lifecycle suites also apply to the research path.
-foreach(rate_target IN ITEMS SwaraXTSonicQualityTests SwaraXTHdSynthesisTests SwaraXTHostGrooveTests SwaraXTIdleCpuTests SwaraXTDcDormancyTests
-        SwaraXTPresetStateRestoreTests SwaraXTRestoreTransactionTests SwaraXTFilterQualityOwnershipTests)
-    swaraxt_enable_rate_research(${rate_target})
-endforeach()

@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
 #include "Plugin/PluginProcessor.h"
+#include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Engine/Filter/ShruthiSvfSection2Control.h"
 #include <algorithm>
@@ -50,6 +51,7 @@ struct ManualSwitchTestAccess {
 }
 namespace {
 using namespace swaraxt;
+constexpr int delaySamples = swaraxt::test::kExpectedFilterDelay;
 using Access=ManualSwitchTestAccess;
 using Sel=ExperimentalSvfSelection;
 using Q=FilterQuality;
@@ -110,7 +112,7 @@ void exactCountsAndCancellation(){
         }else check(Access::phase(*e)==2&&Access::remaining(*e)==512&&Access::dual(*e)!=initial,"incoming bank resets only at muted transaction boundary");
         SwaraXtFilter classic;classic.prepare(SwaraXtEngine::kInternalSampleRate);
         ShruthiSvfDual dual;dual.prepare(SwaraXtEngine::kInternalSampleRate);
-        std::array<float,256> delay{};size_t cursor=0;
+        std::array<float,delaySamples> delay{};size_t cursor=0;
         for(int n=0;n<(cancel?157:669);++n){
             if(n%40==0)Access::boundary(*e,selection(initial)); // Cannot interrupt a committed operation.
             const float x=input(n+1184);const float y=Access::sample(*e,x,.8f);const auto f=Access::frame(*e);
@@ -119,7 +121,7 @@ void exactCountsAndCancellation(){
             }else{
                 float raw;
                 if(initial)raw=classic.processInstrumentSample(x,.8f);
-                else {raw=delay[cursor];delay[cursor]=dual.process(x,.8f);cursor=(cursor+1)%256;}
+                else {raw=delay[cursor];delay[cursor]=dual.process(x,.8f);cursor=(cursor+1)%delaySamples;}
                 check(bits(f.raw,raw),"incoming complete filter and FIFO match independent cold-state replay");
             }
             const int fadeIndex=cancel?n:n-512;
@@ -154,13 +156,20 @@ void qualityAndLifecycle(){
     }
 }
 void fifoAndRequests(){
-    for(int fill:{1,37,256}){
-        auto e=engine(true);std::array<float,256> expected{};
+    for(int fill:{1,delaySamples / 2,delaySamples}){
+        auto e=engine(true);std::array<float,delaySamples> expected{};
         for(int i=0;i<fill;++i){const float x=static_cast<float>(i+1)/1024.f;Access::delay(*e).process(x);expected[static_cast<size_t>(i)]=x;}
         Access::boundary(*e,selection(false));
         for(int i=0;i<160;++i){const float y=Access::sample(*e,0,0);const auto f=Access::frame(*e);
-            if(i<157){const auto index=static_cast<size_t>((fill+i)%256);check(bits(f.raw,expected[index]),"request-time FIFO follows independent indexed stream until retirement");}
-            else check(y==0&&!f.processed,"unrendered outgoing FIFO is silent after exact zero");
+            if (i < 157 && i < delaySamples) {
+                const auto index = static_cast<size_t>((fill + i) % delaySamples);
+                check(bits(f.raw, expected[index]), "request-time FIFO delivers each queued sample once");
+            } else if (i < 157) {
+                // The inverting Dual output produces negative zero with its VCA closed.
+                check(f.raw == 0.0f, "exhausted FIFO carries exact silence until retirement");
+            } else {
+                check(y == 0.0f && !f.processed, "unrendered outgoing FIFO is silent after exact zero");
+            }
         }
         Access::boundary(*e,selection(false));check(!Access::delay(*e).tailActive()&&Access::delay(*e).cursor==0,"muted retirement discards remaining outgoing FIFO by policy");
         for(int i=0;i<669;++i)Access::sample(*e,0,0);
@@ -192,7 +201,7 @@ struct Capture {
     std::vector<SwaraXtEngine::ManualSwitchSample> frames;
     SwaraXtFilter classic;
     ShruthiSvfDual dual;
-    std::array<float,256> delay{};size_t cursor=0;
+    std::array<float,delaySamples> delay{};size_t cursor=0;
     bool replaying=false,wasDual=false;
     bool configurationReady=false;
     board::BoardProcessor fx;board::BoardPostDacFilter dac;
@@ -224,7 +233,7 @@ struct Capture {
         for(int i=0;i<b.samples;++i){const auto f=b.manualSwitch[i];t.frames.push_back(f);block[static_cast<size_t>(i)]=f.output;
             check(std::isfinite(f.raw)&&std::isfinite(f.output),"selected states and manual output remain finite before shared FX");
             if(t.replaying&&f.processed&&f.dual==t.wasDual){float raw;
-                if(f.dual){raw=t.delay[t.cursor];t.delay[t.cursor]=t.dual.process(b.postShruthiMixer[i],b.vcaTarget[i]);t.cursor=(t.cursor+1)%256;}
+                if(f.dual){raw=t.delay[t.cursor];t.delay[t.cursor]=t.dual.process(b.postShruthiMixer[i],b.vcaTarget[i]);t.cursor=(t.cursor+1)%delaySamples;}
                 else raw=t.classic.processInstrumentSample(b.postShruthiMixer[i],b.vcaTarget[i]);
                 check(bits(raw,f.raw),"actual current mixer/CV preparation matches independent filter/FIFO replay");
             }
@@ -287,7 +296,7 @@ std::vector<float> partition(double rate,int size){
     auto p=std::make_unique<SwaraXtAudioProcessor>();setup(*p,8);p->prepareToPlay(rate,size);std::vector<float> output;output.reserve(16384);
     juce::AudioBuffer<float> b(2,size);juce::MidiBuffer m;m.ensureSize(4096);
     for(int pos=0;pos<16384;pos+=size){if(pos==0)m.addEvent(juce::MidiMessage::noteOn(1,48,static_cast<juce::uint8>(110)),0);if(pos==4096)p->setExperimentalSvfEnabled(true);if(pos==8192)m.addEvent(juce::MidiMessage::noteOff(1,48),0);if(pos==12288)p->setExperimentalSvfEnabled(false);process(*p,b,m);output.insert(output.end(),b.getReadPointer(0),b.getReadPointer(0)+size);}
-    check(p->getLatencySamples()==static_cast<int>(std::ceil(384*rate/SwaraXtEngine::kInternalSampleRate)),"manual switch preserves fixed host PDC");return output;
+    check(p->getLatencySamples()==swaraxt::test::expectedPdc(rate),"manual switch preserves fixed host PDC");return output;
 }
 void partitionsAndDormancy(){
     for(double rate:{44100.,48000.,96000.,192000.}){const auto reference=partition(rate,1);drainMessages();for(int block:{16,32,64,128}){const auto a=partition(rate,block);check(a.size()==reference.size()&&std::memcmp(a.data(),reference.data(),a.size()*sizeof(float))==0,"event-identical manual switches are independent of host block partition");drainMessages();}}

@@ -7,7 +7,7 @@
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Engine/SequenceState.h"
-#include "Parity/CurrentAudioGoldens.h"
+#include "Parity/SelectedAudioGoldens.h"
 #include "Support/CurrentRenderContract.h"
 
 #include "shruthi/patch.h"
@@ -132,7 +132,7 @@ void golden(const char* name, const std::vector<float>& audio, std::size_t expec
     std::printf("GOLDEN integrated %s samples=%zu hash=%016llx\n",
                 name, audio.size(), static_cast<unsigned long long>(h));
     expect(audio.size() == expectedCount, name);
-    const auto* expected = swaraxt_current_golden::find(swaraxt_current_golden::kIntegrated, swaraxt_current_golden::kIntegratedCount, name);
+    const auto* expected = swaraxt_selected_golden::find(swaraxt_selected_golden::kIntegrated, swaraxt_selected_golden::kIntegratedCount, name);
     expect(expected != nullptr, name);
     if (expected != nullptr)
         expect(h == expected->hash, name);

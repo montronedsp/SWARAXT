@@ -1,9 +1,10 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
 #include "Plugin/PluginProcessor.h"
+#include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/PluginEditor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
-#include "DualSvfV03Goldens.h"
+#include "DualSvfSelectedGoldens.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -35,6 +36,7 @@ using Route = ShruthiSvfDualRouting;
 using Mode = ShruthiSvf2pMode;
 using Control = ShruthiSvfSection2Control;
 constexpr double native = SwaraXtEngine::kInternalSampleRate;
+constexpr int delaySamples = swaraxt::test::kExpectedFilterDelay;
 int failures = 0;
 double worstFixedNativeError=0, worstHostReplayError=0;
 void check(bool ok, const char* message) { if (!ok) { ++failures; std::printf("FAIL: %s\n", message); } }
@@ -157,27 +159,27 @@ Trace render(double rate, int block, const Sel& initial, FilterQuality quality, 
 void delayContracts() {
     using Access = DualSvfLatencyTestAccess;
     Access::Delay d;
-    check(sizeof(d) == 256 * sizeof(float) + 2 * sizeof(uint32_t), "fixed delay storage: 1032 bytes");
-    for (int i=0;i<=512;++i)
-        check(d.process(i==0 ? 1.f : 0.f)==(i==256 ? 1.f : 0.f), "impulse emerges only at native index 256");
+    check(sizeof(d) == delaySamples * sizeof(float) + 2 * sizeof(uint32_t), "fixed delay storage follows the selected timing contract");
+    for (int i=0;i<=2*delaySamples;++i)
+        check(d.process(i==0 ? 1.f : 0.f)==(i==delaySamples ? 1.f : 0.f), "impulse emerges only after the selected native delay");
     check(!d.tailActive(), "zero input drains pending samples");
     d.reset();
     for(int i=0;i<1024;++i)
-        check(d.process(static_cast<float>(i+1))==(i>=256 ? static_cast<float>(i-255) : 0.f), "continuous input retains exact delay");
-    for(int i=0;i<256;++i) {
-        check(d.process(0)==static_cast<float>(769+i), "continuous tail delivers every queued sample");
-        check(d.tailActive()==(i<255), "continuous tail countdown ends after last delivery");
+        check(d.process(static_cast<float>(i+1))==(i>=delaySamples ? static_cast<float>(i-delaySamples+1) : 0.f), "continuous input retains exact delay");
+    for(int i=0;i<delaySamples;++i) {
+        check(d.process(0)==static_cast<float>(1024-delaySamples+1+i), "continuous tail delivers every queued sample");
+        check(d.tailActive()==(i+1<delaySamples), "continuous tail countdown ends after last delivery");
     }
     d.process(1); d.reset();
-    for(int i=0;i<257;++i) check(d.process(0)==0,"reset discards an immediately preceding impulse");
+    for(int i=0;i<=delaySamples;++i) check(d.process(0)==0,"reset discards an immediately preceding impulse");
     for(float x:{-0.0f,0.0f,-1.0f,1.0f,std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest()}) {
         d.reset(); d.process(x);
-        for(int i=1;i<256;++i) check(d.process(0)==0,"finite boundary cold fill remains zero");
+        for(int i=1;i<delaySamples;++i) check(d.process(0)==0,"finite boundary cold fill remains zero");
         const float y=d.process(0);
         check(std::memcmp(&x,&y,sizeof(x))==0,"finite values and signed zero retain their bits");
     }
     d.reset();
-    std::array<float,256> oracle{};
+    std::array<float,delaySamples> oracle{};
     for (int i=0;i<100003;++i) {
         const auto slot=static_cast<size_t>(i)%oracle.size();
         const float x=static_cast<float>((i*73)%509-254)/256.f;
@@ -194,9 +196,9 @@ void delayContracts() {
     // A routing reset can empty the current core while older output is queued.
     e->setExperimentalSvfRoutingForTests(Route::serial); Access::select(*e);
     check(!e->experimentalSvfDualForTests().tailActive() && Access::tail(*e), "pending delay protects tail independently of reset core");
-    for(int i=1;i<=256;++i) {
-        check(Access::process(*e,0)==(i==256 ? 1.f : 0.f), "last pending sample is delivered");
-        check(Access::tail(*e)==(i<256), "pending protection expires exactly after delivery");
+    for(int i=1;i<=delaySamples;++i) {
+        check(Access::process(*e,0)==(i==delaySamples ? 1.f : 0.f), "last pending sample is delivered");
+        check(Access::tail(*e)==(i<delaySamples), "pending protection expires exactly after delivery");
     }
     Access::sleep(*e); check(e->dormantForTests(), "empty delay does not itself prevent dormancy");
     for(int operation=0;operation<6;++operation) {
@@ -219,7 +221,7 @@ void delayContracts() {
             e->setExperimentalSvfEnabledForTests(true); Access::select(*e);
         }
         check(!Access::delay(*e).tailActive(), "hard reset or bank activation clears pending samples");
-        for(int i=0;i<256;++i) check(Access::delay(*e).process(0)==0, "old Dual audio cannot reappear after reset");
+        for(int i=0;i<delaySamples;++i) check(Access::delay(*e).process(0)==0, "old Dual audio cannot reappear after reset");
     }
     for(int i=0;i<100;++i) {
         Access::delay(*e).process(1);
@@ -228,11 +230,11 @@ void delayContracts() {
         e->setExperimentalSvfEnabledForTests(true); Access::select(*e);
         check(Access::process(*e,0)==0, "rapid reactivation has no stale sample");
     }
-    for(int i=0;i<256;++i) Access::process(*e,static_cast<float>(i+1));
-    check(Access::delay(*e).pending==256,"bank change can encounter 256 queued native samples");
+    for(int i=0;i<delaySamples;++i) Access::process(*e,static_cast<float>(i+1));
+    check(Access::delay(*e).pending==delaySamples,"bank change can encounter a full compensation FIFO");
     e->setExperimentalSvfEnabledForTests(false); Access::select(*e);
     e->setExperimentalSvfEnabledForTests(true); Access::select(*e);
-    for(int i=0;i<257;++i) check(Access::process(*e,0)==0,"discarded bank tail never reappears on return");
+    for(int i=0;i<=delaySamples;++i) check(Access::process(*e,0)==0,"discarded bank tail never reappears on return");
     {
         // Isolate the engine's real tail-drain decision from the known pre-VCA
         // activity of a running oscillator. Only the delayed sample is audible.
@@ -243,12 +245,13 @@ void delayContracts() {
         auto& engine=p->engineForTests();
         Trace t; t.reserve(1024,48000); t.engine=&engine;
         engine.setDebugTapSink(&t,Trace::capture); Access::injectTail(engine);
-        for(int block=0;block<6;++block) {
+        for(int block=0;block<delaySamples / 40;++block) {
             Access::render(engine);
             check(!engine.drainingForTests(), "production drain cannot begin while delayed output is pending");
         }
         Access::render(engine); engine.setDebugTapSink(nullptr,nullptr);
-        check(t.filtered.size()==280 && t.filtered[255]==.75f, "production renderer delivers final pending impulse");
+        check(t.filtered.size()==static_cast<std::size_t>((delaySamples / 40 + 1) * 40)
+              && t.filtered[delaySamples-1]==.75f, "production renderer delivers final pending impulse");
         check(engine.drainingForTests(), "empty delay allows production SRC-tail drainage");
         juce::AudioBuffer<float> audio(2,64); juce::MidiBuffer midi;
         for(int i=0;i<4096 && !engine.dormantForTests();++i) engine.process(midi,audio,0,64);
@@ -258,15 +261,15 @@ void delayContracts() {
 }
 
 // Replay the complete fixed pipeline without using an onset or a fitted lag.
-// The unity core remains INSIDE Classic's interpolation/decimation FIRs.
+// The unity core remains INSIDE Classic's interpolation and decimation.
 void fixedPipeline(const Trace& t, double rate, bool dual, int fx, int factor=4, bool nonlinearDual=false) {
     std::vector<float> expected; expected.reserve(t.mixer.size());
-    FilterRateConverter converter; converter.prepare(factor);
+    InstrumentRateConverter converter; converter.prepare(factor);
     for(size_t i=0;i<t.mixer.size();++i) {
         float y;
         const auto& source=nonlinearDual ? t.undelayed : t.mixer;
         // An indexed offline shift, independent of the engine's circular delay.
-        if(dual) y=i>=256 ? source[i-256] : 0.0f;
+        if(dual) y=i>=delaySamples ? source[i-delaySamples] : 0.0f;
         else y=converter.process(source[i],[](float v){return v;});
         expected.push_back(y);
     }
@@ -282,7 +285,7 @@ void fixedPipeline(const Trace& t, double rate, bool dual, int fx, int factor=4,
         check(std::isfinite(expected[i]),"independent native reference is finite");
         maxNativeError=std::max(maxNativeError,std::abs(static_cast<double>(expected[i])-t.filtered[i]));
     }
-    check(maxNativeError==0, "processor native output matches exact FIR/delay then unchanged FX reference");
+    check(maxNativeError==0, "processor native output matches converter or delay then unchanged FX reference");
     worstFixedNativeError=std::max(worstFixedNativeError,maxNativeError);
     HostRateConverter src; src.setStep(native,rate); src.reset(); DcBlocker dc; dc.prepare(rate);
     size_t at=0; double maxHostError=0;
@@ -295,7 +298,7 @@ void fixedPipeline(const Trace& t, double rate, bool dual, int fx, int factor=4,
     }
     check(maxHostError==0, "actual host output matches independent sample-at-a-time SRC/DC replay");
     worstHostReplayError=std::max(worstHostReplayError,maxHostError);
-    check(t.latency==static_cast<int>(std::ceil(384*rate/native)), "reported latency retains 384 native sample contract");
+    check(t.latency==swaraxt::test::expectedPdc(rate), "reported latency follows the selected conversion contract");
 }
 
 uint64_t q20Hash(const std::vector<float>& signal) {
@@ -330,10 +333,10 @@ Trace renderSection2Reference(const Sel& selection,int fx) {
     const auto& d=DualSvfLatencyTestAccess::delay(e);
     check(t.undelayed.size()==20960,"reference native extent includes unchanged SRC lookahead");
     uint32_t expectedPending=0;
-    for(uint32_t i=0;i<256;++i) {
-        const float expected=t.undelayed[t.undelayed.size()-256+i];
-        const float actual=d.samples[(d.cursor+i)%256];
-        check(std::memcmp(&actual,&expected,sizeof(actual))==0,"end-of-render queue retains the final 256 source samples");
+    for(uint32_t i=0;i<delaySamples;++i) {
+        const float expected=t.undelayed[t.undelayed.size()-delaySamples+i];
+        const float actual=d.samples[(d.cursor+i)%delaySamples];
+        check(std::memcmp(&actual,&expected,sizeof(actual))==0,"end-of-render queue retains the final source samples");
         if(expected!=0) expectedPending=i+1;
     }
     check(d.pending==expectedPending,"pending countdown describes the final nonzero source sample");
@@ -359,10 +362,10 @@ void section2TimingContracts() {
     Sel s; s.enabled=true; s.routing=Route::serial;
     for(int i=0;i<3;++i) {
         s.control2=Control::relative; s.cutoff2=static_cast<uint8_t>(52+12*i); s.resonance2=0; s.mode2=Mode::lowPass;
-        verify(s,0,dualRelativeNativeGoldens[i],dualRelativeGoldens[i]);
+        verify(s,0,dualRelativeNativeGoldens[i],dualRelativeHostGoldens[i]);
         s.control2=Control::independent; s.cutoff2=static_cast<uint8_t>(i==0 ? 40 : 90);
         s.resonance2=static_cast<uint8_t>(i==2 ? 63 : 32); s.mode2=Mode::bandPass;
-        verify(s,0,dualIndependentNativeGoldens[i],dualIndependentGoldens[i]);
+        verify(s,0,dualIndependentNativeGoldens[i],dualIndependentHostGoldens[i]);
     }
     for(int route=0;route<3;++route) for(int control=0;control<3;++control) for(int fx:{0,8}) {
         s.routing=static_cast<Route>(route); s.control2=static_cast<Control>(control);
@@ -379,10 +382,21 @@ void latency(const std::filesystem::path& out) {
     };
     std::ofstream impulse(out/"delay-calibration.csv"); impulse << std::setprecision(15) << "component,rate,factor,energy_centre,peak_index\n";
     for(int factor:{2,4}) {
-        FilterRateConverter converter; converter.prepare(factor); std::vector<float> y;
+        InstrumentRateConverter converter; converter.prepare(factor); std::vector<float> y;
         for(int i=0;i<1024;++i) y.push_back(converter.process(i==0 ? 1.f : 0.f,[](float x){return x;}));
         const auto max=std::max_element(y.begin(),y.end());
-        check(std::abs(centre(y)-256)<1.e-9,"actual Classic converter impulse has exactly 256 native samples of fixed delay");
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        double real = 0, imaginary = 0;
+        constexpr double omega = 2 * 3.14159265358979323846 * 100.0 / native;
+        for (std::size_t i = 0; i < y.size(); ++i) {
+            real += y[i] * std::cos(omega * static_cast<double>(i));
+            imaginary -= y[i] * std::sin(omega * static_cast<double>(i));
+        }
+        check(std::abs(-std::atan2(imaginary, real) / omega - delaySamples) < .25,
+              "Classic low-frequency group delay matches the compensation FIFO");
+#else
+        check(std::abs(centre(y)-delaySamples)<1.e-9,"Classic FIR impulse has exactly the declared native delay");
+#endif
         impulse << "filter_converter," << native << ',' << factor << ',' << centre(y) << ',' << (max-y.begin()) << '\n';
     }
     for(double rate:{44100.,48000.,96000.,192000.}) {
@@ -569,7 +583,7 @@ void tails(const std::filesystem::path& out) {
             if (pos==4096) midi.addEvent(offCode ? juce::MidiMessage::controllerEvent(1,offCode,0) : juce::MidiMessage::noteOff(1,48),0);
             p->processBlock(audio,midi);
             if(pos==12288) vcaAt256ms=p->engineForTests().experimentalSvfDualForTests().vcaControl();
-            for(int i=0;i<256;++i) { const auto y=audio.getSample(0,i); check(std::isfinite(y),"release/FX trajectory finite"); host.push_back(y); if(pos>=4096) afterPeak=std::max(afterPeak,std::abs(static_cast<double>(y))); if(pos+i>=12288 && pos+i<24576) { earlyTailSquares+=static_cast<double>(y)*y; ++earlyCount; } }
+            for(int i=0;i<audio.getNumSamples();++i) { const auto y=audio.getSample(0,i); check(std::isfinite(y),"release/FX trajectory finite"); host.push_back(y); if(pos>=4096) afterPeak=std::max(afterPeak,std::abs(static_cast<double>(y))); if(pos+i>=12288 && pos+i<24576) { earlyTailSquares+=static_cast<double>(y)*y; ++earlyCount; } }
         }
         auto& e=p->engineForTests();
         csv << path << ',' << res << ',' << fx << ',' << offCode << ",5.00266667," << rms(host,host.size()-24000) << ',' << afterPeak << ',' << e.dormantForTests() << ',' << e.cpuProfileForTests().nativeBlocksRendered << ',' << e.experimentalSvfDualForTests().tailActive() << ',' << e.experimentalSvfDualForTests().vcaControl() << ',' << e.shruthiPart().voice().amplitude_envelope_dead() << ',' << std::sqrt(earlyTailSquares/earlyCount) << ',' << vcaAt256ms << '\n';

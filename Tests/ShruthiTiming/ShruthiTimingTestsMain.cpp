@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Engine/SwaraXtEngine.h"
+#include "../RateConversion/RateConversionExpectations.h"
 #include "Engine/SampleRate/InternalSampleQueue.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Plugin/PluginProcessor.h"
@@ -722,10 +723,12 @@ ProcessorCapture renderEnvelopeEventCapture(double hostRate,
                                             const std::vector<int>& schedule,
                                             int waveform,
                                             int noteOffSample,
-                                            int retriggerSample)
+                                            int retriggerSample,
+                                            swaraxt::FilterQuality quality = swaraxt::FilterQuality::eco)
 {
     SwaraXtAudioProcessor proc;
     configureNeutralProcessor(proc, waveform);
+    proc.setFilterQuality(quality);
     setModRow(proc, 9, shruthi::MOD_SRC_ENV_2, shruthi::MOD_DST_VCA, 63);
 
     ProcessorCapture capture;
@@ -1444,8 +1447,10 @@ void runVcaHold()
     expect(coeff > 0.07 && coeff < 0.08,
            "IR3109 10k/33n CV response advances ~0.074 per native sample");
 
+    constexpr auto quality = swaraxt::FilterQuality::eco;
+    constexpr auto delay = static_cast<std::size_t>(swaraxt::test::expectedClassicControlDelay(quality));
     const auto capture = renderEnvelopeEventCapture(
-        48000.0, { 256 }, shruthi::WAVEFORM_TRIANGLE, 12000, -1);
+        48000.0, { 256 }, shruthi::WAVEFORM_TRIANGLE, 12000, -1, quality);
     expect(! capture.vcaGain.empty() && ! capture.vcaTarget.empty() && ! capture.controls.vca.empty(),
            "VCA CV capture recorded native blocks");
     const size_t blocks = std::min(capture.controls.vca.size(),
@@ -1472,7 +1477,6 @@ void runVcaHold()
             const size_t index = base + static_cast<size_t>(i);
             expect(std::fabs(capture.vcaTarget[index] - expected) < 1.0e-6f,
                    "vcaTarget is constant for every sample in the native block");
-            constexpr size_t delay = swaraxt::FilterRateConverter::kInputDelay;
             const float delayedTarget = index >= delay ? capture.vcaTarget[index - delay] : 0;
             const float previous = index > 0 ? capture.vcaGain[index - 1] : 0;
             const float predicted = previous + static_cast<float>(coeff) * (delayedTarget - previous);

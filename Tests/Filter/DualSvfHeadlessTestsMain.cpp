@@ -103,7 +103,7 @@ int main(int argc,char** argv)
         int count=0;
         for (int index=0;index<6;++index) {
             const auto& c=cases[index]; const bool independent=c.mode==Control::independent;
-            const auto expected=independent?dualIndependentGoldens[index]:dualRelativeGoldens[index-3];
+            const auto expected=independent?dualIndependentHostGoldens[index]:dualRelativeHostGoldens[index-3];
             const int route=negativeControl=="wrong-routing"?0:1;
             const auto actualMode=negativeControl=="wrong-mode"?(independent?Control::relative:Control::independent):c.mode;
             matrixCase=true;

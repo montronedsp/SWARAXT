@@ -45,14 +45,9 @@ class AudioBuffer;
 
 namespace swaraxt {
 
-// Selects the native -> host rate converter at compile time. Zero builds the
-// legacy 4-point Hermite fallback; any other value builds the
-// band-limited polyphase FIR with that many taps. This exists so the SRC
-// quality study can build both engines from one source tree, and it is
-// deliberately not exposed as a parameter, preset field or GUI control.
-//
-// The production causal SRC adds 128 native samples to the filter's 256;
-// nominal FIR latency is 384 / (20e6 / 510) = 9.792 ms.
+// The hybrid is the default from the native rate upward. The adaptive FIR
+// remains the below-native fallback and the legacy architecture reference.
+// The SRC study can override the FIR tap count or select its Hermite reference.
 #ifndef SWARAXT_SRC_FIR_TAPS
 #define SWARAXT_SRC_FIR_TAPS 256
 #endif

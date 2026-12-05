@@ -11,7 +11,7 @@
 #include "Engine/Filter/ShruthiSvfSection2Control.h"
 #include "shruthi/resources.h"
 // SWARAXT_DUAL_PLATFORM_GOLDENS_BEGIN
-#include "DualSvfV03Goldens.h"
+#include "DualSvfSelectedGoldens.h"
 // SWARAXT_DUAL_PLATFORM_GOLDENS_END
 #include <array>
 #include <atomic>
@@ -267,8 +267,8 @@ void audioControls()
         const auto low = render(Control::relative, 52, 0, 1, 0, 0);
         const auto mid = render(Control::relative, 64, 0, 1, 0, 0);
         const auto high = render(Control::relative, 76, 0, 1, 0, 0);
-        expect(low.hash == dualRelativeGoldens[0] && mid.hash == dualRelativeGoldens[1]
-            && high.hash == dualRelativeGoldens[2], "separate Relative audio references unchanged");
+        expect(low.hash == dualRelativeHostGoldens[0] && mid.hash == dualRelativeHostGoldens[1]
+            && high.hash == dualRelativeHostGoldens[2], "separate Relative audio references unchanged");
         expect(std::abs(mid.f2 / low.f2 - 2.0) < 0.02 && std::abs(high.f2 / mid.f2 - 2.0) < 0.02,
             "relative octave tracking");
         const auto fxA = render(Control::independent, 0, 0, 1, 0, 1, true);
@@ -278,8 +278,8 @@ void audioControls()
         const auto cutA = render(Control::independent, 40, 32, 1, 0, 1);
         const auto cutB = render(Control::independent, 90, 32, 1, 0, 1);
         const auto resB = render(Control::independent, 90, 63, 1, 0, 1);
-        expect(cutA.hash == dualIndependentGoldens[0] && cutB.hash == dualIndependentGoldens[1]
-            && resB.hash == dualIndependentGoldens[2], "separate Independent audio references unchanged");
+        expect(cutA.hash == dualIndependentHostGoldens[0] && cutB.hash == dualIndependentHostGoldens[1]
+            && resB.hash == dualIndependentHostGoldens[2], "separate Independent audio references unchanged");
         expect(cutA.hash != cutB.hash && cutB.hash != resB.hash && identical(cutA.f1, cutB.f1)
             && identical(cutB.f1, resB.f1), "cutoff and resonance independently audible with fixed F1");
 #if !defined(SWARAXT_DUAL_SVF_HEADLESS) // SWARAXT_DUAL_PRINT_GUARD

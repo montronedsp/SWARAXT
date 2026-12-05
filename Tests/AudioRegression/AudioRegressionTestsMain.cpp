@@ -24,7 +24,7 @@
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Plugin/PluginProcessor.h"
 #include "../Support/CurrentRenderContract.h"
-#include "../Parity/CurrentAudioGoldens.h"
+#include "../Parity/SelectedAudioGoldens.h"
 
 #include "avrlib/random.h"
 #include "shruthi/audio_out.h"
@@ -497,8 +497,8 @@ void runAudioParity()
         std::printf("GOLDEN classic %s samples=%zu hash=%016llx\n",
                     scenario.name, audio.size(),
                     static_cast<unsigned long long>(m.hash));
-        const auto* expected=swaraxt_current_golden::find(swaraxt_current_golden::kClassic,
-            swaraxt_current_golden::kClassicCount,scenario.name);
+        const auto* expected=swaraxt_selected_golden::find(swaraxt_selected_golden::kClassic,
+            swaraxt_selected_golden::kClassicCount,scenario.name);
         expect(expected!=nullptr,"current classic case exists");
         if(expected)expect(m.hash==expected->hash && audio.size()==expected->samples,scenario.name);
         swaraxt::test::currentRenderOutput(scenario.file,audio,expect);

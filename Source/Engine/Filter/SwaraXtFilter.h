@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "RateConversionConfig.h"
 #include "Engine/Filter/Circuit/Ir3109Pole.h"
 #include "Engine/Filter/Circuit/Ir3109BoardCore.h"
 #include "Engine/Filter/Circuit/Ir3109Types.h"
