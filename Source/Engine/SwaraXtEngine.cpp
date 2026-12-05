@@ -688,7 +688,7 @@ void SwaraXtEngine::applyPendingFilterQuality(bool bankChangeRequested) noexcept
 
 void SwaraXtEngine::applyExperimentalSvfSelection() noexcept
 {
-    applyExperimentalSvfSelection(experimentalSvfControl_.selection());
+    applyExperimentalSvfSelection(renderFilterSelection());
 }
 
 void SwaraXtEngine::applyExperimentalSvfSelection(const ExperimentalSvfSelection& next) noexcept
@@ -1156,7 +1156,7 @@ void SwaraXtEngine::renderInternalBlock()
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - voiceStart).count());
 #endif
     updateBoardAtBlockBoundary();
-    const auto filterSelection = experimentalSvfControl_.selection();
+    const auto filterSelection = renderFilterSelection();
     updateManualFilterSelection(filterSelection);
     updateFilterFromShruthi();
 
@@ -1395,7 +1395,7 @@ void SwaraXtEngine::updateDormantWakeState()
     if (! voiceRequiresAudio()
         && !(experimentalSvfEnabled_ && drainingToDormant_ && selectedFilterTailActive())
         && (! drainingToDormant_
-            || experimentalSvfControl_.selection().enabled == experimentalSvfEnabled_
+            || renderFilterSelection().enabled == experimentalSvfEnabled_
             || internalQueue_.size() >= internalQueue_.queueTargetSize()))
         return;
 
@@ -1454,7 +1454,7 @@ void SwaraXtEngine::advanceDormantControl()
         adoptSynthesisRendererAtBoundary(true);
         part_.ProcessControlBlock();
         // The physical board reconstructs CV even when its VCA is closed.
-        updateManualFilterSelection(experimentalSvfControl_.selection());
+        updateManualFilterSelection(renderFilterSelection());
         const auto previousBoard = activeBoard_;
         updateFilterFromShruthi();
         if (terminalFxBias_)

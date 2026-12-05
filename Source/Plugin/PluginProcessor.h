@@ -121,31 +121,38 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     {
         return engine_.experimentalSvfSelection();
     }
+    void setFilterSelection(swaraxt::ExperimentalSvfSelection selection) noexcept;
     void setExperimentalSvfEnabled(bool enabled) noexcept
     {
-        engine_.setExperimentalSvfEnabledForTests(enabled);
+        editFilterSelection([enabled](auto& s) { s.enabled = enabled; });
     }
     void setExperimentalSvfControl2(swaraxt::ShruthiSvfSection2Control control) noexcept
     {
-        engine_.setExperimentalSvfControl2(control);
+        editFilterSelection([control](auto& s) { s.control2 = control; });
     }
-    void setExperimentalSvfCutoff2(int value) noexcept { engine_.setExperimentalSvfCutoff2(value); }
-    void setExperimentalSvfResonance2(int value) noexcept { engine_.setExperimentalSvfResonance2(value); }
+    void setExperimentalSvfCutoff2(int value) noexcept
+    {
+        editFilterSelection([value](auto& s) { s.cutoff2 = static_cast<std::uint8_t>(juce::jlimit(0, 127, value)); });
+    }
+    void setExperimentalSvfResonance2(int value) noexcept
+    {
+        editFilterSelection([value](auto& s) { s.resonance2 = static_cast<std::uint8_t>(juce::jlimit(0, 63, value)); });
+    }
     void setExperimentalSvfMode1(swaraxt::ShruthiSvf2pMode mode) noexcept
     {
-        engine_.setExperimentalSvfModeForTests(mode);
+        editFilterSelection([mode](auto& s) { s.mode1 = mode; });
     }
     void setExperimentalSvfMode2(swaraxt::ShruthiSvf2pMode mode) noexcept
     {
-        engine_.setExperimentalSvfMode2ForTests(mode);
+        editFilterSelection([mode](auto& s) { s.mode2 = mode; });
     }
     void setExperimentalSvfRouting(swaraxt::ShruthiSvfDualRouting routing) noexcept
     {
-        engine_.setExperimentalSvfRoutingForTests(routing);
+        editFilterSelection([routing](auto& s) { s.routing = routing; });
     }
     swaraxt::FilterQuality filterQuality() const noexcept { return engine_.filterQuality(); }
 
-    static constexpr int kStateVersion = 3;
+    static constexpr int kStateVersion = 4;
     static constexpr const char* kStateRoot = "SWARAXT_STATE";
 
 #if defined(SWARAXT_ENABLE_STATE_PUBLICATION_TESTS)
@@ -163,6 +170,17 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
 #endif
 
  private:
+    template <typename Edit>
+    void editFilterSelection(Edit edit) noexcept
+    {
+        const juce::ScopedLock publication(publicationLock_);
+        if (stateWriterActive_)
+            return;
+        auto requested = experimentalSvfSelection();
+        edit(requested);
+        engine_.requestFilterSelection(requested);
+    }
+
     bool loadFactoryPreset(int index);
     void applyFactoryPreset(int index);
     RestoreResult restoreState(juce::ValueTree tree, bool fromPreset,

@@ -280,6 +280,127 @@ void testAudioEquivalence()
            "restored processor renders equivalent deterministic output");
 }
 
+void testFilterSelectionRoundtrip()
+{
+    using Selection = swaraxt::ExperimentalSvfSelection;
+    using Mode = swaraxt::ShruthiSvf2pMode;
+    using Routing = swaraxt::ShruthiSvfDualRouting;
+    using Control = swaraxt::ShruthiSvfSection2Control;
+    SwaraXtAudioProcessor source, restored;
+    const auto matches = [](const Selection& a, const Selection& b) {
+        return a.enabled == b.enabled && a.mode1 == b.mode1 && a.mode2 == b.mode2
+            && a.routing == b.routing && a.control2 == b.control2
+            && a.cutoff2 == b.cutoff2 && a.resonance2 == b.resonance2;
+    };
+    struct Domain { uint8_t cutoff, resonance; };
+    const Domain domains[] { { 0, 0 }, { 64, 32 }, { 127, 63 } };
+    restored.prepareToPlay(48000, 128);
+    for (bool hd : { false, true })
+        for (bool dual : { false, true })
+            for (int routing = 0; routing < 3; ++routing)
+                for (int mode1 = 0; mode1 < 3; ++mode1)
+                    for (int mode2 = 0; mode2 < 3; ++mode2)
+                        for (int control = 0; control < 3; ++control)
+    {
+        const auto domain = domains[(routing + mode1 + mode2 + control) % 3];
+        const Selection input { dual, static_cast<Routing>(routing), static_cast<Mode>(mode1),
+            static_cast<Mode>(mode2), static_cast<Control>(control), domain.cutoff, domain.resonance };
+        setInt(source, swaraxt::IDs::synthesisHd, hd ? 1 : 0);
+        source.setFilterSelection(input);
+        restoreState(restored, captureState(source));
+        expect(matches(restored.experimentalSvfSelection(), input), "immediate save preserves all requested filter fields");
+        processControlState(restored);
+        expect(matches(restored.engineForTests().appliedFilterSelectionForTests(), input),
+               "prepared headless restore applies every field");
+        expect((swaraxt::getParameterValue(restored.getApvts(), swaraxt::IDs::synthesisHd) >= .5f) == hd,
+               "filter restore preserves saved renderer selection");
+    }
+
+    auto toTree = [](const juce::MemoryBlock& bytes) {
+        return juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(bytes.getData(),
+                                                                          static_cast<int>(bytes.getSize())));
+    };
+    auto toBinary = [](const juce::ValueTree& tree) {
+        juce::MemoryBlock data;
+        juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), data);
+        return data;
+    };
+    const auto accepted = captureState(restored);
+    for (int fault = 0; fault < 12; ++fault)
+    {
+        auto tree = toTree(accepted);
+        auto filter = tree.getChildWithName("FILTER_SELECTION");
+        switch (fault)
+        {
+            case 0: tree.addChild(filter.createCopy(), -1, nullptr); break;
+            case 1: filter.removeProperty("mode1", nullptr); break;
+            case 2: filter.setProperty("mode1", "3", nullptr); break;
+            case 3: filter.setProperty("mode2", "-1", nullptr); break;
+            case 4: filter.setProperty("model", "2", nullptr); break;
+            case 5: filter.setProperty("routing", "3", nullptr); break;
+            case 6: filter.setProperty("control2", "none", nullptr); break;
+            case 7: filter.setProperty("cutoff2", "128", nullptr); break;
+            case 8: filter.setProperty("cutoff2", "1.5", nullptr); break;
+            case 9: filter.setProperty("resonance2", "64", nullptr); break;
+            case 10: filter.addChild(juce::ValueTree("FILTER_SELECTION"), -1, nullptr); break;
+            case 11: filter.setProperty("extra", "0", nullptr); break;
+        }
+        restoreState(restored, toBinary(tree));
+        expect(restored.lastRestoreResult() == SwaraXtAudioProcessor::RestoreResult::invalid
+            && captureState(restored) == accepted, "malformed filter state rejects without partial publication");
+    }
+    auto legacy = toTree(accepted);
+    legacy.removeChild(legacy.getChildWithName("FILTER_SELECTION"), nullptr);
+    legacy.setProperty("stateVersion", 3, nullptr);
+    restoreState(restored, toBinary(legacy));
+    expect(matches(restored.experimentalSvfSelection(), {}), "legacy host state restores canonical Classic");
+
+    const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("swara-filter-state-" + juce::Uuid().toString());
+    source.setUserPresetDirectoryForTests(directory);
+    restored.setUserPresetDirectoryForTests(directory);
+    const Selection user { true, Routing::parallel, Mode::bandPass, Mode::highPass,
+                           Control::relative, 17, 61 };
+    source.setFilterSelection(user);
+    juce::String error;
+    expect(source.saveUserPreset("Dual Parallel", false, error), "user preset saves requested Dual configuration");
+    source.setFilterSelection({});
+    restored.setSequenceLocked(true);
+    restored.sequenceState().setLength(8);
+    const SwaraXtAudioProcessor::PresetEntry file {
+        "Dual Parallel", directory.getChildFile("Dual Parallel.swaraxtpreset"), -1, false
+    };
+    expect(restored.loadPresetEntry(file, error) && matches(restored.experimentalSvfSelection(), user)
+        && restored.sequenceState().snapshot().length == 8,
+        "user preset restores complete filter while Sequence Lock retains its own state");
+    for (int i = 0; i < 8; ++i) processControlState(restored);
+    expect(matches(restored.engineForTests().appliedFilterSelectionForTests(), user),
+           "Sequence Lock still allows the real filter transition");
+    const auto rejectedFile = directory.getChildFile("Malformed.swaraxtpreset");
+    auto malformed = toTree(captureState(restored));
+    malformed.getChildWithName("FILTER_SELECTION").setProperty("control2", "99", nullptr);
+    const auto rejected = toBinary(malformed);
+    expect(rejectedFile.replaceWithData(rejected.getData(), rejected.getSize())
+            && !restored.loadPresetEntry({"Malformed", rejectedFile, -1, false}, error)
+            && matches(restored.experimentalSvfSelection(), user),
+           "malformed user preset leaves the previously accepted Dual selection intact");
+    const auto oldFile = directory.getChildFile("Legacy.swaraxtpreset");
+    const auto old = toBinary(legacy);
+    expect(oldFile.replaceWithData(old.getData(), old.getSize())
+            && restored.loadPresetEntry({"Legacy", oldFile, -1, false}, error)
+            && matches(restored.experimentalSvfSelection(), {}),
+           "legacy user preset deterministically restores canonical Classic");
+    const auto entries = restored.getPresetEntries();
+    for (const auto& entry : entries)
+        if (entry.isFactory)
+        {
+            restored.setFilterSelection(user);
+            expect(restored.loadPresetEntry(entry, error) && matches(restored.experimentalSvfSelection(), {}),
+                   "every factory bank defaults to the canonical Classic selection");
+        }
+    directory.deleteRecursively();
+}
+
 void testFilterQualityDefaultAndStateLifecycle()
 {
     SwaraXtAudioProcessor fresh;
@@ -548,6 +669,7 @@ int main(int argc, char* argv[])
     testMultiplePresetRoundtrips();
     testCustomizedFactoryPresetRestore();
     testAudioEquivalence();
+    testFilterSelectionRoundtrip();
     testFilterQualityDefaultAndStateLifecycle();
     testLfoPresetSwitchAndMatrixRoundtrip();
     testBulkPublicationKeepsPreviousEngineState();

@@ -50,7 +50,7 @@ void stateAndPreset() {
         check(xml!=nullptr,"current serialized XML present");
         if(xml) {
             check(xml->hasTagName(P::kStateRoot),"current state root");
-            check(xml->getIntAttribute("stateVersion")==P::kStateVersion,"current state schema3");
+            check(xml->getIntAttribute("stateVersion")==P::kStateVersion,"current state schema");
         }
         P restored;restored.setStateInformation(bytes.getData(),int(bytes.getSize()));
         check(restored.lastRestoreResult()==P::RestoreResult::success,"current state restore succeeds");

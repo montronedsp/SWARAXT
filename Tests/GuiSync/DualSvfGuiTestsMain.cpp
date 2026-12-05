@@ -106,7 +106,8 @@ void checkApplied(SwaraXtAudioProcessor& processor, const Selection& wanted)
 {
     const auto& dual = processor.engineForTests().experimentalSvfDualForTests();
     expect(dual.routing() == wanted.routing && dual.mode1() == wanted.mode1
-        && dual.mode2() == wanted.mode2,
+        && dual.mode2() == wanted.mode2
+        && equal(processor.engineForTests().appliedFilterSelectionForTests(), wanted),
         "requested configuration applied by audio processing");
 }
 
@@ -213,7 +214,7 @@ void selectionMatrix()
     std::printf("Selection matrix: %d configurations, real controls + processBlock\n", count);
 }
 
-void calibrationAndSession()
+void calibrationAndPersistence()
 {
     SwaraXtAudioProcessor processor;
     processor.prepareToPlay(48000.0, 256);
@@ -248,16 +249,26 @@ void calibrationAndSession()
     }
     juce::MemoryBlock dualState;
     processor.getStateInformation(dualState);
-    expect(classicState == dualState, "experimental GUI selection adds no serialized data");
+    expect(classicState != dualState, "requested Dual selection is serialized");
     const auto beforeRestore = processor.experimentalSvfSelection();
     processor.setStateInformation(classicState.getData(), static_cast<int>(classicState.getSize()));
-    expect(equal(beforeRestore, processor.experimentalSvfSelection()), "session restoration preserves session-only selection");
-    processor.setCurrentProgram(1);
-    expect(equal(beforeRestore, processor.experimentalSvfSelection()), "factory preset does not overwrite experimental session choice");
+    expect(equal({}, processor.experimentalSvfSelection()), "Classic host state replaces the previously requested Dual model");
+    editor.refreshExperimentalSvfForTests();
+    expect(main.filterModelForTests().getSelectedId() == 1, "Classic restore refreshes the open editor");
+    processor.setStateInformation(dualState.getData(), static_cast<int>(dualState.getSize()));
+    editor.refreshExperimentalSvfForTests();
+    expect(main.filterModelForTests().getSelectedId() == 2, "Dual restore refreshes the open editor");
+    expect(equal(beforeRestore, processor.experimentalSvfSelection()), "editor sync leaves the restored cohort intact");
+    juce::String error;
+    expect(processor.loadPresetEntry(processor.getPresetEntries().front(), error)
+           && equal({}, processor.experimentalSvfSelection()), "factory browse restores canonical Classic");
     SwaraXtAudioProcessor fresh;
     fresh.setStateInformation(dualState.getData(), static_cast<int>(dualState.getSize()));
-    expect(! fresh.experimentalSvfSelection().enabled, "saved state cannot enable Dual in fresh instance");
-    std::printf("Calibration + session compatibility: executed\n");
+    expect(equal(beforeRestore, fresh.experimentalSvfSelection()), "headless restore selects the complete Dual configuration");
+    fresh.prepareToPlay(48000, 256);
+    process(fresh);
+    checkApplied(fresh, beforeRestore);
+    std::printf("Calibration + filter persistence: executed\n");
 }
 
 void concurrentProcessing()
@@ -689,7 +700,7 @@ int main()
 #endif
     juce::ScopedJuceInitialiser_GUI juce;
     selectionMatrix();
-    calibrationAndSession();
+    calibrationAndPersistence();
     concurrentProcessing();
     coherentPublication();
     allocationAudit();

@@ -250,8 +250,15 @@ class SwaraXtEngine {
     const SwaraXtFilter& filter() const noexcept { return filter_; }
 
     // Experimental native-rate Shruthi Dual-SVF. Default off: Classic.
-    // Session-only; not a public parameter contract. Setters publish a packed
-    // atomic selection. Dual DSP is applied on the audio/prepare/reset thread.
+    // Requests publish a packed atomic selection. The audio thread owns DSP application.
+    void requestFilterSelection(ExperimentalSvfSelection next) noexcept
+    {
+        experimentalSvfControl_.request(next);
+    }
+    const ExperimentalSvfSelection& appliedFilterSelectionForTests() const noexcept
+    {
+        return appliedExperimentalSvfSelection_;
+    }
     void setExperimentalSvfEnabledForTests(bool enabled) noexcept
     {
         experimentalSvfControl_.patch([enabled](ExperimentalSvfSelection& s) { s.enabled = enabled; });
@@ -375,6 +382,13 @@ class SwaraXtEngine {
             admittedFilterQuality_ = filterQuality();
         return admittedFilterQuality_;
     }
+    ExperimentalSvfSelection renderFilterSelection() noexcept
+    {
+        if (adoptControls_)
+            admittedFilterSelection_ = experimentalSvfControl_.selection();
+        return admittedFilterSelection_;
+    }
+    ExperimentalSvfSelection admittedFilterSelection_ {};
     bool adoptControls_ = true;
     FilterQuality admittedFilterQuality_ = FilterQuality::normal;
 #if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
