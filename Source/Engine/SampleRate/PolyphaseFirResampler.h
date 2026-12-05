@@ -51,7 +51,7 @@ class PolyphaseFirResampler {
     }
 
     void reset(float previousInput = 0.0f) noexcept;
-    void setStep(double internalRate, double hostRate) noexcept;
+    void setStep(double internalRate, double hostRate, bool antiAlias = true) noexcept;
     void push(float sample) noexcept;
     // Grows with the whole-sample phase debt, exactly like the Hermite reader.
     // Once the queue can no longer satisfy this, the caller knows the stream
@@ -205,13 +205,13 @@ bool PolyphaseFirResampler<T, P, I>::isConstant(float level) const noexcept
 }
 
 template <int T, int P, bool I>
-void PolyphaseFirResampler<T, P, I>::setStep(double internalRate, double hostRate) noexcept
+void PolyphaseFirResampler<T, P, I>::setStep(double internalRate, double hostRate, bool antiAlias) noexcept
 {
     const double safeHost = std::isfinite(hostRate) && hostRate > 1.0 ? hostRate : 44100.0;
     const double safeInternal = std::isfinite(internalRate) && internalRate > 1.0 ? internalRate : safeHost;
     // A half-transition of 4 Fs/T places the 100 dB Kaiser stopband before
     // the lower output Nyquist. Production T=256 supports hosts >= 8 kHz.
-    const double outputCutoff = safeHost < safeInternal
+    const double outputCutoff = antiAlias && safeHost < safeInternal
         ? std::max(0.001, safeHost / safeInternal - 8.0 / kTaps) : 1.0;
     const double desiredCutoff = std::min(requestedCutoff_, outputCutoff);
     if (desiredCutoff != designedCutoff_) design(stopbandDb_, desiredCutoff);
