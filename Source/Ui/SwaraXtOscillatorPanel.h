@@ -11,7 +11,7 @@ namespace swaraxt::ui {
 
 class OscillatorPanel : public juce::Component {
  public:
-    OscillatorPanel(const juce::String& title, bool hasDetune);
+    OscillatorPanel(const juce::String& title, bool hasDetune, bool hasSynthesisSwitch = false);
     void attach(juce::AudioProcessorValueTreeState& apvts,
                 const char* modelId,
                 const char* pitchId,
@@ -37,6 +37,8 @@ class OscillatorPanel : public juce::Component {
     SwaraXtKnob timbre_;
     SwaraXtKnob detune_;
     bool hasDetune_ = false;
+    std::unique_ptr<juce::TextButton> synthesisButton_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modelAttachment_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pitchAttachment_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> timbreAttachment_;

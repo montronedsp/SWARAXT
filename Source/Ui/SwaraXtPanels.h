@@ -173,7 +173,7 @@ class MainPanel : public juce::Component {
     SwaraXtModulePanel lfoModule_ { "LFO 1", "LFO 2", 136 };
     SwaraXtModulePanel perfModule_ { "GLOBAL" };
 
-    OscillatorPanel osc1_ { "OSC 1", false };
+    OscillatorPanel osc1_ { "OSC 1", false, true };
     OscillatorPanel osc2_ { "OSC 2", true };
 
     EnvelopeTrace env1Trace_;

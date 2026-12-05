@@ -6,6 +6,7 @@
 
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
+#include "Plugin/SwaraXtParameterLayout.h"
 
 #include <cstdio>
 
@@ -62,6 +63,13 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         expect(hasPositiveArea(editor.lfoAttackKnobForTests(bank)), named(attack));
     }
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
+    auto& oscillator = editor.mainPanelForTests().oscillatorForTests(0);
+    const auto* hd = oscillator.findChildWithID(swaraxt::IDs::synthesisHd);
+    expect(hd != nullptr && hd->isVisible() && oscillator.getLocalBounds().contains(hd->getBounds())
+        && hd->getBottom() <= 22 && hd->getX() >= oscillator.getWidth() / 2,
+        named("HD fits within the OSC 1 header"));
+    expect(editor.mainPanelForTests().oscillatorForTests(1).findChildWithID(swaraxt::IDs::synthesisHd) == nullptr,
+           named("OSC 2 has no duplicate HD control"));
 }
 
 }
@@ -74,6 +82,16 @@ int main()
     SwaraXtAudioProcessorEditor editor(processor);
     editor.setVisible(true);
 
+    auto* hd = dynamic_cast<juce::TextButton*>(
+        editor.mainPanelForTests().oscillatorForTests(0).findChildWithID(swaraxt::IDs::synthesisHd));
+    auto* synthesis = processor.getApvts().getParameter(swaraxt::IDs::synthesisHd);
+    if (hd != nullptr && synthesis != nullptr)
+    {
+        synthesis->setValueNotifyingHost(1.0f);
+        expect(hd->getToggleState(), "new HD control reflects admitted parameter");
+        hd->setToggleState(false, juce::sendNotificationSync);
+        expect(synthesis->getValue() == 0.0f, "HD control still uses the original parameter attachment");
+    }
     checkLayout(editor, "default");
     editor.setGuiSizeForTests(swaraxt::ui::GuiSize::small);
     checkLayout(editor, "small");
