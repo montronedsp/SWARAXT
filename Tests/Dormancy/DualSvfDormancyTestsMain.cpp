@@ -444,6 +444,119 @@ void envelopeGateContracts() {
     }
 }
 
+void continuousLifecycleContract()
+{
+    using Lifecycle = SwaraXtEngine::FirmwareLifecycle;
+    struct Render
+    {
+        std::unique_ptr<SwaraXtAudioProcessor> processor = std::make_unique<SwaraXtAudioProcessor>();
+        SwaraXtEngine& engine = processor->engineForTests();
+        juce::AudioBuffer<float> audio {2, 128};
+        juce::MidiBuffer midi;
+        bool sawDrain = false;
+        bool sawBias = false;
+        bool usedHd = false;
+
+        Render(bool hd, bool dual, bool distortion, Lifecycle lifecycle)
+        {
+            setup(*processor, 1, distortion ? 1 : 0);
+            set(*processor, IDs::synthesisHd, hd ? 1.f : 0.f);
+            set(*processor, IDs::perfGlide, 127);
+            set(*processor, IDs::perfLegato, 1);
+            set(*processor, IDs::dspFxParam1, 127);
+            set(*processor, IDs::dspFxParam2, 63);
+            processor->setExperimentalSvfEnabled(dual);
+            engine.setFirmwareLifecycleForTests(lifecycle);
+            processor->prepareToPlay(48000, 128);
+            engine.setDebugTapSink(this, capture);
+            midi.ensureSize(4096);
+        }
+
+        static void capture(void* context, const SwaraXtEngine::DebugBlockCapture& capture)
+        {
+            auto& observed = *static_cast<Render*>(context);
+            observed.sawDrain |= observed.engine.drainingForTests();
+            observed.sawBias |= observed.engine.terminalFxBiasForTests();
+            observed.usedHd = capture.hdRenderer;
+        }
+    };
+
+    constexpr int rate = 48000, frames = 128;
+    for (const bool hd : {false, true})
+        for (const bool dual : {false, true})
+            for (const bool distortion : {false, true})
+            {
+                Render reference(hd, dual, distortion, Lifecycle::continuous);
+                Render optimized(hd, dual, distortion, Lifecycle::optimized);
+                bool sameOutput = true, slept = false;
+                const auto advance = [&](int count)
+                {
+                    for (auto* render : {&reference, &optimized})
+                    {
+                        render->audio.setSize(2, count, false, false, true);
+                        process(*render->processor, render->audio, render->midi);
+                        slept |= render->engine.dormantForTests() || render->engine.dcDrainingForTests();
+                    }
+                    const auto* expected = reference.audio.getReadPointer(0);
+                    sameOutput &= std::equal(expected, expected + count, optimized.audio.getReadPointer(0));
+                };
+                for (auto* render : {&reference, &optimized})
+                    render->midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+                for (int i = 0; i < 80; ++i)
+                    advance(frames);
+                for (auto* render : {&reference, &optimized})
+                    render->midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+                advance(frames);
+                for (auto* render : {&reference, &optimized})
+                {
+                    check(render->usedHd == hd && render->engine.experimentalSvfEnabledForTests() == dual,
+                          "continuous fixture exercises the requested synthesis and filter");
+                    render->midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+                    render->midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+                }
+                const auto pitchAtRelease = optimized.engine.shruthiPart().voice().pitch_value();
+                const auto renderedBefore = optimized.engine.cpuProfileForTests().nativeBlocksRendered;
+                for (int pos = 0; pos < rate * 4;)
+                {
+                    // Once the terminal gate is armed, make each possible
+                    // sleep transition observable at the callback boundary.
+                    const int count = std::min(rate * 4 - pos, reference.sawBias ? 1 : frames);
+                    advance(count);
+                    pos += count;
+                }
+                const double nativeOutput = static_cast<double>(optimized.engine.cpuProfileForTests().nativeBlocksRendered
+                    - renderedBefore) * SwaraXtEngine::kAudioBlockSize;
+                check(std::abs(nativeOutput - 4.0 * nativeRate) <= SwaraXtEngine::kAudioBlockSize,
+                      "silent interval retains the native render cadence within one queued transaction");
+                check(!reference.sawDrain && !optimized.sawDrain && !slept,
+                      "continuous lifecycle never drains or retires the native render");
+                if (distortion)
+                    check(reference.sawBias && optimized.sawBias, "continuous distortion fixture reaches terminal bias");
+                const auto pitchAfterRelease = optimized.engine.shruthiPart().voice().pitch_value();
+                check(pitchAfterRelease > pitchAtRelease
+                      && pitchAfterRelease == reference.engine.shruthiPart().voice().pitch_value(),
+                      "portamento continues through release with the full reference pitch progression");
+
+                for (auto* render : {&reference, &optimized})
+                    render->midi.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(110)), 17);
+                float peak = 0.0f;
+                for (int i = 0; i < 48; ++i)
+                {
+                    advance(frames);
+                    peak = std::max(peak, optimized.audio.getMagnitude(0, 0, frames));
+                }
+                check(peak > .01f, "continuous lifecycle sounds after a long release");
+                check(sameOutput, "optimized output matches the full continuous reference");
+                check(optimized.processor->getLatencySamples() == swaraxt::test::expectedPdc(rate),
+                      "continuous lifecycle preserves Variant D PDC");
+                for (auto* render : {&reference, &optimized})
+                {
+                    render->processor.reset();
+                    messages();
+                }
+            }
+}
+
 void retriggerDuringTerminalBias()
 {
     for (const bool dual : {false, true})
@@ -622,12 +735,13 @@ int main(int argc, char** argv) {
 #endif
     const std::string mode = argc > 1 ? argv[1] : "contracts";
     if (argc > 2) { artifacts = argv[2]; std::filesystem::create_directories(artifacts); }
-    if (mode != "guard" && mode != "fx" && mode != "fx-export" && mode != "clock" && mode != "modulation" && mode != "edit" && mode != "terminal") for (int route = 0; route < 3; ++route) release(route, 0, 48000, 64, 0, true, true);
+    if (mode != "guard" && mode != "fx" && mode != "fx-export" && mode != "clock" && mode != "modulation" && mode != "edit" && mode != "terminal" && mode != "continuous") for (int route = 0; route < 3; ++route) release(route, 0, 48000, 64, 0, true, true);
     if (mode == "contracts") {
         fifoAndFirmwareGuard(); exactVcaGate(); longReleaseAndSwitches(); wakeContracts(); partitionContracts(); cancellationAndFxPrograms(); internalClockContracts(); autonomousVcaContract(); envelopeGateContracts(); drainingControlEditContract();
         for (int fx : {3, 6, 7, 8}) release(2, fx, 48000, 64, 0, false, true);
         for (int code : {120, 123}) release(1, 0, 48000, 64, code, true, true);
         terminalBiasContracts();
+        continuousLifecycleContract();
     } else if (mode == "guard") fifoAndFirmwareGuard();
     else if (mode == "fx") release(2, 6, 48000, 64, 0, false, true);
     else if (mode == "fx-export") release(2, 6, 48000, 64, 0, false, false);
@@ -635,6 +749,7 @@ int main(int argc, char** argv) {
     else if (mode == "modulation") autonomousVcaContract();
     else if (mode == "edit") drainingControlEditContract();
     else if (mode == "terminal") terminalBiasContracts();
+    else if (mode == "continuous") continuousLifecycleContract();
     else check(mode == "repro", "known fixture mode");
     messages(); check(heapOperations == 0, "no callback allocation, reallocation or free");
 #if defined(_MSC_VER) && defined(_DEBUG)

@@ -400,6 +400,13 @@ class HdVoice {
   const uint8_t* sync_state_buffer() const { return sync_state_; }
   int16_t debug_destination14(uint8_t i) const { return dst_[i]; }
 
+
+#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+  void setSilentOscillatorAdvancement(bool enabled) noexcept {
+    advanceSilentOscillators_ = enabled;
+  }
+#endif
+
   // Core processing: control block + audio render.
   void ProcessBlock(const HdVoicePatch& patch,
                     const HdVoiceSystemSettings& sys) {
@@ -777,6 +784,13 @@ class HdVoice {
     const int coarse = static_cast<uint16_t>(dst_[kModDestVco1_2Coarse]) >> 4;
     const int fine = static_cast<uint16_t>(dst_[kModDestVco1_2Fine]) >> 7;
     const int tuning = (coarse - 512) + (fine - 64) + sys.master_tuning;
+#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+    const bool onlyFirstSample = advanceSilentOscillators_
+        && modulation_destination(kModDestVca) == 0
+        && patch.osc[0].option != kMixOpSync;
+#else
+    constexpr bool onlyFirstSample = false;
+#endif
 
     for (int i = 0; i < 2; ++i) {
       const bool use_bass = patch.osc[0].option == kMixOpDuo && i == 0 && pitch_bass_note_;
@@ -838,13 +852,24 @@ class HdVoice {
                                   osc_[i].research_tables(), increment, research_osc_[i],
                                   kAudioBlockSize, output, resets);
         } else if (IsResearchWavetable(shape)) {
-          RenderResearchWavetable(i, shape, parameter, increment, output, resets);
+          RenderResearchWavetable(i, shape, parameter, increment, output, resets,
+                                  onlyFirstSample && resets == nullptr ? 1 : kAudioBlockSize);
+          if (onlyFirstSample && resets == nullptr)
+            research_osc_[i].AdvancePhase(increment, kAudioBlockSize - 1);
         } else {
           advanced_osc_[i].LeaveNonlinear();
           const auto wave = shape <= kRealTriangle
               ? static_cast<ResearchOscillator::Wave>(shape)
               : ResearchOscillator::Wave::silence;
-          research_osc_[i].Render(wave, increment, parameter, kAudioBlockSize, output);
+          if (onlyFirstSample && i == 1) {
+            // With the mixer bypassed, only oscillator 1 supplies AUDIO.
+            research_osc_[i].AdvancePhase(increment, kAudioBlockSize);
+          } else {
+            research_osc_[i].Render(wave, increment, parameter,
+                                    onlyFirstSample ? 1 : kAudioBlockSize, output);
+            if (onlyFirstSample)
+              research_osc_[i].AdvancePhase(increment, kAudioBlockSize - 1);
+          }
         }
         continue;
       }
@@ -856,11 +881,14 @@ class HdVoice {
 
       if (i == 0) {
         sub_osc_.set_increment(increment >> 1);
-        osc_[0].RenderNaiveFull(
+        const bool shortened = onlyFirstSample && osc_[0].AdvanceElementary(
             patch.osc[0].shape, static_cast<uint8_t>(midi_note),
-            increment, kAudioBlockSize, osc1_scratch_,
-            no_sync_, sync_state_);
-        for (int s = 0; s < kAudioBlockSize; ++s) {
+            increment, kAudioBlockSize, osc1_scratch_, sync_state_);
+        if (!shortened)
+          osc_[0].RenderNaiveFull(
+              patch.osc[0].shape, static_cast<uint8_t>(midi_note),
+              increment, kAudioBlockSize, osc1_scratch_, no_sync_, sync_state_);
+        for (int s = 0; s < (shortened ? 1 : kAudioBlockSize); ++s) {
           buffer_[s] = ByteFromSample(osc1_scratch_[s]);
         }
       } else {
@@ -870,11 +898,14 @@ class HdVoice {
         }
         const uint8_t* sync_in =
             (patch.osc[0].option == kMixOpSync) ? sync_state_ : no_sync_;
-        osc_[1].RenderNaiveFull(
-            shape, static_cast<uint8_t>(midi_note),
-            increment, kAudioBlockSize, osc2_scratch_,
-            sync_in, dummy_sync_state_);
-        for (int s = 0; s < kAudioBlockSize; ++s) {
+        const bool shortened = onlyFirstSample && osc_[1].AdvanceElementary(
+            shape, static_cast<uint8_t>(midi_note), increment, kAudioBlockSize,
+            osc2_scratch_, dummy_sync_state_);
+        if (!shortened)
+          osc_[1].RenderNaiveFull(
+              shape, static_cast<uint8_t>(midi_note),
+              increment, kAudioBlockSize, osc2_scratch_, sync_in, dummy_sync_state_);
+        for (int s = 0; s < (shortened ? 1 : kAudioBlockSize); ++s) {
           osc2_buffer_[s] = ByteFromSample(osc2_scratch_[s]);
         }
       }
@@ -901,7 +932,8 @@ class HdVoice {
   }
 
   void RenderResearchWavetable(int oscillator, uint8_t shape, uint8_t parameter,
-                               uint32_t increment, float* output, const uint8_t* resets) noexcept {
+                               uint32_t increment, float* output, const uint8_t* resets,
+                               int count) noexcept {
     constexpr int stride = ResearchOscillator::wavetableStride;
     int analyzedA = -1;
     int analyzedB = -1;
@@ -946,7 +978,7 @@ class HdVoice {
         return index >= 0 && index < research_wavetable_count_
             ? &research_wavetable_bank_[index] : nullptr;
       };
-      research_osc_[oscillator].RenderWavetable(a, b, fraction, increment, kAudioBlockSize, output,
+      research_osc_[oscillator].RenderWavetable(a, b, fraction, increment, count, output,
           analyzed(analyzedA), analyzed(analyzedB));
     }
   }
@@ -1258,6 +1290,9 @@ class HdVoice {
   ResearchOscillator research_sub_ {};
   ResearchTransient research_transient_ {};
   uint32_t research_sub_increment_ = 0;
+#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+  bool advanceSilentOscillators_ = false;
+#endif
   std::array<uint8_t, kAudioBlockSize> research_sync_ {};
   uint32_t research_noise_ = 0xbe21ee65u;
   float research_output_[kAudioBlockSize] {};

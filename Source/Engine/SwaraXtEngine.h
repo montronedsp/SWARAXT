@@ -365,6 +365,8 @@ class SwaraXtEngine {
 #endif
     double hostTickPpqForTests(uint64_t tick) const noexcept { return hostTickPpq(tick); }
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
+    enum class FirmwareLifecycle { shipping, continuous, optimized };
+    void setFirmwareLifecycleForTests(FirmwareLifecycle lifecycle) noexcept;
     bool dormantForTests() const noexcept { return dormant_; }
     bool drainingForTests() const noexcept { return drainingToDormant_; }
     bool dcDrainingForTests() const noexcept { return dcDrainingToDormant_; }
@@ -424,8 +426,20 @@ class SwaraXtEngine {
     };
 
     void renderInternalBlock();
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
+    FirmwareLifecycle firmwareLifecycle_ = FirmwareLifecycle::shipping;
+    bool continuousFirmware() const noexcept { return firmwareLifecycle_ != FirmwareLifecycle::shipping; }
+    bool optimizeSilentState() const noexcept { return firmwareLifecycle_ == FirmwareLifecycle::optimized; }
+#elif defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+    static bool continuousFirmware() noexcept { return true; }
+    static bool optimizeSilentState() noexcept { return true; }
+#else
+    static bool continuousFirmware() noexcept { return false; }
+    static bool optimizeSilentState() noexcept { return false; }
+#endif
+    bool silentSrcHistory_ = false;
     void fillInternalQueue(bool checkDormant);
-    float processSelectedFilterSample(float mixer, float vcaTarget) noexcept;
+    float processSelectedFilterSample(float mixer, float vcaTarget, bool zeroSignalHistory = false) noexcept;
     float selectedFilterVca() const noexcept;
     bool selectedFilterTailActive() const noexcept;
     bool firmwareVcaStaysClosed() const noexcept;

@@ -11,6 +11,7 @@ class DcBlocker {
     void prepare(double sampleRate) noexcept;
     void reset(float previousInput = 0.0f) noexcept;
     float process(float sample) noexcept;
+    bool atZero() const noexcept { return x1_ == 0.0f && y1_ == 0.0f; }
 
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS)
     float poleForTests() const noexcept { return pole_; }

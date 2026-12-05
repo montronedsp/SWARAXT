@@ -209,7 +209,8 @@ void SwaraXtEngine::reset()
     resetVcaReconstruction();
     snapPostMixerGain(1.0f);
     resetBoardState();
-    dormant_ = true;
+    dormant_ = !continuousFirmware();
+    silentSrcHistory_ = false;
     drainingToDormant_ = false;
     dcDrainingToDormant_ = false;
     dcDrainSamples_ = 0;
@@ -243,7 +244,8 @@ void SwaraXtEngine::resetResampler() noexcept
     lastHostSample_ = 0.0f;
     resetVcaReconstruction();
     snapPostMixerGain(postMixerGainTarget_);
-    dormant_ = part_.voice().amplitude_envelope_dead() && part_.voice().vca() == 0;
+    dormant_ = !continuousFirmware() && part_.voice().amplitude_envelope_dead() && part_.voice().vca() == 0;
+    silentSrcHistory_ = false;
     drainingToDormant_ = false;
     dcDrainingToDormant_ = false;
     dcDrainSamples_ = 0;
@@ -997,7 +999,7 @@ void SwaraXtEngine::collectMidiEvents(juce::MidiBufferIterator& cursor,
 
 }
 
-float SwaraXtEngine::processSelectedFilterSample(float mixer, float vcaTarget) noexcept
+float SwaraXtEngine::processSelectedFilterSample(float mixer, float vcaTarget, bool zeroSignalHistory) noexcept
 {
     if (manualSwitchPhase_ == ManualSwitchPhase::mutedPreparation
         && manualSwitchRemaining_ == 0)
@@ -1008,8 +1010,8 @@ float SwaraXtEngine::processSelectedFilterSample(float mixer, float vcaTarget) n
         return 0;
     }
     const float raw = experimentalSvfEnabled_
-        ? dualOutputDelay_.process(experimentalSvf_.process(mixer, vcaTarget))
-        : filter_.processInstrumentSample(mixer, vcaTarget);
+        ? dualOutputDelay_.process(experimentalSvf_.process(mixer, vcaTarget, zeroSignalHistory))
+        : filter_.processInstrumentSample(mixer, vcaTarget, zeroSignalHistory);
     const auto phase = manualSwitchPhase_;
     if (phase == ManualSwitchPhase::stable)
     {
@@ -1156,6 +1158,7 @@ void SwaraXtEngine::renderInternalBlock()
     const auto voiceStart = ProfileClock::now();
 #endif
     adoptSynthesisRendererAtBoundary();
+    part_.mutable_voice()->setSilentOscillatorAdvancement(optimizeSilentState());
     part_.ProcessBlock();
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     cpuProfile_.nativeVoiceNanoseconds += static_cast<uint64_t>(
@@ -1213,6 +1216,8 @@ void SwaraXtEngine::renderInternalBlock()
     bool dacAtFixedOutput = false;
     float lastDacOutput = 0.0f;
     float lastNativeOutput = 0.0f;
+    bool zeroFilterHistory = optimizeSilentState() && vcaTarget == 0.0f
+        && (experimentalSvfEnabled_ ? experimentalSvf_.signalAtZero() : filter_.signalAtZero());
     if (effectsBypassed)
     {
         postDacFilter_.reset();
@@ -1225,7 +1230,8 @@ void SwaraXtEngine::renderInternalBlock()
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.analogInput[i] = mixer;
 #endif
-            float filtered = processSelectedFilterSample(mixer, vcaTarget);
+            zeroFilterHistory = zeroFilterHistory && mixer == 0.0f;
+            float filtered = processSelectedFilterSample(mixer, vcaTarget, zeroFilterHistory);
             if (! std::isfinite(filtered))
                 filtered = 0.0f;
             const float vcaGain = selectedFilterVca();
@@ -1263,7 +1269,8 @@ void SwaraXtEngine::renderInternalBlock()
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.analogInput[i] = mixer;
 #endif
-            const auto filtered = processSelectedFilterSample(mixer, vcaTarget);
+            zeroFilterHistory = zeroFilterHistory && mixer == 0.0f;
+            const auto filtered = processSelectedFilterSample(mixer, vcaTarget, zeroFilterHistory);
             const float vcaGain = selectedFilterVca();
             vcaCvState_ = vcaGain;
             processed[index] = std::isfinite(filtered) ? filtered : 0.0f;
@@ -1322,8 +1329,12 @@ void SwaraXtEngine::renderInternalBlock()
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - filterStart).count());
     cpuProfile_.filterSamplesProcessed += static_cast<uint64_t>(read);
 #endif
-    const bool canSleep = read > 0 && vcaTarget == 0.0f && vcaCvState_ < (1.0f / 512.0f)
+    // The existing terminal-bias protection still applies while continuously
+    // rendering native samples. Only whole-engine sleep inserts drain zeros.
+    const bool inTerminalState = (!continuousFirmware() || !selectedOutputSilent) && read > 0
+        && vcaTarget == 0.0f && vcaCvState_ < (1.0f / 512.0f)
         && !selectedFilterTailActive() && part_.voice().amplitude_envelope_dead() && !boardRequiresAudio();
+    const bool canSleep = !continuousFirmware() && inTerminalState;
     if (canSleep && selectedOutputSilent)
     {
         vcaCvState_ = 0.0f;
@@ -1343,7 +1354,7 @@ void SwaraXtEngine::renderInternalBlock()
         dcDrainingToDormant_ = false;
         dcDrainSamples_ = 0;
     }
-    else if (canSleep && dacAtFixedOutput && std::isfinite(lastDacOutput)
+    else if (inTerminalState && !selectedOutputSilent && dacAtFixedOutput && std::isfinite(lastDacOutput)
         && vcaCvState_ == 0.0f && firmwareVcaStaysClosed()
         && !part_.has_held_notes() && masterSamplesRemaining_ == 0 && postMixerSamplesRemaining_ == 0
         && qualityFadePhase_ == QualityFadePhase::stable && qualityGain_ == 1.0f
@@ -1359,6 +1370,11 @@ void SwaraXtEngine::renderInternalBlock()
         }))
             terminalFxBias_ = lastDacOutput;
     }
+
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+    if (optimizeSilentState())
+        silentSrcHistory_ = internalQueue_.hasSilentFirHistory();
+#endif
 
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     if (debugTapSink_ != nullptr)
@@ -1385,8 +1401,21 @@ bool SwaraXtEngine::patchRequiresAudioSource() const noexcept
     return false;
 }
 
+#if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
+void SwaraXtEngine::setFirmwareLifecycleForTests(FirmwareLifecycle lifecycle) noexcept
+{
+    firmwareLifecycle_ = lifecycle;
+    if (continuousFirmware())
+        setDormancyEnabledForTests(false);
+}
+#endif
+
 void SwaraXtEngine::updateDormantWakeState()
 {
+    // Continuous variants keep the real SRC producer and consumer running.
+    // No synthetic drain samples and no wake-time resampler or voice reset.
+    if (continuousFirmware())
+        return;
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     if (! dormancyEnabledForTests_)
     {
@@ -1665,7 +1694,12 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         if (internalQueue_.size() >= internalQueue_.minimumReadableSize())
 #endif
         {
-            sample = internalQueue_.readInterpolated();
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+            if (optimizeSilentState() && silentSrcHistory_)
+                internalQueue_.consumeSilentSample();
+            else
+#endif
+                sample = internalQueue_.readInterpolated();
             if (terminalFxBias_)
             {
                 sample = *terminalFxBias_ * masterGainCurrent_;
@@ -1734,7 +1768,8 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                 dcBlocker_.reset();
                 hostDcBlockerEngaged_ = true;
             }
-            sample = dcBlocker_.process(sample);
+            if (!optimizeSilentState() || sample != 0.0f || !dcBlocker_.atZero())
+                sample = dcBlocker_.process(sample);
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
             blockerApplied = true;
 #endif
@@ -1751,7 +1786,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
 
         // Preserve the pole's decay through the last accepted sample. At this
         // threshold the remaining constant-input response is below settlement.
-        if (terminalSample && std::abs(sample) <= kDcSettlementThreshold
+        if (!continuousFirmware() && terminalSample && std::abs(sample) <= kDcSettlementThreshold
             && panicDeclickRemaining_ == 0)
             enterDormant();
 

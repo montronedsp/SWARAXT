@@ -89,6 +89,20 @@ public:
         return hybrid_ ? fractional_->readInterpolated() : legacy_->readInterpolated();
     }
 
+    // Valid until the next push. The halfband can retain state because it
+    // still processes every input before the next FIR history check.
+    bool hasSilentFirHistory() const noexcept
+    {
+        return hybrid_ ? fractional_->isConstant(0.0f) : legacy_->isConstant(0.0f);
+    }
+
+
+    void consumeSilentSample() noexcept
+    {
+        if (hybrid_) fractional_->consumeSilentSample();
+        else legacy_->consumeSilentSample();
+    }
+
     bool isConstant(float level) const noexcept
     {
         return hybrid_ ? fractional_->isConstant(level) && interpolation_.residualEnergy(level) <= 1e-14

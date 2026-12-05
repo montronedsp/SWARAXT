@@ -206,11 +206,19 @@ class ShruthiSvf2p
     void setMode(ShruthiSvf2pMode mode) noexcept { mode_ = mode; }
     ShruthiSvf2pMode mode() const noexcept { return mode_; }
 
-    void advanceControls() noexcept
+    void advanceControls(bool zeroSignalHistory = false) noexcept
     {
+        const double previousCutoff = cutoffCv_;
+        const double previousResonance = resonanceCv_;
         cutoffCv_ += cutoffAlpha_ * (cutoffTarget_ - cutoffCv_);
         resonanceCv_ += resonanceAlpha_ * (resonanceTarget_ - resonanceCv_);
-        updateCoefficients();
+        if (!zeroSignalHistory || cutoffCv_ != previousCutoff || resonanceCv_ != previousResonance)
+            updateCoefficients();
+    }
+
+    bool signalAtZero() const noexcept
+    {
+        return ic1_ == 0.0 && ic2_ == 0.0 && lastLp_ == 0.0 && lastBp_ == 0.0 && lastHp_ == 0.0;
     }
 
     // Selected LP, BP or HP tap. The shared analog board applies input and VCA.
@@ -412,16 +420,30 @@ class ShruthiSvfDual
             || std::abs(lastOutput_) > 1.0e-8 || board_.gain() > 0.0;
     }
 
-    float process(float mixerUnit, float vcaTarget) noexcept
+    bool signalAtZero() const noexcept
+    {
+#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
+        if (identityForLatencyTests) return false;
+#endif
+        return s1_.signalAtZero() && (routing_ == ShruthiSvfDualRouting::section1 || s2_.signalAtZero())
+            && board_.signalAtZero() && lastOutput_ == 0.0;
+    }
+
+    float process(float mixerUnit, float vcaTarget, bool zeroSignalHistory = false) noexcept
     {
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
         if (identityForLatencyTests) return mixerUnit;
 #endif
         const double v = static_cast<double>(vcaTarget);
         vcaTarget_ = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
-        s1_.advanceControls();
+        s1_.advanceControls(zeroSignalHistory);
         if (routing_ != ShruthiSvfDualRouting::section1)
-            s2_.advanceControls();
+            s2_.advanceControls(zeroSignalHistory);
+        if (zeroSignalHistory)
+        {
+            board_.advanceZeroSignalControls();
+            return 0.0f;
+        }
 
         const double source = static_cast<double>(mixerUnit) * ShruthiSvf2pControl::kSourceVoltsPerUnit;
         const double inVolts = board_.conditionInput(source);

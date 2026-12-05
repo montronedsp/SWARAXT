@@ -46,6 +46,9 @@ class ResearchOscillator {
 
   uint32_t phase() const noexcept { return phase_; }
   void set_phase(uint32_t phase) noexcept { phase_ = phase & (cycle - 1); }
+  void AdvancePhase(uint32_t increment, int count) noexcept {
+    set_phase(phase_ + increment * static_cast<uint32_t>(count));
+  }
 
   void RenderWavetable(const uint8_t* a, const uint8_t* b, float balance,
                        uint32_t increment, int count, float* out,

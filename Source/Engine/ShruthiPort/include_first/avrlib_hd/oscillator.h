@@ -171,6 +171,8 @@ class HdOscillator {
   // are the class members, exactly like the Classic class state; the FM
   // renderer's doubled parameter and zeroed fractional phase leak across calls
   // and are reproduced.
+  bool AdvanceElementary(uint8_t shape, uint8_t note, uint32_t increment,
+                         int count, float* firstSample, uint8_t* sync);
   void RenderNaiveFull(uint8_t shape, uint8_t note, uint32_t increment,
                        int num, float* out,
                        const uint8_t* sync_input = nullptr,
@@ -958,6 +960,26 @@ inline void HdOscillator::RenderNaive(
     case OscWave::kNumWaves:
       break;
   }
+}
+
+inline bool HdOscillator::AdvanceElementary(
+    uint8_t shape, uint8_t note, uint32_t increment,
+    int count, float* firstSample, uint8_t* sync) {
+  if (shape != kRealSilence && shape != kRealSaw && shape != kRealTriangle
+      && !(shape == kRealSquare && parameter_ == 0)) {
+    return false;
+  }
+  RenderNaiveFull(shape, note, increment, 1, firstSample, nullptr, sync);
+  // Silence leaves both phase and wrap bytes untouched. For the other simple
+  // shapes, retain every wrap byte in case the next transaction enables sync.
+  if (shape != kRealSilence) {
+    for (int i = 1; i < count; ++i) {
+      const auto step = Add24(phase_, increment);
+      phase_ = step.value;
+      sync[i] = step.carry;
+    }
+  }
+  return true;
 }
 
 inline void HdOscillator::RenderNaiveFull(

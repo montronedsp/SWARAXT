@@ -116,9 +116,17 @@ class SwaraXtFilter {
 
     // Complete analog path: VCA and output network are before anti-alias
     // decimation. The input coupling/network always precedes the filter core.
-    float processInstrumentSample(float in, float vcaTarget) noexcept
+    float processInstrumentSample(float in, float vcaTarget, bool zeroSignalHistory = false) noexcept
     {
-        return processWithControls(in, vcaTarget);
+        return processWithControls(in, vcaTarget, zeroSignalHistory);
+    }
+    bool signalAtZero() const noexcept
+    {
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        return rateConverter_.atZero() && boardCore_.signalAtZero();
+#else
+        return false;
+#endif
     }
     float instrumentVcaControl() const noexcept { return instrumentVcaGain_; }
     bool instrumentTailActive() const noexcept
@@ -137,7 +145,7 @@ class SwaraXtFilter {
     }
 
 private:
-    float processWithControls(float in, float vcaTarget) noexcept
+    float processWithControls(float in, float vcaTarget, bool zeroSignalHistory) noexcept
     {
         const float input = clampFinite(in, -4.0f, 4.0f);
         auto target = targetControl_;
@@ -168,10 +176,23 @@ private:
 #endif
         boardCore_.setTargets(control.cutoff, static_cast<double>(control.resonance),
                               static_cast<double>(control.vca), control.boardCutoffCvVolts);
-        const float out = clampFinite(rateConverter_.process<kFiniteBoardHistory>(input,
-            [this, control](float sample) noexcept {
-                return boardCore_.process(sample * control.drive, solverIterationLimit_);
-            }), -8.0f, 8.0f);
+        float out = 0.0f;
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        if (zeroSignalHistory)
+        {
+            boardCore_.advanceZeroSignalControls(oversampleFactor_);
+            rateConverter_.advanceZero();
+        }
+        else
+#else
+        (void)zeroSignalHistory;
+#endif
+        {
+            out = clampFinite(rateConverter_.process<kFiniteBoardHistory>(input,
+                [this, control](float sample) noexcept {
+                    return boardCore_.process(sample * control.drive, solverIterationLimit_);
+                }), -8.0f, 8.0f);
+        }
         instrumentVcaGain_ = static_cast<float>(boardCore_.vcaControl());
         const bool active = vcaTarget > 0 || control.vca > 0 || instrumentVcaGain_ > 1.e-8f
             || boardCore_.outputTailActive();
