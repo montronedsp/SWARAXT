@@ -477,7 +477,7 @@ void testRendererButton()
     SwaraXtAudioProcessorEditor editor(*processor);
     auto& preset = editor.presetSelectorForTests();
     auto* hd = dynamic_cast<juce::TextButton*>(
-        preset.getParentComponent()->findChildWithID(swaraxt::IDs::synthesisHd));
+        editor.mainPanelForTests().oscillatorForTests(0).findChildWithID(swaraxt::IDs::synthesisHd));
     expect(hd != nullptr && hd->getToggleState(), "new editor shows HD selected");
     if (hd == nullptr) return;
 

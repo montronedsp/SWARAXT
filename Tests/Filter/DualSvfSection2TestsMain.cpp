@@ -349,10 +349,24 @@ void guiAndStress()
     expect(invalid.load() == 0, "1800 audio blocks with live GUI, rapid controls and teardown finite");
     juce::MemoryBlock after;
     p.getStateInformation(after);
-    expect(before == after, "all new session controls absent from serialization");
+    const auto decode = [](const juce::MemoryBlock& block) {
+        const auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+        return xml != nullptr ? juce::ValueTree::fromXml(*xml) : juce::ValueTree {};
+    };
+    auto oldState = decode(before);
+    auto newState = decode(after);
+    const auto oldFilter = oldState.getChildWithName("FILTER_SELECTION");
+    const auto newFilter = newState.getChildWithName("FILTER_SELECTION");
+    expect(oldFilter.isValid() && newFilter.isValid() && !oldFilter.isEquivalentTo(newFilter),
+           "concurrent Dual SVF edits persist in the filter selection record");
+    oldState.removeChild(oldFilter, nullptr);
+    newState.removeChild(newFilter, nullptr);
+    expect(oldState.isValid() && oldState.isEquivalentTo(newState),
+           "live Dual SVF changes leave the other serialized controls unchanged");
     SwaraXtAudioProcessor fresh;
     fresh.setStateInformation(after.getData(), static_cast<int>(after.getSize()));
-    expect(Selection::pack(fresh.experimentalSvfSelection()) == 0, "fresh restored session remains Classic/Follow");
+    expect(Selection::pack(fresh.experimentalSvfSelection()) == Selection::pack(p.experimentalSvfSelection()),
+           "fresh processor restores the full requested filter configuration after concurrent edits");
     SwaraXtAudioProcessorEditor editor(p);
     editor.mainPanelForTests().setDualSvfView(true);
     const auto directory = juce::File::getCurrentWorkingDirectory().getChildFile("section2-screenshots");
