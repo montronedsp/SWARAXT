@@ -207,7 +207,9 @@ SwaraXtAudioProcessor::SwaraXtAudioProcessor(avrlib_hd::SynthesisRenderer render
 
 const juce::String SwaraXtAudioProcessor::getName() const
 {
-#if defined(SWARAXT_HD_RESEARCH_PLUGIN)
+#if defined(SWARAXT_HOST_GROOVE_RESEARCH_PLUGIN)
+    return "Swara XT Host Groove Research";
+#elif defined(SWARAXT_HD_RESEARCH_PLUGIN)
     return "Swara XT HD Research";
 #else
     return "Swara XT";

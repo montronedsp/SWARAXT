@@ -5,6 +5,8 @@
 
 #include "Engine/GrooveClock.h"
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 
@@ -69,6 +71,64 @@ std::int64_t retiredPerStepUnits(std::uint64_t tick, int clocksPerStep, int leng
     return prefix + static_cast<std::int64_t>(position) * scaleAt(groove, index, amount);
 }
 
+bool testTempoPreservingTimeline()
+{
+    const int amounts[] { 0, 1, 16, 32, 63, 64, 96, 126, 127 };
+    const int divisions[] { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 96 };
+    for (int groove = 0; groove < 6; ++groove)
+        for (int length = 1; length <= 16; ++length)
+            for (int amount : amounts)
+                for (int division : divisions)
+                {
+                    const auto period = static_cast<std::uint64_t>(length * division);
+                    // Replay the clock latch two cycles linearly from the opening sentinel.
+                    // Only the size of each complete cycle is known by the oracle.
+                    std::array<int, 16 * 96 * 2 + 1> raw {};
+                    int step = 0xff;
+                    int prescaler = 0;
+                    for (std::size_t tick = 0; tick < 2 * period; ++tick)
+                    {
+                        raw[tick + 1] = raw[tick] + scaleAt(groove, step & 15, amount);
+                        if (prescaler == 0)
+                            step = step == 0xff || step + 1 == length ? 0 : step + 1;
+                        prescaler = (prescaler + 1) % division;
+                    }
+                    swaraxt::groove::HostTimeline timeline;
+                    timeline.configure(length, division, groove, amount);
+                    const auto nominal = static_cast<double>(period) / 24.0;
+                    for (std::uint64_t tick = 0; tick < 2 * period; ++tick)
+                    {
+                        const auto base = tick < period ? std::uint64_t{0} : period;
+                        const auto expected = static_cast<double>(base) / 24.0 + nominal
+                            * (raw[tick] - raw[base]) / (raw[base + period] - raw[base]);
+                        const auto actual = timeline.tickPpq(tick);
+                        if (std::abs(actual - expected) > 2e-13
+                            || (tick > 0 && !(timeline.tickPpq(tick - 1) < actual))
+                            || (amount == 0 && actual != static_cast<double>(tick) / 24.0))
+                        {
+                            std::printf("FAIL normalized g=%d L=%d amount=%d division=%d tick=%llu\n",
+                                        groove, length, amount, division,
+                                        static_cast<unsigned long long>(tick));
+                            return false;
+                        }
+                    }
+                    for (std::uint64_t cycle = 0; cycle <= 256; ++cycle)
+                    {
+                        const auto tick = cycle * period;
+                        const auto nominalPpq = static_cast<double>(tick) / 24.0;
+                        if (timeline.tickPpq(tick) != nominalPpq || timeline.tickAtOrAfter(nominalPpq) != tick)
+                            return false;
+                    }
+                    for (double ppq : { 0.001, 1.0, 18.125, 4294967296.0 })
+                    {
+                        const auto tick = timeline.tickAtOrAfter(ppq);
+                        if (tick == 0 || !(timeline.tickPpq(tick - 1) < ppq && ppq <= timeline.tickPpq(tick)))
+                            return false;
+                    }
+                }
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -125,6 +185,8 @@ int main()
                 maxScale = scale;
         }
     expect(minScale == 96 && maxScale == 159, "full-amount scales stay inside [96, 159]");
+
+    expect(testTempoPreservingTimeline(), "all HOST profiles close exactly and invert the PPQ grid");
 
     if (failures != 0)
     {

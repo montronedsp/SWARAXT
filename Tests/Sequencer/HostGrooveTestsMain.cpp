@@ -1,14 +1,19 @@
 // Copyright 2026 MontroneDSP.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Independent Shruthi groove oracle and HOST alignment regression.
-// Expected PPQ values replay Part's per-clock swing update. They do not call
-// SwaraXtEngine::hostTickPpq or GrooveClock.h.
+// Expected PPQ values replay Part's per-clock swing update and scale each
+// nominal cycle independently of the production prefix table.
 
 #include <JuceHeader.h>
 
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "Engine/SequenceState.h"
@@ -73,6 +78,18 @@ int64_t firmwareUnits(uint64_t tick, uint64_t stepTicks, int length, int groove,
 double oraclePpq(uint64_t tick, uint64_t stepTicks, int length, int groove, int amount)
 {
     return static_cast<double>(firmwareUnits(tick, stepTicks, length, groove, amount)) / 3072.0;
+}
+
+double tempoPreservingPpq(uint64_t tick, uint64_t stepTicks, int length, int groove, int amount)
+{
+    const auto period = stepTicks * static_cast<uint64_t>(length);
+    const auto cycle = tick / period;
+    const auto referenceStart = cycle == 0 ? uint64_t{0} : period;
+    const auto start = firmwareUnits(referenceStart, stepTicks, length, groove, amount);
+    const auto end = firmwareUnits(referenceStart + period, stepTicks, length, groove, amount);
+    const auto at = firmwareUnits(referenceStart + tick % period, stepTicks, length, groove, amount);
+    return static_cast<double>(cycle * period) / 24.0
+        + static_cast<double>(period) / 24.0 * static_cast<double>(at - start) / static_cast<double>(end - start);
 }
 
 // The pre-correction HOST scheduler. It ignores the groove template.
@@ -165,23 +182,23 @@ void testHostMatchesOracle(SwaraXtAudioProcessor& processor)
     expect(stepTicks == 6, "division 7 is six MIDI clocks per step");
 
     const int amounts[] = { 0, 1, 16, 32, 63, 64, 96, 126, 127 };
+    setInt(processor, swaraxt::IDs::arpGate, 7);
     for (int groove = 0; groove < 6; ++groove)
     {
-        settings->seq_groove_template = static_cast<uint8_t>(groove);
         for (int length = 1; length <= 16; ++length)
         {
-            settings->pattern_size = static_cast<uint8_t>(length);
+            auto snapshot = processor.sequenceState().snapshot();
+            snapshot.grooveTemplate = static_cast<uint8_t>(groove);
+            snapshot.length = static_cast<uint8_t>(length);
+            processor.sequenceState().store(snapshot);
             for (int amount : amounts)
             {
                 setInt(processor, swaraxt::IDs::seqSwing, amount);
                 processBlock(processor, 32);
-                settings->seq_groove_template = static_cast<uint8_t>(groove);
-                settings->pattern_size = static_cast<uint8_t>(length);
-                settings->arp_clock_division = 7;
                 double previous = -1.0;
                 for (uint64_t tick = 0; tick < 48; ++tick)
                 {
-                    const double expected = oraclePpq(tick, stepTicks, length, groove, amount);
+                    const double expected = tempoPreservingPpq(tick, stepTicks, length, groove, amount);
                     const double actual = processor.engineForTests().hostTickPpqForTests(tick);
                     if (std::abs(actual - expected) > 1.0e-9)
                     {
@@ -211,15 +228,8 @@ void testHostMatchesOracle(SwaraXtAudioProcessor& processor)
         }
     }
 
-    settings->pattern_size = 16;
-    settings->seq_groove_template = 5;
-    setInt(processor, swaraxt::IDs::seqSwing, 127);
-    processBlock(processor, 32);
-    settings->pattern_size = 16;
-    settings->seq_groove_template = 5;
-    settings->arp_clock_division = 7;
     const uint64_t lateTick = 1000003;
-    const double lateExpected = oraclePpq(lateTick, stepTicks, 16, 5, 127);
+    const double lateExpected = tempoPreservingPpq(lateTick, stepTicks, 16, 5, 127);
     const double lateActual = processor.engineForTests().hostTickPpqForTests(lateTick);
     expect(std::abs(lateActual - lateExpected) < 1.0e-6, "long monkey timeline matches the oracle");
     const double legacy = legacyHostPpq(3, stepTicks, 127);
@@ -342,10 +352,157 @@ void testBoundedTransport(SwaraXtAudioProcessor& processor)
            "seek and stop leave no generated notes");
 }
 
+// An optional capture uses the real processor and keeps file I/O outside processBlock.
+void capture(const std::filesystem::path& directory, int groove, int length, int amount,
+             int rate, int blocks, int cycles, avrlib_hd::SynthesisRenderer renderer,
+             bool host = true, bool live = false)
+{
+    const auto name = std::to_string(groove) + "-" + std::to_string(length) + "-"
+        + std::to_string(amount) + "-" + std::to_string(rate) + "-" + std::to_string(blocks)
+        + (renderer == avrlib_hd::SynthesisRenderer::hd ? "-hd" : "-original")
+        + (host ? "" : "-internal") + (live ? "-live" : "");
+    const auto base = directory / name;
+    std::ofstream timing(base.string() + "-timing.csv");
+    std::ofstream output(base.string() + "-host.f32", std::ios::binary);
+    using Trace = swaraxt::SwaraXtEngine::ClockTrace;
+    struct Events {
+        std::vector<Trace> items;
+        bool overflow = false;
+    } events;
+    events.items.reserve(256);
+    auto p = std::make_unique<SwaraXtAudioProcessor>(renderer);
+    TestPlayHead playHead;
+    p->setPlayHead(&playHead);
+    setInt(*p, swaraxt::IDs::seqClockMode, host ? 1 : 0);
+    setInt(*p, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_SEQ);
+    setInt(*p, swaraxt::IDs::seqSwing, amount);
+    setInt(*p, swaraxt::IDs::arpGate, 7);
+    setInt(*p, swaraxt::IDs::seqMidiOut, 1);
+    auto snapshot = p->sequenceState().snapshot();
+    snapshot.length = static_cast<uint8_t>(length);
+    snapshot.grooveTemplate = static_cast<uint8_t>(groove);
+    for (int step = 0; step < 16; ++step)
+        snapshot.steps[static_cast<std::size_t>(step)] = static_cast<uint16_t>(0x7080 + 48 + step % 8);
+    p->sequenceState().store(snapshot);
+    constexpr int maxBlock = 512;
+    p->prepareToPlay(rate, maxBlock);
+    p->engineForTests().setClockTrace(&events, [](void* context, const Trace& event) noexcept {
+        auto& buffer = *static_cast<Events*>(context);
+        if (buffer.items.size() < buffer.items.capacity())
+            buffer.items.push_back(event);
+        else
+            buffer.overflow = true;
+    });
+    timing << "event,sample,next_tick,host_ppq,tick_ppq,native_block,queue_depth,midi_lead,step,prescaler,note\n"
+           << std::setprecision(17);
+    juce::AudioBuffer<float> audio(2, maxBlock);
+    juce::MidiBuffer midi;
+    midi.ensureSize(4096);
+    const auto total = live ? static_cast<int64_t>(8 * rate)
+        : static_cast<int64_t>(rate) * (length * cycles + 16) / 8;
+    const int irregular[] { 64, 128, 512, 16, 97, 256, 32, 215 };
+    const int edits[] { 1080, 48000, 72000, 96000, 120000, 144000, 168000,
+                        192000, 216000, 240000, 264000, 288000, 312000, 336000 };
+    const char* editNames[] { "amount", "template", "length", "division", "rotation", "tempo",
+        "loop", "missing-ppq", "return-ppq", "forward-seek", "stop", "restart", "internal", "host" };
+    std::ofstream controls;
+    if (live)
+    {
+        playHead.ppq = 320.0;
+        controls.open(base.string() + "-controls.csv");
+        controls << "host_sample,operation,ppq,bpm\n" << std::setprecision(17);
+    }
+    std::size_t nextEdit = 0;
+    int blockIndex = 0;
+    for (int64_t sample = 0; sample < total;)
+    {
+        midi.clear();
+        if (live && nextEdit < std::size(edits) && sample == edits[nextEdit])
+        {
+            switch (nextEdit)
+            {
+                case 0: setInt(*p, swaraxt::IDs::seqSwing, 127); break;
+                case 1: snapshot.grooveTemplate = 1; p->sequenceState().store(snapshot); break;
+                case 2: snapshot.length = 7; p->sequenceState().store(snapshot); break;
+                case 3: setInt(*p, swaraxt::IDs::arpGate, 6); break;
+                case 4: snapshot.rotation = 2; p->sequenceState().store(snapshot); break;
+                case 5: playHead.bpm = 90.0; break;
+                case 6: playHead.ppq = 320.0; break;
+                case 7: playHead.providePpq = false; break;
+                case 8: playHead.providePpq = true; break;
+                case 9: playHead.ppq = 333.125; break;
+                case 10: playHead.playing = false; break;
+                case 11: playHead.playing = true; playHead.ppq = 320.0; break;
+                case 12:
+                    setInt(*p, swaraxt::IDs::seqClockMode, 0);
+                    midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+                    break;
+                case 13: setInt(*p, swaraxt::IDs::seqClockMode, 1); break;
+            }
+            controls << sample << ',' << editNames[nextEdit++] << ',' << playHead.ppq << ',' << playHead.bpm << '\n';
+        }
+        const int requested = blocks == 0 ? irregular[blockIndex++ % 8] : blocks;
+        const auto nextBoundary = live && nextEdit < std::size(edits) ? edits[nextEdit] : total;
+        const int count = static_cast<int>(std::min<int64_t>(requested, nextBoundary - sample));
+        if (!live)
+            playHead.ppq = static_cast<double>(sample) * 2.0 / rate;
+        audio.setSize(2, count, false, false, true);
+        if (!host && sample == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        events.items.clear();
+        p->processBlock(audio, midi);
+        for (const auto& event : events.items)
+            timing << event.kind << ',' << event.sample << ',' << event.nextTick << ',' << event.ppq << ','
+                   << event.tickPpq << ',' << event.nativeBlock << ',' << event.queueDepth << ','
+                   << event.midiLead << ',' << event.step << ',' << event.prescaler << ',' << event.note << '\n';
+        for (const auto message : midi)
+        {
+            const auto m = message.getMessage();
+            if (m.isNoteOnOrOff())
+                timing << (m.isNoteOn() ? 5 : 6) << ',' << sample + message.samplePosition
+                       << ",,,,,,,,," << m.getNoteNumber() << '\n';
+        }
+        output.write(reinterpret_cast<const char*>(audio.getReadPointer(0)),
+                     static_cast<std::streamsize>(count * sizeof(float)));
+        sample += count;
+        if (live && playHead.playing)
+            playHead.ppq += count * playHead.bpm / (60.0 * rate);
+    }
+    p->engineForTests().setClockTrace(nullptr, nullptr);
+    p->releaseResources();
+    expect(!events.overflow && bool(timing) && bool(output), "complete timing and audio capture");
+}
+
+int captureSuite(const std::filesystem::path& directory)
+{
+    std::filesystem::create_directories(directory);
+    using Renderer = avrlib_hd::SynthesisRenderer;
+    for (int groove = 0; groove < 6; ++groove)
+        capture(directory, groove, 16, 127, 48000, 0, 33, Renderer::original);
+    for (const int length : { 2, 4, 5, 7 })
+        capture(directory, 0, length, 127, 48000, 0, 24, Renderer::original);
+    capture(directory, 0, 16, 64, 48000, 0, 16, Renderer::original);
+    capture(directory, 0, 5, 127, 48000, 64, 12, Renderer::original);
+    capture(directory, 0, 5, 127, 48000, 512, 12, Renderer::original);
+    capture(directory, 0, 5, 127, 44100, 128, 12, Renderer::hd);
+    capture(directory, 0, 5, 127, 96000, 256, 12, Renderer::hd);
+    capture(directory, 0, 5, 0, 48000, 0, 12, Renderer::original);
+    capture(directory, 0, 5, 127, 48000, 0, 12, Renderer::original, false);
+    return failures == 0 ? 0 : 1;
+}
+
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2)
+        return captureSuite(argv[1]);
+    if (argc == 3 && std::string(argv[1]) == "--live")
+    {
+        std::filesystem::create_directories(argv[2]);
+        capture(argv[2], 0, 5, 0, 48000, 64, 0, avrlib_hd::SynthesisRenderer::original, true, true);
+        return failures == 0 ? 0 : 1;
+    }
     testLegacyTemplateCollision();
     SwaraXtAudioProcessor processor;
     processor.prepareToPlay(48000.0, 256);
