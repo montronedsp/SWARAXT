@@ -718,7 +718,7 @@ void testRendererHandoff()
         }
         for (int i = 0; i < 6; ++i) process(capacity);
         check(trace.hd && trace.bounded, "rapid toggles converge to the last admitted renderer");
-        check(p->getLatencySamples() == static_cast<int>(std::ceil(Engine::kOutputLatencyNativeSamples
+        check(p->getLatencySamples() == static_cast<int>(std::ceil(Engine::outputLatencyNativeSamples(rate)
             * rate / Engine::kInternalSampleRate)), "renderer switching does not add host latency");
     }
 }

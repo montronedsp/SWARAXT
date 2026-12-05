@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
 #include "Plugin/PluginProcessor.h"
+#include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Engine/Filter/ShruthiSvfSection2Control.h"
 #include <algorithm>
@@ -39,6 +40,7 @@ using namespace swaraxt;
 using Access = ManualSwitchTestAccess;
 using Selection = ExperimentalSvfSelection;
 constexpr double nativeRate = SwaraXtEngine::kInternalSampleRate;
+constexpr int delaySamples = swaraxt::test::kExpectedFilterDelay;
 constexpr float dcThreshold = 1.e-7f;
 int failures = 0;
 thread_local bool inAudio = false;
@@ -78,7 +80,7 @@ void setup(SwaraXtAudioProcessor& p, int route, int fx = 0) {
 }
 struct Trace {
     SwaraXtEngine* engine = nullptr;
-    std::array<float, 256> fifo {};
+    std::array<float, delaySamples> fifo {};
     size_t cursor = 0;
     uint32_t pending = 0;
     int64_t lastInput = -1, lastOutput = -1, exactZero = -1, firstDrain = -1;
@@ -102,8 +104,8 @@ struct Trace {
         for (int i = 0; i < b.samples; ++i) {
             const auto n = static_cast<int64_t>(b.nativeBlockIndex) * 40 + i;
             const float u = b.dualUndelayed[i], y = t.fifo[t.cursor];
-            t.fifo[t.cursor] = u; t.cursor = (t.cursor + 1) % 256;
-            if (u != 0) { t.pending = 256; t.lastInput = n; } else if (t.pending) --t.pending;
+            t.fifo[t.cursor] = u; t.cursor = (t.cursor + 1) % delaySamples;
+            if (u != 0) { t.pending = delaySamples; t.lastInput = n; } else if (t.pending) --t.pending;
             check(bits(y, b.manualSwitch[i].raw), "real processor FIFO matches an independently indexed stream");
             if (y != 0) t.lastOutput = n;
             if (t.panic) {
@@ -134,7 +136,7 @@ struct Trace {
         check(actual.samples == t.fifo && actual.cursor == t.cursor && actual.pending == t.pending, "FIFO ownership and pending state remain exact");
         if (t.lastInput >= 0 && t.exactZero >= 0 && !t.pending) {
             ++t.blocksAfterEmpty;
-            check(t.lastOutput == t.lastInput + 256, "final nonzero FIFO sample is delivered exactly 256 native ticks after insertion");
+            check(t.lastOutput == t.lastInput + delaySamples, "final nonzero FIFO sample is delivered after the selected native delay");
         }
         if (e.drainingForTests()) {
             if (t.firstDrain < 0) { t.firstDrain = static_cast<int64_t>(b.nativeBlockIndex + 1) * 40; t.drainInput = b.postVca[b.samples - 1]; }
@@ -219,11 +221,11 @@ ReleaseResult release(int route, int fx, double rate, int size, int offCode, boo
     e.setDebugTapSink(nullptr, nullptr); result.trace.engine = nullptr; p.reset(); control.reset(); messages(); return result;
 }
 void fifoAndFirmwareGuard() {
-    for (int fill : {1, 37, 256}) {
+    for (int fill : {1, delaySamples / 2, delaySamples}) {
         auto p = std::make_unique<SwaraXtAudioProcessor>(); setup(*p, 0, 0); p->prepareToPlay(48000, 64); auto& e = p->engineForTests();
-        std::array<float, 256> expected {};
+        std::array<float, delaySamples> expected {};
         for (int i = 0; i < fill; ++i) { const float x = static_cast<float>(i + 1) / 1024; Access::delay(e).process(x); expected[static_cast<size_t>(i)] = x; }
-        for (int n = 0; n < 256; ++n) { check(Access::tail(e), "FIFO pending samples protect eligibility until final delivery"); const float y = Access::tick(e); check(bits(y, expected[static_cast<size_t>((fill + n) % 256)]), "tagged FIFO independently indexes full and partial histories"); }
+        for (int n = 0; n < delaySamples; ++n) { check(Access::tail(e), "FIFO pending samples protect eligibility until final delivery"); const float y = Access::tick(e); check(bits(y, expected[static_cast<size_t>((fill + n) % delaySamples)]), "tagged FIFO independently indexes full and partial histories"); }
         check(!Access::delay(e).tailActive(), "FIFO reports empty only after final queued sample");
     }
     auto p = std::make_unique<SwaraXtAudioProcessor>(); setup(*p, 1, 0);
@@ -275,7 +277,7 @@ void exactVcaGate() {
 struct WakeReplay {
     SwaraXtEngine* engine = nullptr;
     ShruthiSvfDual fresh;
-    std::array<float, 256> fifo {};
+    std::array<float, delaySamples> fifo {};
     size_t cursor = 0;
     std::vector<float> native;
     WakeReplay() { native.reserve(8192); }
@@ -292,7 +294,7 @@ struct WakeReplay {
         t.fresh.setFirmwareCutoff(v.cutoff()); t.fresh.setFirmwareResonance(v.resonance());
         if (s.control2 != ShruthiSvfSection2Control::legacyFollow) { const auto cv = reconstructSvfSection2(e.shruthiPart().patch(), v, s.cutoff2, s.resonance2, s.control2 == ShruthiSvfSection2Control::relative); t.fresh.setFirmwareCutoff2(cv.cutoff); t.fresh.setFirmwareResonance2(cv.resonance); }
         for (int i = 0; i < b.samples; ++i) {
-            const float y = t.fifo[t.cursor]; t.fifo[t.cursor] = t.fresh.process(b.postShruthiMixer[i], b.vcaTarget[i]); t.cursor = (t.cursor + 1) % 256;
+            const float y = t.fifo[t.cursor]; t.fifo[t.cursor] = t.fresh.process(b.postShruthiMixer[i], b.vcaTarget[i]); t.cursor = (t.cursor + 1) % delaySamples;
             check(bits(y, b.filterOutput[i]), "wake uses independently constructed fresh SVF and empty FIFO, with no stale state");
             const float output = y * .5f;
             check(bits(output, b.postVca[i]), "wake applies established master/quality gains exactly once"); t.native.push_back(output);
@@ -329,7 +331,7 @@ void wakeContracts() {
             if (first < 0 && std::abs(host[i]) > 1.e-6f) first = static_cast<int>(i);
         }
         check(first >= offset && first < static_cast<int>(host.size()), "no pre-event output or lost wake attack");
-        check(p->getLatencySamples() == static_cast<int>(std::ceil(384 * rate / nativeRate)), "wake preserves declared fixed PDC");
+        check(p->getLatencySamples() == swaraxt::test::expectedPdc(rate), "wake preserves declared fixed PDC");
         std::printf("Wake rate=%.0f block=%d offset=%d firstAudible=%d\n", rate, size, offset, first); ++cases; p.reset(); messages();
     }
 }
@@ -606,7 +608,7 @@ void terminalBiasContracts()
                     recovered = std::max(recovered, audio.getMagnitude(0, 0, blockSize));
                 }
                 check(recovered > .01f && !engine.dormantForTests(), "retrigger resumes a retired FX path");
-                check(processor->getLatencySamples() == static_cast<int>(std::ceil(384 * rate / nativeRate)),
+                check(processor->getLatencySamples() == swaraxt::test::expectedPdc(rate),
                       "terminal FX retirement preserves fixed PDC");
                 processor.reset();
                 messages();

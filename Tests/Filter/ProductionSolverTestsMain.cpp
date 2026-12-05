@@ -309,7 +309,7 @@ void benchmark() {
             if (modulation != 0 && i % (40 * factor) == 0) core.setTargets(1000, resonance, 1, (i / (40 * factor)) % 2 ? 5 : 2.5);
             return core.process(boardInput[static_cast<size_t>(i)], budget);
         }, 16384);
-        swaraxt::FilterRateConverter converter; converter.prepare(factor);
+        swaraxt::InstrumentRateConverter converter; converter.prepare(factor);
         const double fir = timeLoop([&](int i) { return converter.process(input[static_cast<size_t>(i)], [](float x) { return x; }); }, 16384);
         swaraxt::SwaraXtFilter filter; filter.prepare(native); filter.setOversampleFactorForTests(factor); filter.setSolverIterationLimitForTests(budget);
         swaraxt::SwaraXtFilterParams params; params.boardCutoffCvVolts = cv; params.resonance = static_cast<float>(resonance); filter.setParams(params);

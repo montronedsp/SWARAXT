@@ -137,14 +137,19 @@ struct Ir3109SolverAccess {
     }
 };
 
-// Reuses the production FIR and native control delay. Fixed-budget mode must
+// Reuses the selected converter and its native control delay. Fixed-budget mode must
 // match SwaraXtFilter sample-for-sample before converged mode is used for A/B.
 class Ir3109ReferenceFilter {
 public:
     void prepare(int factor, int iterations, bool converged, bool bisection = false, double tolerance = 1.e-13) {
-        factor_ = factor; budget_ = iterations; converged_ = converged;
+        budget_ = iterations; converged_ = converged;
         bisection_ = bisection; tolerance_ = tolerance;
         converter_.prepare(factor); board_.prepare((20000000.0 / 510.0) * factor);
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        delaySamples_ = static_cast<std::size_t>(converter_.inputDelay());
+#else
+        delaySamples_ = factor > 1 ? delay_.size() : 0;
+#endif
         head_ = 0; prime_ = true; referenceFailures_ = 0; maximumResidual_ = 0;
     }
     float process(float input, double cv, float resonance, float vca) noexcept {
@@ -153,8 +158,11 @@ public:
             delay_.fill({cv, resonance, 0});
             board_.setTargets(1000, resonance, 0, cv); board_.reset(); prime_ = false;
         }
-        const auto control = factor_ > 1 ? delay_[head_] : target;
-        delay_[head_] = target; head_ = (head_ + 1) % delay_.size();
+        const auto control = delaySamples_ != 0 ? delay_[head_] : target;
+        if (delaySamples_ != 0) {
+            delay_[head_] = target;
+            if (++head_ == delaySamples_) head_ = 0;
+        }
         board_.setTargets(1000, control.resonance, control.vca, control.cv);
         return clampFinite(converter_.process(clampFinite(input, -4.0f, 4.0f), [this](float x) noexcept {
             if (!converged_) return board_.process(x, budget_);
@@ -171,10 +179,10 @@ public:
 private:
     struct Control { double cv; float resonance, vca; };
     Ir3109BoardCore board_;
-    FilterRateConverter converter_;
-    std::array<Control, FilterRateConverter::kInputDelay> delay_{};
-    size_t head_ = 0;
-    int factor_ = 4, budget_ = 4;
+    InstrumentRateConverter converter_;
+    std::array<Control, InstrumentRateConverter::kInputDelay> delay_{};
+    std::size_t head_ = 0, delaySamples_ = 0;
+    int budget_ = 4;
     int referenceFailures_ = 0;
     double maximumResidual_ = 0;
     double tolerance_ = 1.e-13;

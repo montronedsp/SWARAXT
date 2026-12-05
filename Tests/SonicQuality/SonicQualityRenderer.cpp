@@ -288,7 +288,7 @@ PluginRender renderPluginTone(const PluginTone& tone)
     render.prepared = processor.getLatencySamples() >= 0 && tone.hostRate >= 8000.0;
     render.reportedLatency = processor.getLatencySamples();
     render.expectedLatency = swaraxt::SwaraXtEngine::supportsHostSampleRate(tone.hostRate)
-        ? static_cast<int>(std::ceil(swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples
+        ? static_cast<int>(std::ceil(swaraxt::SwaraXtEngine::outputLatencyNativeSamples(tone.hostRate)
                                      * tone.hostRate / swaraxt::SwaraXtEngine::kInternalSampleRate))
         : 0;
     const int total = std::max(0, tone.totalSamples);
@@ -347,7 +347,7 @@ ReprepareRender renderPluginReprepare()
     const auto renderRate = [&](double rate, int& latency, int& expected, bool& audible) {
         processor.prepareToPlay(rate, 64);
         latency = processor.getLatencySamples();
-        expected = static_cast<int>(std::ceil(swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples
+        expected = static_cast<int>(std::ceil(swaraxt::SwaraXtEngine::outputLatencyNativeSamples(rate)
                                               * rate / swaraxt::SwaraXtEngine::kInternalSampleRate));
         juce::AudioBuffer<float> buffer(2, 64);
         double energy = 0.0;

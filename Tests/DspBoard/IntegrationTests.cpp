@@ -57,7 +57,7 @@ void stateTests()
     set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,15);set(p,IDs::dspFxParam2,63);
     p.setStateInformation(old.getData(),static_cast<int>(old.getSize()));process(p);
     require(get(p,IDs::filterModel)==0 && get(p,IDs::dspFxProgram)==0,"old DAW state overrides current Board");
-    require(p.getTailLengthSeconds() >= FilterRateConverter::kLatency / SwaraXtEngine::kInternalSampleRate,
+    require(p.getTailLengthSeconds() >= InstrumentRateConverter::kLatency / SwaraXtEngine::kInternalSampleRate,
         "Classic restore retains the required conversion tail");
     set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,15);set(p,IDs::dspFxParam1,99);set(p,IDs::dspFxParam2,0);set(p,IDs::dspBoardRouting,3);
     for(int i=0;i<8;++i)process(p,512,i==0);

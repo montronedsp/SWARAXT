@@ -33,6 +33,9 @@ class AudioBuffer;
 #include "Engine/SampleRate/HostResampler.h"
 #include "Engine/SampleRate/InternalSampleQueue.h"
 #include "Engine/SampleRate/PolyphaseFirResampler.h"
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+#include "Engine/SampleRate/HybridHostResampler.h"
+#endif
 
 #include "avrlib/random.h"
 #include "shruthi/audio_out.h"
@@ -42,14 +45,9 @@ class AudioBuffer;
 
 namespace swaraxt {
 
-// Selects the native -> host rate converter at compile time. Zero builds the
-// legacy 4-point Hermite fallback; any other value builds the
-// band-limited polyphase FIR with that many taps. This exists so the SRC
-// quality study can build both engines from one source tree, and it is
-// deliberately not exposed as a parameter, preset field or GUI control.
-//
-// The production causal SRC adds 128 native samples to the filter's 256;
-// nominal FIR latency is 384 / (20e6 / 510) = 9.792 ms.
+// The hybrid is the default from the native rate upward. The adaptive FIR
+// remains the below-native fallback and the legacy architecture reference.
+// The SRC study can override the FIR tap count or select its Hermite reference.
 #ifndef SWARAXT_SRC_FIR_TAPS
 #define SWARAXT_SRC_FIR_TAPS 256
 #endif
@@ -61,9 +59,18 @@ namespace swaraxt {
 #endif
 
 #if SWARAXT_SRC_FIR_TAPS > 0
-using HostRateConverter = PolyphaseFirResampler<SWARAXT_SRC_FIR_TAPS, SWARAXT_SRC_FIR_PHASES, true>;
-#define SWARAXT_SRC_CONVERTER_INIT { SWARAXT_SRC_FIR_STOPBAND_DB }
+using DefaultHostRateConverter = PolyphaseFirResampler<SWARAXT_SRC_FIR_TAPS, SWARAXT_SRC_FIR_PHASES, true>;
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+using HostRateConverter = HybridHostResampler<DefaultHostRateConverter>;
+#define SWARAXT_SRC_CONVERTER_INIT
 #else
+using HostRateConverter = DefaultHostRateConverter;
+#define SWARAXT_SRC_CONVERTER_INIT { SWARAXT_SRC_FIR_STOPBAND_DB }
+#endif
+#else
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+#error The hybrid requires the FIR fallback for host rates below native.
+#endif
 using HostRateConverter = InternalSampleQueue;
 #define SWARAXT_SRC_CONVERTER_INIT
 #endif
@@ -75,7 +82,18 @@ using HostRateConverter = InternalSampleQueue;
 class SwaraXtEngine {
  public:
     static constexpr double kInternalSampleRate = 20000000.0 / 510.0;
-    static constexpr int kOutputLatencyNativeSamples = FilterRateConverter::kLatency + SWARAXT_SRC_FIR_TAPS / 2;
+    static constexpr int kOutputLatencyNativeSamples = InstrumentRateConverter::kLatency + SWARAXT_SRC_FIR_TAPS / 2;
+    static int outputLatencyNativeSamples(double rate) noexcept
+    {
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+        if (rate >= kInternalSampleRate)
+            return InstrumentRateConverter::kLatency + HostRateConverter::kLatencyNative;
+#else
+        static_cast<void>(rate);
+#endif
+        return kOutputLatencyNativeSamples;
+    }
+
     static bool supportsHostSampleRate(double rate) noexcept {
         return std::isfinite(rate) && rate >= 8000.0 && rate <= 384000.0;
     }
@@ -565,10 +583,9 @@ class SwaraXtEngine {
     SwaraXtFilter filter_;
     ShruthiSvfDual experimentalSvf_;
     // Audio-owned, after the complete Dual VCA and before shared effects/SRC.
-    // Read before overwriting: input sample zero emerges at sample 256.
+    // Read before overwriting: input sample zero emerges after the Classic reference delay.
     struct DualOutputDelay {
-        static constexpr uint32_t kSamples = 256;
-        static_assert(kSamples == FilterRateConverter::kLatency);
+        static constexpr uint32_t kSamples = InstrumentRateConverter::kLatency;
         std::array<float, kSamples> samples {};
         uint32_t cursor = 0;
         uint32_t pending = 0; // Zero-input ticks until the last nonzero is delivered.

@@ -11,7 +11,7 @@
 #include "Engine/Filter/ShruthiSvfSection2Control.h"
 #include "shruthi/resources.h"
 // SWARAXT_DUAL_PLATFORM_GOLDENS_BEGIN
-#include "DualSvfV03Goldens.h"
+#include "DualSvfSelectedGoldens.h"
 // SWARAXT_DUAL_PLATFORM_GOLDENS_END
 #include <array>
 #include <atomic>
@@ -267,8 +267,8 @@ void audioControls()
         const auto low = render(Control::relative, 52, 0, 1, 0, 0);
         const auto mid = render(Control::relative, 64, 0, 1, 0, 0);
         const auto high = render(Control::relative, 76, 0, 1, 0, 0);
-        expect(low.hash == dualRelativeGoldens[0] && mid.hash == dualRelativeGoldens[1]
-            && high.hash == dualRelativeGoldens[2], "separate Relative audio references unchanged");
+        expect(low.hash == dualRelativeHostGoldens[0] && mid.hash == dualRelativeHostGoldens[1]
+            && high.hash == dualRelativeHostGoldens[2], "separate Relative audio references unchanged");
         expect(std::abs(mid.f2 / low.f2 - 2.0) < 0.02 && std::abs(high.f2 / mid.f2 - 2.0) < 0.02,
             "relative octave tracking");
         const auto fxA = render(Control::independent, 0, 0, 1, 0, 1, true);
@@ -278,8 +278,8 @@ void audioControls()
         const auto cutA = render(Control::independent, 40, 32, 1, 0, 1);
         const auto cutB = render(Control::independent, 90, 32, 1, 0, 1);
         const auto resB = render(Control::independent, 90, 63, 1, 0, 1);
-        expect(cutA.hash == dualIndependentGoldens[0] && cutB.hash == dualIndependentGoldens[1]
-            && resB.hash == dualIndependentGoldens[2], "separate Independent audio references unchanged");
+        expect(cutA.hash == dualIndependentHostGoldens[0] && cutB.hash == dualIndependentHostGoldens[1]
+            && resB.hash == dualIndependentHostGoldens[2], "separate Independent audio references unchanged");
         expect(cutA.hash != cutB.hash && cutB.hash != resB.hash && identical(cutA.f1, cutB.f1)
             && identical(cutB.f1, resB.f1), "cutoff and resonance independently audible with fixed F1");
 #if !defined(SWARAXT_DUAL_SVF_HEADLESS) // SWARAXT_DUAL_PRINT_GUARD
@@ -349,10 +349,24 @@ void guiAndStress()
     expect(invalid.load() == 0, "1800 audio blocks with live GUI, rapid controls and teardown finite");
     juce::MemoryBlock after;
     p.getStateInformation(after);
-    expect(before == after, "all new session controls absent from serialization");
+    const auto decode = [](const juce::MemoryBlock& block) {
+        const auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
+        return xml != nullptr ? juce::ValueTree::fromXml(*xml) : juce::ValueTree {};
+    };
+    auto oldState = decode(before);
+    auto newState = decode(after);
+    const auto oldFilter = oldState.getChildWithName("FILTER_SELECTION");
+    const auto newFilter = newState.getChildWithName("FILTER_SELECTION");
+    expect(oldFilter.isValid() && newFilter.isValid() && !oldFilter.isEquivalentTo(newFilter),
+           "concurrent Dual SVF edits persist in the filter selection record");
+    oldState.removeChild(oldFilter, nullptr);
+    newState.removeChild(newFilter, nullptr);
+    expect(oldState.isValid() && oldState.isEquivalentTo(newState),
+           "live Dual SVF changes leave the other serialized controls unchanged");
     SwaraXtAudioProcessor fresh;
     fresh.setStateInformation(after.getData(), static_cast<int>(after.getSize()));
-    expect(Selection::pack(fresh.experimentalSvfSelection()) == 0, "fresh restored session remains Classic/Follow");
+    expect(Selection::pack(fresh.experimentalSvfSelection()) == Selection::pack(p.experimentalSvfSelection()),
+           "fresh processor restores the full requested filter configuration after concurrent edits");
     SwaraXtAudioProcessorEditor editor(p);
     editor.mainPanelForTests().setDualSvfView(true);
     const auto directory = juce::File::getCurrentWorkingDirectory().getChildFile("section2-screenshots");

@@ -90,11 +90,20 @@ keeps the SRC phase and continues applying host protection. A one-millisecond
 decay of the last conditioned host sample smooths the boundary. CC123 uses
 the normal envelope release. [Output safety contract](audits/OUTPUT_SAFETY_CONTRACT.md)
 
-Classic converter latency is 256 native samples. Dual's `DualOutputDelay`
-supplies the same 256-sample compensation; common host SRC contributes 128.
-The fixed total is 384 native samples, or 9.792 ms, reported as the ceiling of
-its host-sample equivalent. Filter response phase and manual switch response
-time are separate from this pipeline latency.
+Classic uses cascaded 2× allpass halfbands around the oversampled circuit.
+Dual's `DualOutputDelay` matches the six-native-sample Classic
+low-frequency delay. At host rates at or above native, a 2× allpass stage
+and short fractional FIR add eight native samples. The adaptive FIR below
+native adds 128. The processor reports 14 or 134 native samples as the
+ceiling of the host-sample equivalent. At 48 kHz it reports 18 samples.
+Group delay varies with frequency and converter history drains separately
+from the reported latency.
+
+The previous linear-phase architecture is available for engineering
+comparison through `-DSWARA_RATE_RESEARCH_VARIANT=A`. Its 256-sample
+Classic compensation and 128-sample host FIR are retained with their
+historical reference values. The native firmware clock, circuit rates and
+solver limits are shared by both builds.
 
 Dormancy combines voice/modulation/clock conditions, selected-filter output,
 effect tails and SRC/DC drainage. Dual requires exact V2164 closure, exhaustion

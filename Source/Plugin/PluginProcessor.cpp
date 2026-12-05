@@ -315,7 +315,7 @@ void SwaraXtAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 
     engine_.prepare(rate, block);
     setLatencySamples(static_cast<int>(std::ceil(
-        swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples * rate / swaraxt::SwaraXtEngine::kInternalSampleRate)));
+        swaraxt::SwaraXtEngine::outputLatencyNativeSamples(rate) * rate / swaraxt::SwaraXtEngine::kInternalSampleRate)));
 
     const bool resetRequested = requestEngineReset_.exchange(false, std::memory_order_acq_rel);
     if (! engineInitialized_ || resetRequested)

@@ -133,9 +133,15 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
     panicDeclickRemaining_ = 0;
     lastHostSample_ = 0.0f;
     maxDcDrainSamples_ = static_cast<uint64_t>(std::ceil(boundedRate * kMaxDcDrainSeconds));
-    // Guard covers native SRC latency plus a short Classic AC-coupling settle.
+    // History retirement is independent of reported converter group delay.
+    constexpr int legacyGuard = FilterRateConverter::kLatency + SWARAXT_SRC_FIR_TAPS / 2;
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+    const int historyGuard = boundedRate >= kInternalSampleRate ? HostRateConverter::kDcProtectionHistory : legacyGuard;
+#else
+    const int historyGuard = legacyGuard;
+#endif
     hostDcProtectionGuardSamples_ = static_cast<int>(std::ceil(
-        (static_cast<double>(kOutputLatencyNativeSamples + kAudioBlockSize + 256)
+        (static_cast<double>(historyGuard + kAudioBlockSize + 256)
          * boundedRate / kInternalSampleRate))) + static_cast<int>(std::ceil(boundedRate * 0.25));
     hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
     hostDcBlockerEngaged_ = true;
@@ -1238,7 +1244,7 @@ void SwaraXtEngine::renderInternalBlock()
             capture.vcaTarget[i] = vcaTarget;
             capture.vcaGain[i] = vcaGain;
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + 255u) % 256u];
+            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + DualOutputDelay::kSamples - 1u) % DualOutputDelay::kSamples];
 #endif
 #endif
             internalQueue_.push(std::isfinite(out) ? out : 0.0f);
@@ -1270,7 +1276,7 @@ void SwaraXtEngine::renderInternalBlock()
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.vcaGain[i] = vcaGain;
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + 255u) % 256u];
+            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + DualOutputDelay::kSamples - 1u) % DualOutputDelay::kSamples];
 #endif
 #endif
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
@@ -1326,9 +1332,13 @@ void SwaraXtEngine::renderInternalBlock()
         // takes for the reconstruction window to move completely past the last
         // real sample, so the tail is never truncated. The heavy voice and
         // filter stay idle while this drains.
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+        internalQueue_.beginDrain();
+#else
         const int tailZeros = internalQueue_.minimumReadableSize();
         for (int i = 0; i < tailZeros; ++i)
             internalQueue_.push(0.0f);
+#endif
         drainingToDormant_ = true;
         dcDrainingToDormant_ = false;
         dcDrainSamples_ = 0;
@@ -1649,7 +1659,11 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         bool srcSample = false;
         bool dcDrain = false;
 #endif
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+        if (internalQueue_.hasReadableSample())
+#else
         if (internalQueue_.size() >= internalQueue_.minimumReadableSize())
+#endif
         {
             sample = internalQueue_.readInterpolated();
             if (terminalFxBias_)
@@ -1893,7 +1907,11 @@ void SwaraXtEngine::onSequencerNoteOff(uint8_t identity) noexcept
 
 int SwaraXtEngine::sequencerMidiLeadSamples() const noexcept
 {
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+    const int ahead = internalQueue_.nativeAhead();
+#else
     const int ahead = juce::jmax(0, internalQueue_.size() - internalQueue_.minimumReadableSize());
+#endif
     const double native = static_cast<double>(ahead + kAudioBlockSize);
     return static_cast<int>(std::llround(native * hostSampleRate_ / kInternalSampleRate));
 }

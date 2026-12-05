@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
 #include "Plugin/PluginProcessor.h"
+#include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Plugin/ShruthiFactoryPresets.h"
 #include "shruthi/patch.h"
@@ -165,8 +166,8 @@ void latencyAndBuffers() {
         for (int blockSize : {1, 32, 127, 512}) {
             auto owner = std::make_unique<SwaraXtAudioProcessor>(); auto& p = *owner;
             neutral(p); p.prepareToPlay(rate, blockSize);
-            const int expectedLatency = static_cast<int>(std::ceil(SwaraXtEngine::kOutputLatencyNativeSamples * rate / SwaraXtEngine::kInternalSampleRate));
-            check(p.getLatencySamples() == expectedLatency, "host latency reports the native FIR delay");
+            const int expectedLatency = swaraxt::test::expectedPdc(rate);
+            check(p.getLatencySamples() == expectedLatency, "host latency reports the selected conversion delay");
             VcaTiming timing; p.engineForTests().setDebugTapSink(&timing, VcaTiming::capture);
             std::vector<float> output;
             for (int position = 0; position < 8192; position += blockSize) {
@@ -177,7 +178,8 @@ void latencyAndBuffers() {
                 p.processBlock(audio, midi);
                 output.insert(output.end(), audio.getReadPointer(0), audio.getReadPointer(0) + count);
             }
-            check(timing.firstTarget >= 0 && timing.firstGain - timing.firstTarget == FilterRateConverter::kInputDelay,
+            const int controlDelay = swaraxt::test::expectedClassicControlDelay(p.filterQuality());
+            check(timing.firstTarget >= 0 && timing.firstGain - timing.firstTarget == controlDelay,
                 "oversampled VCA CV follows interpolation delay; decimation delays the completed instrument");
             check(std::any_of(output.begin(), output.end(), [](float x) { return std::abs(x) > .001f; }), "short note survives converter startup and VCA delay");
             check(std::all_of(output.begin(), output.end(), [](float x) { return std::isfinite(x) && std::abs(x) < 8; }), "short-note output remains finite and bounded");

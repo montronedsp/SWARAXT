@@ -1,0 +1,8 @@
+// Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// The explicit tap override belongs to the legacy SRC study harnesses.
+#if !defined(SWARAXT_SRC_FIR_TAPS)
+#cmakedefine SWARAXT_RESEARCH_CLASSIC_HALFBAND 1
+#cmakedefine SWARAXT_RESEARCH_HOST_HYBRID 1
+#endif

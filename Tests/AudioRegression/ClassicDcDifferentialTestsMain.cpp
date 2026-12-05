@@ -6,7 +6,7 @@
 #include "Engine/SwaraXtEngine.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
-#include "../Parity/CurrentAudioGoldens.h"
+#include "../Parity/SelectedAudioGoldens.h"
 #include "../Support/CurrentRenderContract.h"
 
 #include "shruthi/patch.h"
@@ -86,9 +86,12 @@ struct ReplayBlocker {
 int protectionGuard(double rate)
 {
     const double internal = swaraxt::SwaraXtEngine::kInternalSampleRate;
-    const double native = static_cast<double>(
-        swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples
-        + swaraxt::SwaraXtEngine::kAudioBlockSize + 256);
+    int history = 384;
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+    if (rate >= internal)
+        history = 1024;
+#endif
+    const double native = static_cast<double>(history + 40 + 256);
     return static_cast<int>(std::ceil(native * rate / internal))
         + static_cast<int>(std::ceil(rate * 0.25));
 }
@@ -225,8 +228,8 @@ struct Scenario {
 
 const swaraxt_golden::Entry* blockedGolden(const char* name)
 {
-    return swaraxt_current_golden::find(swaraxt_current_golden::kClassicHostDcBlocked,
-                                         swaraxt_current_golden::kClassicHostDcBlockedCount,
+    return swaraxt_selected_golden::find(swaraxt_selected_golden::kClassicHostDcBlocked,
+                                         swaraxt_selected_golden::kClassicHostDcBlockedCount,
                                          name);
 }
 }
@@ -253,6 +256,7 @@ int main()
         configure(proc, scenario.osc1, scenario.osc2, scenario.balance, scenario.noise,
                   scenario.cutoff, scenario.resonance);
         const auto audio = render(proc, scenario.note, scenario.release, nullptr);
+        swaraxt::test::currentRenderOutput(scenario.name, audio, expect);
         const auto hash = hashSamples(audio);
         const auto* expected = blockedGolden(scenario.name);
         expect(expected != nullptr, "blocked golden exists");
@@ -359,9 +363,10 @@ int main()
             maxAbsBypass = std::max(maxAbsBypass, row.dormant ? 0.0 : passError);
         }
 
+        swaraxt::test::currentRenderOutput(scenario.name, audio, expect);
         const auto blocked = blockedGolden(scenario.name);
-        const auto* current = swaraxt_current_golden::find(
-            swaraxt_current_golden::kClassic, swaraxt_current_golden::kClassicCount, scenario.name);
+        const auto* current = swaraxt_selected_golden::find(
+            swaraxt_selected_golden::kClassic, swaraxt_selected_golden::kClassicCount, scenario.name);
         const auto blockedHash = hashSamples(reconstructed);
         const auto liveHash = hashSamples(audio);
         const bool blockedMatch = blocked != nullptr && blockedHash == blocked->hash;
@@ -381,7 +386,7 @@ int main()
         expect(capture.rows.size() == static_cast<size_t>(kSamples), scenario.name);
         expect(bitMismatches == 0, "predicted bypass matches rendered samples");
         expect(appliedMismatches == 0, "protection guard matches blocker application");
-        expect(blockedMatch, "continuous blocker replay matches the historical golden");
+        expect(blockedMatch, "continuous blocker replay matches the selected conversion golden");
         expect(liveMatch, "bypass render matches the current classic reference");
         if (scenario.note < 0)
             expect(liveHash == blockedHash, "silence is unchanged by the bypass");

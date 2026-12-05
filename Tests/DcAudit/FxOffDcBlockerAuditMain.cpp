@@ -227,11 +227,15 @@ void replaySrc(const std::vector<float>& native,
     postDc.clear();
     preDc.reserve(static_cast<size_t>(native.size() * hostRate / kNative) + 8);
     postDc.reserve(preDc.capacity());
-    while (at < native.size() || src.size() >= src.minimumReadableSize())
+    for (;;)
     {
         while (src.size() < src.queueTargetSize() && at < native.size())
             src.push(native[at++]);
+#if defined(SWARAXT_RESEARCH_HOST_HYBRID)
+        if (!src.hasReadableSample())
+#else
         if (src.size() < src.minimumReadableSize())
+#endif
             break;
         const float pre = src.readInterpolated();
         preDc.push_back(pre);
