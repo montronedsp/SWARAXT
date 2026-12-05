@@ -800,6 +800,7 @@ swaraxt_add_plugin_console_test(SwaraXTOutputConditioningCapture DcAudit/OutputC
 target_compile_definitions(SwaraXTOutputConditioningCapture PRIVATE SWARAXT_ENABLE_DC_AUDIT_TAPS=1
     SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
 swaraxt_enable_warnings_as_errors(SwaraXTOutputConditioningCapture)
+swaraxt_enable_rate_research(SwaraXTOutputConditioningCapture)
 
 add_executable(SwaraXTHostSrcTests Architecture/HostSrcTests.cpp)
 target_include_directories(SwaraXTHostSrcTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
@@ -928,3 +929,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
     swaraxt_add_plugin_console_test(SwaraXTPublicationStressTests Diagnostics/PublicationStressTestsMain.cpp)
     include("${CMAKE_CURRENT_SOURCE_DIR}/Qualification.cmake")
 endif()
+
+add_executable(SwaraXTRateConversionContracts RateConversion/RateConversionContractTests.cpp)
+target_include_directories(SwaraXTRateConversionContracts PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+target_compile_features(SwaraXTRateConversionContracts PRIVATE cxx_std_17)
+swaraxt_enable_warnings(SwaraXTRateConversionContracts)
+swaraxt_enable_warnings_as_errors(SwaraXTRateConversionContracts)
+add_test(NAME SwaraXTRateConversionContracts COMMAND SwaraXTRateConversionContracts)
+
+# These state, transport and lifecycle suites also apply to the research path.
+foreach(rate_target IN ITEMS SwaraXTHostGrooveTests SwaraXTIdleCpuTests SwaraXTDcDormancyTests
+        SwaraXTPresetStateRestoreTests SwaraXTRestoreTransactionTests SwaraXTFilterQualityOwnershipTests)
+    swaraxt_enable_rate_research(${rate_target})
+endforeach()

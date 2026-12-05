@@ -211,10 +211,12 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
 }
 }
 
+#include "../RateConversion/InstrumentRateStudy.h"
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     try {
-        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst|integration-factory|integration-controls> <sustain seconds> <release seconds>");
+        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst|integration-factory|integration-controls|rate-transients|rate-cpu> <sustain seconds> <release seconds>");
         const fs::path out = argv[1];
         const std::string mode = argv[2];
         const int sustain = std::stoi(argv[3]);
@@ -222,6 +224,8 @@ int main(int argc, char** argv) {
         if (sustain < 1 || sustain > 120 || release < 1 || release > 120)
             throw std::runtime_error("invalid duration");
         if (!fs::create_directory(out)) throw std::runtime_error("output directory already exists");
+        if (mode == "rate-transients") { captureRateTransients(out); return 0; }
+        if (mode == "rate-cpu") { benchmarkRateConversion(out); return 0; }
         std::ofstream manifest(out / "cases.csv");
         manifest << "case,preset,name,effect,cv1,cv2,route,mode1,mode2,note,velocity,rate,on,off,retrigger,second_off,samples,panic\n";
         auto catalog = std::make_unique<SwaraXtAudioProcessor>();
