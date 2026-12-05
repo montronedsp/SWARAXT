@@ -9,11 +9,20 @@
 #include "Engine/Filter/Control/CutoffMapper.h"
 #include "Engine/Filter/FilterQuality.h"
 #include "Engine/Filter/FilterRateConverter.h"
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+#include "Engine/Filter/ClassicHalfbandRateConverter.h"
+#endif
 
 #include <array>
 #include <cmath>
 
 namespace swaraxt {
+
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+using InstrumentRateConverter = ClassicHalfbandRateConverter;
+#else
+using InstrumentRateConverter = FilterRateConverter;
+#endif
 
 struct SwaraXtFilterParams
 {
@@ -111,7 +120,14 @@ class SwaraXtFilter {
         return processWithControls(in, vcaTarget);
     }
     float instrumentVcaControl() const noexcept { return instrumentVcaGain_; }
-    bool instrumentTailActive() const noexcept { return instrumentFlushRemaining_ > 0; }
+    bool instrumentTailActive() const noexcept
+    {
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        return instrumentFlushRemaining_ > 0 || rateConverter_.tailActive();
+#else
+        return instrumentFlushRemaining_ > 0;
+#endif
+    }
     const Ir3109BoardCore& boardCoreForTests() const noexcept { return boardCore_; }
     void advanceDormantControls(int nativeSamples) noexcept {
         boardCore_.setTargets(targetControl_.cutoff, static_cast<double>(targetControl_.resonance),
@@ -137,9 +153,18 @@ private:
             controlsNeedPrime_ = false;
         }
         // Align held native controls with the interpolation filter's delay.
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        const auto control = controlDelaySamples_ != 0 ? controlDelay_[controlHead_] : target;
+        if (controlDelaySamples_ != 0)
+        {
+            controlDelay_[controlHead_] = target;
+            if (++controlHead_ == controlDelaySamples_) controlHead_ = 0;
+        }
+#else
         const auto control = oversampleFactor_ > 1 ? controlDelay_[controlHead_] : target;
         controlDelay_[controlHead_] = target;
         controlHead_ = (controlHead_ + 1) % controlDelay_.size();
+#endif
         boardCore_.setTargets(control.cutoff, static_cast<double>(control.resonance),
                               static_cast<double>(control.vca), control.boardCutoffCvVolts);
         const float out = clampFinite(rateConverter_.process<kFiniteBoardHistory>(input,
@@ -188,6 +213,9 @@ public:
         const int clamped = factor <= 1 ? 1 : factor <= 2 ? 2 : factor <= 4 ? 4 : 8;
         oversampleFactor_ = clamped;
         rateConverter_.prepare(clamped);
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+        controlDelaySamples_ = static_cast<std::size_t>(rateConverter_.inputDelay());
+#endif
         const double fs = hostSampleRate_ * static_cast<double>(oversampleFactor_);
         boardCore_.prepare(fs);
     }
@@ -231,8 +259,11 @@ public:
         double boardCutoffCvVolts = -1;
     };
     Control targetControl_{};
-    std::array<Control, FilterRateConverter::kInputDelay> controlDelay_{};
+    std::array<Control, InstrumentRateConverter::kInputDelay> controlDelay_{};
     size_t controlHead_ = 0;
+#if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
+    std::size_t controlDelaySamples_ = 0;
+#endif
     bool controlsNeedPrime_ = true;
     // The latency fixture can bypass the board's final finite-value clamp.
 #if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
@@ -240,7 +271,7 @@ public:
 #else
     static constexpr bool kFiniteBoardHistory = true;
 #endif
-    FilterRateConverter rateConverter_;
+    InstrumentRateConverter rateConverter_;
     Ir3109BoardCore boardCore_;
     float instrumentVcaGain_ = 0;
     int instrumentFlushRemaining_ = 0;
