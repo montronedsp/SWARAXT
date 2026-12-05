@@ -45,6 +45,7 @@ class MainPanel : public juce::Component {
     bool showingSequencer() const noexcept { return showingSequencer_; }
     std::function<void()> workspaceChanged;
     BoardPanel& boardPanelForTests() noexcept { return *boardView_; }
+    SwaraXtKnob& mixerOutForTests() noexcept { return *knobs_[kMixOut]; }
     void setSequencerHostSyncForTests(bool enabled);
     void setSequencerPatternForTests(int pattern);
     int sequencerPatternForTests() const;
@@ -130,6 +131,7 @@ class MainPanel : public juce::Component {
         kMixBalance,
         kMixSub,
         kMixNoise,
+        kMixOut,
         kFilterCutoff,
         kFilterResonance,
         kFilterEnv,

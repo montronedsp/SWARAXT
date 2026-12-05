@@ -62,6 +62,16 @@ void testEditor()
     auto& panel=editor.boardPanelForTests();
     editor.setBoardEditorViewForTests(true);
     require(values(p)==initial,"editor construction/view is observational");
+    auto& mixerOut = editor.mainPanelForTests().mixerOutForTests().slider();
+    require(mixerOut.getMinimum() == -18.0 && mixerOut.getMaximum() == 0.0
+                && std::abs(mixerOut.getInterval() - 0.1) < 1e-6
+                && mixerOut.getDoubleClickReturnValue() == 0.0 && mixerOut.isDoubleClickReturnEnabled(),
+            "Mixer Out preserves range and double-click reset");
+    set(p, IDs::postMixer, -6.5f);
+    require(std::abs(mixerOut.getValue() + 6.5) < 1e-6, "Mixer Out follows original automation");
+    mixerOut.setValue(-3.0, juce::sendNotificationSync);
+    require(p.getApvts().getRawParameterValue(IDs::postMixer)->load() == -3.0f,
+            "Mixer Out writes the original parameter");
     require(panel.fxCombo().getNumItems()==17,"complete parameter-derived FX choice list");
     require(!panel.control1().isVisible()&&!panel.control2().isVisible(),"Off hides FX controls");
     for(auto skin:{ui::SkinId::pastel,ui::SkinId::midnightGold,ui::SkinId::neonCobalt,ui::SkinId::jungle,ui::SkinId::rossocorsa})
@@ -71,8 +81,10 @@ void testEditor()
         {
             editor.setGuiSizeForTests(size);
             checkCombo(panel.fxCombo(),editor.mixOperatorComboForTests());
-            require(!panel.fxCombo().getParentComponent()->getBounds().intersects(panel.postMixerKnob().getBounds()),"FX selector and post mixer separate");
-            require(!panel.postMixerKnob().getBounds().intersects(panel.control1().getBounds()),"post mixer and FX knobs separate");
+            require(!panel.fxCombo().getParentComponent()->getBounds().intersects(panel.control1().getBounds()),
+                    "FX selector and CV1 are separate");
+            const auto& mixerOut = editor.mainPanelForTests().mixerOutForTests();
+            require(visibleInEditor(mixerOut) && !panel.isParentOf(&mixerOut), "Mixer Out stays with MIXER");
             require(!panel.control1().getBounds().intersects(panel.control2().getBounds()),"FX knobs separate");
             for(int model=0;model<2;++model)
             {
@@ -113,6 +125,7 @@ void testEditor()
     snapshot(editor,"board-looper-large");
     editor.setModuleViewsForTests(false,true);
     require(!editor.modMatrixHeaderVisibleForTests(),"SEQ header isolation preserved");
+    require(!visibleInEditor(mixerOut), "expanded SEQ does not leave Mixer Out visible or focusable");
     snapshot(editor,"board-sequence-large");
     require(!editor.modMatrixHeaderVisibleForTests(),"ARP header isolation preserved");
     snapshot(editor,"board-arp-large");

@@ -7,7 +7,7 @@ namespace swaraxt::ui {
 BoardPanel::BoardPanel()
 {
     addAndMakeVisible(fx_);
-    for (auto* control : { &postMixer_, &control1_, &control2_ }) addAndMakeVisible(*control);
+    for (auto* control : { &control1_, &control2_ }) addAndMakeVisible(*control);
     addChildComponent(replay_);
     replay_.setTooltip("Unchecked: record. Checked: replay. Recorded audio is transient and is cleared on preset/state load.");
     fx_.combo().addListener(this);
@@ -31,7 +31,6 @@ void BoardPanel::attach(juce::AudioProcessorValueTreeState& apvts)
         return std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, id, combo);
     };
     fxAttachment_ = attachChoice(fx_.combo(), IDs::dspFxProgram);
-    postMixerAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, IDs::postMixer, postMixer_.slider());
     control1Attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, IDs::dspFxParam1, control1_.slider());
     control2Attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, IDs::dspFxParam2, control2_.slider());
     // ParameterAttachment uses RAW values. The existing 0..63 domain maps to
@@ -46,19 +45,15 @@ void BoardPanel::attach(juce::AudioProcessorValueTreeState& apvts)
     replayAttachment_->sendInitialUpdate();
     control1_.slider().setDoubleClickReturnValue(true, 64);
     control2_.slider().setDoubleClickReturnValue(true, 0);
-    postMixer_.slider().setDoubleClickReturnValue(true, 0.0);
     refreshContext();
 }
 
 void BoardPanel::resized()
 {
     auto area = getLocalBounds();
-    fx_.setBounds(area.removeFromLeft(108).removeFromTop(35));
+    fx_.setBounds(area.removeFromLeft(124).removeFromTop(35));
     area.removeFromLeft(6);
-    const int width = (area.getWidth() - 8) / 3;
-    postMixer_.setBounds(area.removeFromLeft(width));
-    area.removeFromLeft(4);
-    control1_.setBounds(area.removeFromLeft(width));
+    control1_.setBounds(area.removeFromLeft((area.getWidth() - 4) / 2));
     area.removeFromLeft(4);
     control2_.setBounds(area);
     replay_.setBounds(area.withSizeKeepingCentre(area.getWidth(), 24));

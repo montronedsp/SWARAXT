@@ -27,9 +27,10 @@ MainPanel::MainPanel()
     auto addKnob = [this](const char* label, KnobSize size = KnobSize::standard) {
         knobs_.push_back(std::make_unique<SwaraXtKnob>(label, size));
     };
-    addKnob("MIX");
+    addKnob("BALANCE");
     addKnob("SUB");
     addKnob("NOISE");
+    addKnob("MIXER OUT");
     addKnob("CUTOFF", KnobSize::large);
     addKnob("RES", KnobSize::large);
     addKnob("ENV");
@@ -73,7 +74,7 @@ MainPanel::MainPanel()
     sourceModule_.body().addAndMakeVisible(osc1_);
     sourceModule_.body().addAndMakeVisible(osc2_);
 
-    for (int i = kMixBalance; i <= kMixNoise; ++i)
+    for (int i = kMixBalance; i <= kMixOut; ++i)
         mixModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
     mixModule_.body().addAndMakeVisible(*selectors_[static_cast<size_t>(kMixOperator)]);
     mixModule_.body().addAndMakeVisible(*selectors_[static_cast<size_t>(kSubShape)]);
@@ -94,7 +95,7 @@ MainPanel::MainPanel()
     };
     perfModule_.addAndMakeVisible(boardViewButton_);
     boardViewButton_.getProperties().set("swaraxtSecondaryAction", true);
-    boardViewButton_.setTooltip("Effects after the Classic filter and post-mixer level");
+    boardViewButton_.setTooltip("Effects after the selected filter");
     perfModule_.body().addChildComponent(*boardView_);
     boardViewButton_.onClick = [this] { setBoardEditorView(!showingBoard_); };
 
@@ -151,7 +152,7 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     refreshExperimentalSvf();
     auto& apvts = processor.getApvts();
     const char* knobIds[] = {
-        swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise,
+        swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise, swaraxt::IDs::postMixer,
         swaraxt::IDs::filterCutoff, swaraxt::IDs::filterResonance, swaraxt::IDs::filterEnvDepth,
         swaraxt::IDs::filterKeyTracking, swaraxt::IDs::filterLfoDepth,
         swaraxt::IDs::env1Attack, swaraxt::IDs::env1Decay, swaraxt::IDs::env1Sustain, swaraxt::IDs::env1Release,
@@ -170,7 +171,7 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         setSliderDefault(apvts, knobIds[i], knobs_[i]->slider());
         sliderAttachments_.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             apvts, knobIds[i], knobs_[i]->slider()));
-        if (dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(knobIds[i])) != nullptr) {
+        if (i != kMixOut && dynamic_cast<juce::AudioParameterFloat*>(apvts.getParameter(knobIds[i])) != nullptr) {
             auto& slider = knobs_[i]->slider();
             const bool frequency = juce::String(knobIds[i]) == swaraxt::IDs::filterCutoff;
             slider.textFromValueFunction = [frequency](double value) {
@@ -196,6 +197,12 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         swaraxt::IDs::perfLegato,
         swaraxt::IDs::midiInputTuning
     };
+
+    auto& mixerOut = knobs_[kMixOut]->slider();
+    mixerOut.setComponentID(IDs::postMixer);
+    mixerOut.setName("Mixer Out");
+    mixerOut.setTitle("Mixer Out");
+    mixerOut.setTooltip("Mixer output gain before the filter");
 
     selectorAttachments_.clear();
     selectorAttachments_.reserve(selectors_.size());
@@ -411,7 +418,7 @@ void MainPanel::reflow()
     modulationView_->reflow();
     sequencerView_->reflow();
     layoutRow(mix.removeFromTop(68),
-               { knobs_[kMixBalance].get(), knobs_[kMixSub].get(), knobs_[kMixNoise].get() });
+               { knobs_[kMixBalance].get(), knobs_[kMixSub].get(), knobs_[kMixNoise].get(), knobs_[kMixOut].get() });
     mix.removeFromTop(4);
     layoutRow(mix, { selectors_[kMixOperator].get(), selectors_[kSubShape].get() }, 5);
 
@@ -474,7 +481,7 @@ void MainPanel::reflow()
 
     const bool showMix = ! showingModulation_ && ! showingSequencer_;
     juce::ignoreUnused(showMix);
-    for (int i = kMixBalance; i <= kMixNoise; ++i)
+    for (int i = kMixBalance; i <= kMixOut; ++i)
         knobs_[static_cast<size_t>(i)]->setVisible(! showingSequencer_);
     selectors_[kMixOperator]->setVisible(! showingSequencer_);
     selectors_[kSubShape]->setVisible(! showingSequencer_);
