@@ -329,7 +329,7 @@ void measurePlugin(Suite& suite, const sonic::PluginTone& tone, const std::strin
     latency.tolerance = "exact documented native latency converted to host samples";
     latency.result = render.reportedLatency == render.expectedLatency
         ? sonic::Classification::pass : sonic::Classification::fail;
-    latency.notes = "kOutputLatencyNativeSamples converted with ceil(native * host / internal).";
+    latency.notes = "The configured rate-conversion delay is converted with ceil(native * host / internal).";
     suite.add(latency);
 
     auto stereo = suite.base(test + ".stereo", "routing");

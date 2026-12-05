@@ -938,7 +938,7 @@ swaraxt_enable_warnings_as_errors(SwaraXTRateConversionContracts)
 add_test(NAME SwaraXTRateConversionContracts COMMAND SwaraXTRateConversionContracts)
 
 # These state, transport and lifecycle suites also apply to the research path.
-foreach(rate_target IN ITEMS SwaraXTHdSynthesisTests SwaraXTHostGrooveTests SwaraXTIdleCpuTests SwaraXTDcDormancyTests
+foreach(rate_target IN ITEMS SwaraXTSonicQualityTests SwaraXTHdSynthesisTests SwaraXTHostGrooveTests SwaraXTIdleCpuTests SwaraXTDcDormancyTests
         SwaraXTPresetStateRestoreTests SwaraXTRestoreTransactionTests SwaraXTFilterQualityOwnershipTests)
     swaraxt_enable_rate_research(${rate_target})
 endforeach()
