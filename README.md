@@ -23,12 +23,16 @@ models, source mixing, a sub-oscillator and noise. The Classic path combines an
 IR3109-inspired nonlinear four-pole low-pass filter and VCA, with **High**,
 **Normal** and **Eco** quality settings.
 
-The experimental **Dual SVF** offers Section 1, Serial and Parallel routing,
-LP/BP/HP responses and separate Section 2 controls. The analog path is the
-single v03 board.
-Follow, Independent and Relative modes set how the second section relates to
-the first. Its front-panel controls are manual and session-local; a fresh
-instance starts with Classic. Bank changes use a brief fade through silence.
+**Dual SVF** offers Section 1, Serial and Parallel routing, LP/BP/HP responses,
+and Follow, Independent and Relative control for Filter 2. Presets and projects
+save the filter model and both sections, including Dual settings held while
+Classic is selected. Factory patches and older states open in Classic. Filter
+model changes use a brief fade through silence.
+
+The **HD** switch sits in the OSC 1 header. **Mixer Out** sets the level
+feeding the filter. Classic filter quality is a per-instance processing
+setting saved with the project. Choosing a quality also sets the default for
+new instances.
 
 <table>
   <tr>
@@ -41,8 +45,8 @@ instance starts with Classic. Bank changes use a brief fade through silence.
     <br><sub>Classic IR3109 filter</sub>
   </td>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/update-130-dual-svf-832.webp"><img src="docs/images/swara/update-130-dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing, independent second filter controls and calibration" width="235"></a>
-    <br><sub>Experimental Dual SVF</sub>
+    <a href="docs/images/swara/update-130-dual-svf-832.webp"><img src="docs/images/swara/update-130-dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
+    <br><sub>Dual SVF</sub>
   </td>
   </tr>
 </table>

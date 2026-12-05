@@ -118,6 +118,17 @@ juce::ValueTree encodeFilterSelection(const swaraxt::ExperimentalSvfSelection& s
     return node;
 }
 
+bool filterSelectionXmlIsWellFormed(const juce::XmlElement& xml)
+{
+    // ValueTree conversion collapses duplicate XML attributes and drops text.
+    for (const auto* child : xml.getChildIterator())
+        if (child->hasTagName(kFilterSelectionNode)
+            && (child->getNumAttributes() != static_cast<int>(kFilterSelectionFields.size())
+                || child->getNumChildElements() != 0))
+            return false;
+    return true;
+}
+
 bool decodeFilterSelection(juce::ValueTree& tree, swaraxt::ExperimentalSvfSelection& selection)
 {
     juce::ValueTree record;
@@ -764,7 +775,7 @@ bool SwaraXtAudioProcessor::decodePresetData(const void* data,
     if (data == nullptr || sizeInBytes <= 0)
         return false;
     auto xml = getXmlFromBinary(data, sizeInBytes);
-    if (xml == nullptr)
+    if (xml == nullptr || !filterSelectionXmlIsWellFormed(*xml))
         return false;
     state = juce::ValueTree::fromXml(*xml);
     if (! state.isValid() || ! state.hasType(kStateRoot))
@@ -1093,7 +1104,7 @@ void SwaraXtAudioProcessor::setStateInformation(const void* data, int sizeInByte
     try
     {
         auto xml = getXmlFromBinary(data, sizeInBytes);
-        if (xml == nullptr)
+        if (xml == nullptr || !filterSelectionXmlIsWellFormed(*xml))
         {
             lastRestoreResult_.store(RestoreResult::invalid, std::memory_order_relaxed);
             publishRestoreNotification(revision, RestoreResult::invalid);

@@ -90,6 +90,10 @@ struct Scenario {
     double rate = 48000.0;
     bool panic = false;
     bool nativeCapture = false;
+    int synthesis = -1;
+    int quality = -1;
+    int control2 = -1;
+    float mixerOut = 1.0f; // positive means retain the factory setting
 };
 
 void setParam(SwaraXtAudioProcessor& processor, const char* id, float value) {
@@ -129,6 +133,16 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
         processor->setExperimentalSvfMode2(modes[s.mode2]);
         processor->setExperimentalSvfEnabled(true);
     }
+    if (s.synthesis >= 0)
+        setParam(*processor, IDs::synthesisHd, static_cast<float>(s.synthesis));
+    if (s.quality >= 0)
+        processor->setFilterQuality(static_cast<swaraxt::FilterQuality>(s.quality));
+    if (s.control2 >= 0) {
+        processor->setExperimentalSvfControl2(static_cast<swaraxt::ShruthiSvfSection2Control>(s.control2));
+        processor->setExperimentalSvfCutoff2(73);
+        processor->setExperimentalSvfResonance2(38);
+    }
+    if (s.mixerOut <= 0.0f) setParam(*processor, IDs::postMixer, s.mixerOut);
     const auto actual = [&](const char* id) { return processor->getApvts().getRawParameterValue(id)->load(); };
     Transport transport;
     transport.rate = s.rate;
@@ -200,7 +214,7 @@ void render(const Scenario& s, int sustain, int release, const fs::path& out,
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     try {
-        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst> <sustain seconds> <release seconds>");
+        if (argc != 5) throw std::runtime_error("usage: Capture <new directory> <factory|variants|effects|routes|panic|panic-stages|worst|integration-factory|integration-controls> <sustain seconds> <release seconds>");
         const fs::path out = argv[1];
         const std::string mode = argv[2];
         const int sustain = std::stoi(argv[3]);
@@ -233,6 +247,35 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+        } else if (mode == "integration-factory") {
+            for (int synthesis : {0, 1})
+                for (int index = 0; index < programs; ++index) {
+                    Scenario s;
+                    s.synthesis = synthesis;
+                    s.quality = static_cast<int>(swaraxt::FilterQuality::normal);
+                    s.preset = index;
+                    s.name = "renderer-" + std::to_string(synthesis) + "-preset-" + std::to_string(index);
+                    s.note = 36 + (index % 5) * 7;
+                    render(s, sustain, release, out, manifest);
+                }
+        } else if (mode == "integration-controls") {
+            for (int synthesis : {0, 1})
+                for (int quality : {0, 1, 2})
+                    for (int control : {-1, 0, 1, 2})
+                        for (int effect : {0, 3}) {
+                            Scenario s;
+                            s.synthesis = synthesis;
+                            s.quality = quality;
+                            s.control2 = control;
+                            s.route = control < 0 ? -1 : (control % 2 == 0 ? 1 : 2);
+                            s.mode1 = 0;
+                            s.mode2 = (control + 2) % 3;
+                            s.mixerOut = static_cast<float>(-9 * ((quality + control + 1) % 3));
+                            s.effect = effect;
+                            s.name = "renderer-" + std::to_string(synthesis) + "-quality-" + std::to_string(quality)
+                                + "-control-" + std::to_string(control) + "-effect-" + std::to_string(effect);
+                            render(s, sustain, release, out, manifest);
+                        }
         } else if (mode == "effects" || mode == "panic" || mode == "panic-stages") {
             const bool panic = mode != "effects";
             for (int route : {-1, 0}) for (int effect = 0; effect <= 16; ++effect) {

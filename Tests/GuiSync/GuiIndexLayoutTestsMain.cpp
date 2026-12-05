@@ -72,6 +72,62 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
            named("OSC 2 has no duplicate HD control"));
 }
 
+void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioProcessor& processor)
+{
+    using namespace swaraxt::ui;
+    const auto path = juce::SystemStats::getEnvironmentVariable("SWARAXT_INTEGRATION_GUI_OUTPUT", {});
+    if (path.isEmpty())
+        return;
+    const juce::File directory(path);
+    expect(directory.createDirectory().wasOk(), "external GUI evidence directory");
+    const auto snapshot = [&](const juce::String& name, float scale = 1.0f) {
+        const auto image = editor.createComponentSnapshot(editor.getLocalBounds(), true, scale);
+        auto stream = directory.getChildFile(name + ".png").createOutputStream();
+        expect(image.isValid() && stream != nullptr && juce::PNGImageFormat().writeImageToStream(image, *stream),
+               "native editor render saved");
+    };
+    auto& main = editor.mainPanelForTests();
+    auto* hd = processor.getApvts().getParameter(swaraxt::IDs::synthesisHd);
+    auto* fx = processor.getApvts().getParameter(swaraxt::IDs::dspFxProgram);
+    for (auto skin : { SkinId::pastel, SkinId::midnightGold, SkinId::neonCobalt, SkinId::jungle, SkinId::rossocorsa })
+        for (auto size : { GuiSize::small, GuiSize::medium, GuiSize::large })
+        {
+            editor.setSkinForTests(skin);
+            editor.setGuiSizeForTests(size);
+            main.setDualSvfView(false);
+            editor.setModuleViewsForTests(false, false);
+            editor.setBoardEditorViewForTests(false);
+            processor.setFilterSelection({});
+            editor.refreshExperimentalSvfForTests();
+            const auto name = juce::String(static_cast<int>(skin)) + "-" + juce::String(static_cast<int>(size));
+            hd->setValueNotifyingHost(0.0f);
+            snapshot(name + "-classic-original");
+            hd->setValueNotifyingHost(1.0f);
+            snapshot(name + "-classic-hd");
+            processor.setFilterSelection({true, swaraxt::ShruthiSvfDualRouting::parallel,
+                swaraxt::ShruthiSvf2pMode::lowPass, swaraxt::ShruthiSvf2pMode::bandPass,
+                swaraxt::ShruthiSvfSection2Control::relative, 70, 32});
+            main.setDualSvfView(true);
+            snapshot(name + "-dual-hd");
+            main.setDualSvfView(false);
+            editor.setModuleViewsForTests(false, true);
+            snapshot(name + "-sequencer");
+            editor.setModuleViewsForTests(false, false);
+            fx->setValueNotifyingHost(fx->convertTo0to1(15));
+            editor.setBoardEditorViewForTests(true);
+            snapshot(name + "-fx-looper");
+        }
+
+    expect(SkinColourOverride::file().replaceWithText("knob_active = #a2edbc\ndisplay_background = #11211c\n"),
+           "write isolated custom colour fixture");
+    editor.setSkinForTests(SkinId::jungle);
+    editor.setDecorationForTests(DecorationId::pcbTrace);
+    editor.setManufacturerMarkForTests(ManufacturerMark::stone);
+    expect(SkinColourOverride::active(), "custom palette active");
+    snapshot("custom-colours-decoration-mark-2x", 2.0f);
+    SkinColourOverride::clear();
+}
+
 }
 
 int main()
@@ -109,6 +165,7 @@ int main()
     processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     checkLayout(editor, "restore");
 
+    captureIntegrationViews(editor, processor);
     std::printf("GUI index layout failures=%d\n", gFailures);
     return gFailures == 0 ? 0 : 1;
 }

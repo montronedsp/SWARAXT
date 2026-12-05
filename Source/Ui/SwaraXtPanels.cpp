@@ -86,7 +86,8 @@ MainPanel::MainPanel()
     filterModel_.addItem("Classic IR3109", 1);
     filterModel_.addItem("Dual SVF", 2);
     filterModel_.setName("Filter model");
-    filterModel_.setTooltip("Classic IR3109 / experimental Dual SVF (session only)");
+    filterModel_.setTitle("Filter model");
+    filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
     filterModel_.setScrollWheelEnabled(false);
     filterModule_.addAndMakeVisible(dualSvfViewButton_);
     dualSvfViewButton_.setTooltip("Open routing, section modes and Filter 2 control");

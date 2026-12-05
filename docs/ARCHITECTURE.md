@@ -56,9 +56,9 @@ or Relative cutoff with independent resonance. CV reconstruction uses the
 firmware patch/modulation semantics. Parallel keeps its summing law; no
 per-routing loudness normalization is applied.
 
-A packed atomic `ExperimentalSvfSelection` publishes manual requests. These
-controls are outside APVTS automation and musical state serialization. Exactly
-one filter processes each native sample. Active bank selection follows
+A packed atomic selection publishes the complete requested filter configuration.
+The processor serializes it independently of APVTS. Audio callbacks without
+state admission retain their preceding selection. Exactly one filter processes each native sample. Active bank selection follows
 `Stable -> FadeOut -> MutedPreparation -> FadeIn -> Stable`: 157 native samples
 out, transaction-boundary resolution and full incoming reset, 512 samples of
 muted real-input preparation, then 157 samples in. Boundary alignment adds a
@@ -164,11 +164,21 @@ the callback does not parse files or own their lifetime.
 
 ## Presets and state
 
-State schema 3 contains APVTS parameters, sequence/workflow metadata, Classic
-quality, preset identity and embedded tuning bytes. Factory programs comprise
-11 native programs, 40 imported 92-byte Shruthi patches and six authored APVTS
-records. User presets use the processor state format. Sequence Lock preserves
-sequence-related parameters, steps and tuning during preset loading.
+State schema 4 adds one FILTER_SELECTION record with model, Filter 1 mode,
+Filter 2 mode, routing, Filter 2 control mode, cutoff and resonance. A present
+record must specify all seven validated fields. A duplicate or malformed record
+rejects the restore. A missing record selects Classic with the canonical latent
+Dual settings. Historical sessions never serialized manual filter selection.
+Current factory programs use the same canonical filter selection across the 11
+native programs, 40 imported Shruthi patches and six authored APVTS records.
+
+Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
+preset identity and embedded tuning data. Musical presets preserve the
+instance's processing quality even when a legacy file carries a quality field.
+Explicit quality selection updates the persistent default for new processors.
+A project restores its own quality and a legacy project without a quality field
+restores Normal. Neither operation changes the persistent default. Sequence
+Lock continues to protect the existing sequence-related state.
 
 `StateWriterScope` serializes writers. Restore validates and stages incoming
 data, reserves tuning publication before mutation, then applies APVTS,
@@ -186,14 +196,16 @@ state. User-preset writes use same-directory temporary files with checked
 publication; metadata completion is generation-checked. Serialization and
 filesystem operations belong off the audio thread.
 
-Dual selection/configuration remains instance-local: editor recreation and
-preset loading retain the current choice, while a fresh processor starts with
-Classic. Opening an editor reconstructs controls from the processor state.
+The editor displays the processor's requested filter state, including during
+a bank transition. Refresh uses non-notifying control updates. Opening an editor
+has no role in admitting or restoring a filter configuration.
 
 ## Interface
 
 `PluginEditor` and `Source/Ui` compose oscillator, LFO, Mixer/filter, envelope,
-Global/FX and Seq/Arp areas with local views. The matrix stays in Mixer with
+Global/FX and Seq/Arp areas with local views. The OSC 1 header holds the HD
+parameter attachment, and the MIXER row holds the existing post-mixer gain
+attachment. The matrix stays in Mixer with
 twelve routes, three visible rows and four pages; slot 12 retains Mod Wheel
 scaling. Dual routing and mode controls occupy the front-panel details view, rather
 than duplicate right-click entries.

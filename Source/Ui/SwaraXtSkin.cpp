@@ -924,7 +924,12 @@ bool SkinColourCatalog::saveText(const juce::File& destination, const SkinPalett
 
 juce::File SkinColourOverride::file()
 {
+#if defined(SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES)
+    static const juce::TemporaryFile isolated(".txt");
+    return isolated.getFile();
+#else
     return SkinUserSvg::directory().getChildFile("colours.txt");
+#endif
 }
 
 bool SkinColourOverride::hasFile()
@@ -1067,7 +1072,7 @@ void UiPreferences::save(SkinId skin, DecorationId decoration, GuiSize size)
 
 std::unique_ptr<juce::PropertiesFile> UiPreferences::openFilterQuality()
 {
-#if defined(SWARAXT_ENABLE_ISOLATED_QUALITY_PREFERENCES)
+#if defined(SWARAXT_ENABLE_ISOLATED_TEST_PREFERENCES)
     static const juce::TemporaryFile isolated(".settings");
     return open(isolated.getFile());
 #else

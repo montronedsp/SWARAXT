@@ -349,6 +349,21 @@ void testFilterSelectionRoundtrip()
         expect(restored.lastRestoreResult() == SwaraXtAudioProcessor::RestoreResult::invalid
             && captureState(restored) == accepted, "malformed filter state rejects without partial publication");
     }
+    const auto duplicateText = toTree(accepted).createXml()->toString()
+        .replaceFirstOccurrenceOf("<FILTER_SELECTION ", R"(<FILTER_SELECTION model="0" )");
+    auto duplicateXml = juce::parseXML(duplicateText);
+    const auto* duplicateRecord = duplicateXml != nullptr
+        ? duplicateXml->getChildByName("FILTER_SELECTION") : nullptr;
+    expect(duplicateRecord != nullptr && duplicateRecord->getNumAttributes() == 8,
+           "duplicate field survives the XML parser and would alias on ValueTree conversion");
+    if (duplicateRecord != nullptr)
+    {
+        juce::MemoryBlock duplicate;
+        juce::AudioProcessor::copyXmlToBinary(*duplicateXml, duplicate);
+        restoreState(restored, duplicate);
+        expect(restored.lastRestoreResult() == SwaraXtAudioProcessor::RestoreResult::invalid
+            && captureState(restored) == accepted, "duplicate XML field rejects before parameter publication");
+    }
     auto legacy = toTree(accepted);
     legacy.removeChild(legacy.getChildWithName("FILTER_SELECTION"), nullptr);
     legacy.setProperty("stateVersion", 3, nullptr);
@@ -398,6 +413,19 @@ void testFilterSelectionRoundtrip()
             expect(restored.loadPresetEntry(entry, error) && matches(restored.experimentalSvfSelection(), {}),
                    "every factory bank defaults to the canonical Classic selection");
         }
+    const auto examples = juce::SystemStats::getEnvironmentVariable("SWARAXT_INTEGRATION_PRESET_OUTPUT", {});
+    if (examples.isNotEmpty())
+    {
+        source.setUserPresetDirectoryForTests(juce::File(examples));
+        source.setFilterSelection(user);
+        expect(source.saveUserPreset("Dual Parallel Relative", true, error), "export Parallel example");
+        source.setFilterSelection({true, Routing::serial, Mode::lowPass, Mode::highPass,
+                                   Control::independent, 61, 43});
+        expect(source.saveUserPreset("Dual Serial Independent", true, error), "export Serial example");
+        source.setFilterSelection({false, Routing::parallel, Mode::lowPass, Mode::bandPass,
+                                   Control::independent, 94, 37});
+        expect(source.saveUserPreset("Classic with Latent Dual", true, error), "export latent Dual example");
+    }
     directory.deleteRecursively();
 }
 
