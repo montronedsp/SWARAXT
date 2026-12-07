@@ -727,7 +727,10 @@ class ReviewedSourceCompatibilityTests(unittest.TestCase):
     def test_load_package_reaches_positive_admission(self):
         package = current.load_package(self.source)
         self.assertEqual(package['policy'], current.POLICY)
-        self.assertEqual(len(package['source_fixtures']), 12)
+        fixtures = {entry['path'] for entry in package['source_fixtures']}
+        self.assertEqual(len(fixtures), 14)
+        self.assertIn('Tests/Parity/SelectedAudioGoldens.h', fixtures)
+        self.assertIn(self.HELPER, fixtures)
 
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Fixture admission tests require Linux')
