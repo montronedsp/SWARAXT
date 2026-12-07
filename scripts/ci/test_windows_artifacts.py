@@ -219,7 +219,11 @@ class ArtifactControls(unittest.TestCase):
         self.change_proof('compiler_sha256', '0' * 64);self.reject('toolchain proof')
 
     def test_historical_compiler_is_not_current_hosted_admission(self):
-        self.change_proof('compiler_sha256', current.load_package(SOURCE)['compiler_sha256'])
+        # Use the preserved MSVC 19.38 authority even after a successor is
+        # recorded under the currently admitted hosted compiler.
+        historical = 'd66e441c8ef64b7f52553beafcbd0c53decff0b0ba4e0896a7e0671d72a198c9'
+        self.assertNotEqual(historical, current.ADMITTED_COMPILER_SHA256)
+        self.change_proof('compiler_sha256', historical)
         self.reject('toolchain proof')
 
     def change_proof(self, key, value):
