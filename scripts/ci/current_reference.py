@@ -15,7 +15,7 @@ import stat
 import subprocess
 
 POLICY = 'linux-current-phase3-v2'
-PACKAGE_SHA256 = '27d74bcc27caeacdfbb8044f01abd0256a6ab3ce43ead532192bdacb1ecf0176'
+PACKAGE_SHA256 = 'be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d2485264'
 PACKAGE_FILE = 'Tests/References/native-current-' + PACKAGE_SHA256 + '.json'
 AUDIO_TESTS = ('SwaraXTAudioParityTests', 'SwaraXTDspFxIntegratedExactParityTests')
 ALL_TESTS = (*AUDIO_TESTS, 'SwaraXTHostSrcExactParityTests', 'SwaraXTDualSvfHeadlessTests')

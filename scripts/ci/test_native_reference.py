@@ -745,6 +745,7 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         self.source = Path(__file__).resolve().parents[2]
         self.tmp = tempfile.TemporaryDirectory(prefix='swara-fixture-')
         self.addCleanup(self.tmp.cleanup)
+        self.current_expected = next(e['sha256'] for e in current.load_package(self.source)['source_fixtures'] if e['path'] == self.RELATIVE)
         self.tmp_root = Path(self.tmp.name)
 
     def _write_fixture(self, content: bytes):
@@ -753,8 +754,8 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         target.write_bytes(content)
 
     def test_positive_current_source_accepted(self):
-        """Positive control: current post-Mission-06 source accepted via reverse transformation."""
-        current.checked_file(self.source, self.RELATIVE, self.EXPECTED)
+        """Positive control: current Variant D source matches its authenticated package."""
+        current.checked_file(self.source, self.RELATIVE, self.current_expected)
 
     def test_positive_original_source_accepted(self):
         """Positive control: original pre-Mission-06 source accepted directly."""
@@ -763,6 +764,12 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         # transformation (direct hash match).
         data = (self.source / self.RELATIVE).read_bytes()
         normalized = data.replace(b'\r\n', b'\n')
+        # Reconstruct the prior fixture before exercising the historical adapter.
+        normalized = normalized.replace(b'../Parity/SelectedAudioGoldens.h',
+                                        b'../Parity/CurrentAudioGoldens.h')
+        normalized = normalized.replace(b'swaraxt_selected_golden::', b'swaraxt_current_golden::')
+        self._write_fixture(normalized)
+        current.checked_file(self.tmp_root, self.RELATIVE, self.EXPECTED)
         original = normalized.replace(
             b'struct FilterCapture {\n    std::vector<float> input;\n    std::vector<float> output;\n};',
             b'struct FilterCapture {\n    std::vector<float> input;\n    std::vector<float> stage1;\n    std::vector<float> stage2;\n    std::vector<float> stage3;\n    std::vector<float> stage4;\n    std::vector<float> output;\n};'
@@ -787,7 +794,7 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         )
         self._write_fixture(modified)
         with self.assertRaises(RuntimeError):
-            current.checked_file(self.tmp_root, self.RELATIVE, self.EXPECTED)
+            current.checked_file(self.tmp_root, self.RELATIVE, self.current_expected)
 
     def test_negative_single_char_change(self):
         """Negative control: unrelated parameter change is rejected."""
@@ -795,7 +802,7 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         modified = current_data.replace(b'8000.0f', b'8001.0f', 1)
         self._write_fixture(modified)
         with self.assertRaises(RuntimeError):
-            current.checked_file(self.tmp_root, self.RELATIVE, self.EXPECTED)
+            current.checked_file(self.tmp_root, self.RELATIVE, self.current_expected)
 
     def test_negative_missing_process_call(self):
         """Negative control: removed filter call is rejected."""
@@ -806,7 +813,7 @@ class FixtureAdmissionTestsLinux(unittest.TestCase):
         modified = normalized.replace(target, b'')
         self._write_fixture(modified)
         with self.assertRaises(RuntimeError):
-            current.checked_file(self.tmp_root, self.RELATIVE, self.EXPECTED)
+            current.checked_file(self.tmp_root, self.RELATIVE, self.current_expected)
 
     def test_negative_modified_expected_checksum(self):
         """Negative control: modified historical expected checksum is rejected."""
