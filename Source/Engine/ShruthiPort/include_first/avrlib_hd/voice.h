@@ -401,11 +401,9 @@ class HdVoice {
   int16_t debug_destination14(uint8_t i) const { return dst_[i]; }
 
 
-#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
   void setSilentOscillatorAdvancement(bool enabled) noexcept {
     advanceSilentOscillators_ = enabled;
   }
-#endif
 
   // Core processing: control block + audio render.
   void ProcessBlock(const HdVoicePatch& patch,
@@ -784,13 +782,9 @@ class HdVoice {
     const int coarse = static_cast<uint16_t>(dst_[kModDestVco1_2Coarse]) >> 4;
     const int fine = static_cast<uint16_t>(dst_[kModDestVco1_2Fine]) >> 7;
     const int tuning = (coarse - 512) + (fine - 64) + sys.master_tuning;
-#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
     const bool onlyFirstSample = advanceSilentOscillators_
         && modulation_destination(kModDestVca) == 0
         && patch.osc[0].option != kMixOpSync;
-#else
-    constexpr bool onlyFirstSample = false;
-#endif
 
     for (int i = 0; i < 2; ++i) {
       const bool use_bass = patch.osc[0].option == kMixOpDuo && i == 0 && pitch_bass_note_;
@@ -1290,9 +1284,7 @@ class HdVoice {
   ResearchOscillator research_sub_ {};
   ResearchTransient research_transient_ {};
   uint32_t research_sub_increment_ = 0;
-#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
   bool advanceSilentOscillators_ = false;
-#endif
   std::array<uint8_t, kAudioBlockSize> research_sync_ {};
   uint32_t research_noise_ = 0xbe21ee65u;
   float research_output_[kAudioBlockSize] {};
