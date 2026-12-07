@@ -307,6 +307,56 @@ void testAlignment(SwaraXtAudioProcessor& processor)
            "zero ticks restore the pre-clock sentinel");
 }
 
+void testLiveSwingDoesNotRepeatTick()
+{
+    auto processor = std::make_unique<SwaraXtAudioProcessor>(avrlib_hd::SynthesisRenderer::original);
+    TestPlayHead playHead;
+    playHead.ppq = 320.0;
+    processor->setPlayHead(&playHead);
+    setInt(*processor, swaraxt::IDs::seqClockMode, 1);
+    setInt(*processor, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_SEQ);
+    setInt(*processor, swaraxt::IDs::seqSwing, 0);
+    setInt(*processor, swaraxt::IDs::arpGate, 7);
+    auto sequence = processor->sequenceState().snapshot();
+    sequence.grooveTemplate = 0;
+    sequence.length = 5;
+    processor->sequenceState().store(sequence);
+    processor->prepareToPlay(48000, 64);
+
+    using Event = swaraxt::SwaraXtEngine::ClockTrace;
+    struct Counts { int disputed = 0; int later = 0; } ticks;
+    auto& engine = processor->engineForTests();
+    engine.setClockTrace(&ticks, [](void* context, const Event& event) noexcept {
+        auto& counts = *static_cast<Counts*>(context);
+        if (event.kind != 0) return;
+        if (event.nextTick == 7681) ++counts.disputed;
+        if (event.nextTick > 7681) ++counts.later;
+    });
+    const auto advance = [&](int frames) {
+        while (frames > 0) {
+            const int count = std::min(frames, 64);
+            processBlock(*processor, count);
+            playHead.ppq += count / 24000.0;
+            frames -= count;
+        }
+    };
+    advance(1080);
+    expect(ticks.disputed == 1, "tick 7681 is dispatched before a live Swing edit");
+    setInt(*processor, swaraxt::IDs::seqSwing, 127);
+    advance(2000);
+    expect(ticks.disputed == 1, "a live Swing edit cannot dispatch an already played tick");
+    expect(ticks.later > 0, "later ticks still dispatch after changing Swing");
+
+    const int beforeSeek = ticks.disputed;
+    setInt(*processor, swaraxt::IDs::seqSwing, 0);
+    playHead.ppq = 320.0;
+    advance(1080);
+    expect(ticks.disputed == beforeSeek + 1, "a backward seek can dispatch the same musical tick again");
+    engine.setClockTrace(nullptr, nullptr);
+    processor->setPlayHead(nullptr);
+    processor->releaseResources();
+}
+
 void testBoundedTransport(SwaraXtAudioProcessor& processor)
 {
     TestPlayHead playHead;
@@ -509,6 +559,7 @@ int main(int argc, char** argv)
     testHostMatchesOracle(processor);
     testAlignment(processor);
     testBoundedTransport(processor);
+    testLiveSwingDoesNotRepeatTick();
     processor.releaseResources();
     if (failures != 0)
     {
