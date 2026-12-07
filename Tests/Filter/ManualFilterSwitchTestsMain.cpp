@@ -235,7 +235,12 @@ struct Capture {
             if(t.replaying&&f.processed&&f.dual==t.wasDual){float raw;
                 if(f.dual){raw=t.delay[t.cursor];t.delay[t.cursor]=t.dual.process(b.postShruthiMixer[i],b.vcaTarget[i]);t.cursor=(t.cursor+1)%delaySamples;}
                 else raw=t.classic.processInstrumentSample(b.postShruthiMixer[i],b.vcaTarget[i]);
-                check(bits(raw,f.raw),"actual current mixer/CV preparation matches independent filter/FIFO replay");
+                // The optimized quiet Dual path emits positive zero. The
+                // full circuit replay can retain the flipped polarity of zero.
+                const bool silentDual = f.dual && b.analogInput[i] == 0.0f && b.vcaTarget[i] == 0.0f
+                    && raw == 0.0f && f.raw == 0.0f;
+                check(silentDual || bits(raw, f.raw),
+                      "actual current mixer/CV preparation matches independent filter/FIFO replay");
             }
             if(f.phase==0)t.replaying=false;
         }

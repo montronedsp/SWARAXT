@@ -293,7 +293,7 @@ void fixedPipeline(const Trace& t, double rate, bool dual, int fx, int factor=4,
     size_t at=0; double maxHostError=0;
     for(size_t i=0;i<t.host.size();++i) {
         const float actual=t.host[i];
-        if(fx==0 && static_cast<int>(i)<t.eventAt) { check(actual==0,"dormant pre-event output is zero"); continue; }
+        if(fx==0 && static_cast<int>(i)<t.eventAt) check(actual==0,"idle pre-event output is zero");
         while(src.size()<src.queueTargetSize() && at<expected.size()) src.push(expected[at++]*t.masterGain);
         const float y=dc.process(src.readInterpolated());
         maxHostError=std::max(maxHostError,std::abs(static_cast<double>(y)-actual));

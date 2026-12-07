@@ -104,11 +104,15 @@ void process(SwaraXtAudioProcessor& processor)
 // Only read DSP after processing has returned, with no audio worker running.
 void checkApplied(SwaraXtAudioProcessor& processor, const Selection& wanted)
 {
-    const auto& dual = processor.engineForTests().experimentalSvfDualForTests();
+    const auto& engine = processor.engineForTests();
+    // Continuous idle firmware uses the normal bounded bank transition.
+    // Six 256-frame callbacks cover the fades, preparation and SRC lookahead.
+    for (int block = 0; block < 6 && !equal(engine.appliedFilterSelectionForTests(), wanted); ++block)
+        process(processor);
+    const auto& dual = engine.experimentalSvfDualForTests();
     expect(dual.routing() == wanted.routing && dual.mode1() == wanted.mode1
-        && dual.mode2() == wanted.mode2
-        && equal(processor.engineForTests().appliedFilterSelectionForTests(), wanted),
-        "requested configuration applied by audio processing");
+        && dual.mode2() == wanted.mode2 && equal(engine.appliedFilterSelectionForTests(), wanted),
+        "requested configuration applied within the bounded bank transition");
 }
 
 void selectionMatrix()

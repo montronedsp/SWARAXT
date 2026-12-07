@@ -759,20 +759,27 @@ void sustainAndModulationPanic()
 
 void feedbackDelayIsLiveBeforePanic()
 {
+    constexpr int block = 64;
+    constexpr int holdBlocks = 128;
+    // Time knob 96 selects native CV 192, about 649 ms for one delay pass.
+    constexpr int tailBlocks = 768;
+    const auto release = juce::MidiMessage::noteOff(1, 60);
+
     Processor dry;
     applyDryLongRelease(dry, false);
-    auto dryTail = holdThenEvent(dry, 48000, 64, juce::MidiMessage::noteOff(1, 60), 0, 16, 40);
-    const float dryPeak = peakOf(dryTail.left, 20 * 64, static_cast<int>(dryTail.left.size()));
+    const auto dryTail = holdThenEvent(dry, 48000, block, release, 0, holdBlocks, tailBlocks);
+    const int drySize = static_cast<int>(dryTail.left.size());
+    const int dryEnd = lastAudible(dryTail.left, 0, drySize, kAudible);
+    expect(dryEnd >= 0 && dryEnd < drySize - block, "dry release settles within the observation");
 
     Processor feedback;
     applyDryLongRelease(feedback, false);
     setInt(feedback, swaraxt::IDs::dspFxProgram, 7);
     setInt(feedback, swaraxt::IDs::dspFxParam1, 96);
     setInt(feedback, swaraxt::IDs::dspFxParam2, 63);
-    auto tail = holdThenEvent(feedback, 48000, 64, juce::MidiMessage::noteOff(1, 60), 0, 16, 40);
-    const float fbPeak = peakOf(tail.left, 20 * 64, static_cast<int>(tail.left.size()));
-    expect(fbPeak > kAudible, "delay feedback is still sounding after the voice releases");
-    expect(fbPeak > dryPeak + kAudible, "feedback tail exceeds the dry release");
+    const auto tail = holdThenEvent(feedback, 48000, block, release, 0, holdBlocks, tailBlocks);
+    const float afterDryPeak = peakOf(tail.left, dryEnd + 1, static_cast<int>(tail.left.size()));
+    expect(afterDryPeak > kAudible, "feedback remains audible after the matched dry release settles");
 }
 
 void looperSurvivesPanic()
