@@ -300,7 +300,9 @@ std::vector<float> partition(double rate,int size){
 }
 void partitionsAndDormancy(){
     for(double rate:{44100.,48000.,96000.,192000.}){const auto reference=partition(rate,1);drainMessages();for(int block:{16,32,64,128}){const auto a=partition(rate,block);check(a.size()==reference.size()&&std::memcmp(a.data(),reference.data(),a.size()*sizeof(float))==0,"event-identical manual switches are independent of host block partition");drainMessages();}}
-    auto p=std::make_unique<SwaraXtAudioProcessor>();setup(*p);p->prepareToPlay(48000,32);juce::AudioBuffer<float> b(2,32);juce::MidiBuffer m;m.ensureSize(4096);
+    auto p=std::make_unique<SwaraXtAudioProcessor>();setup(*p);
+    p->engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
+    p->prepareToPlay(48000,32);juce::AudioBuffer<float> b(2,32);juce::MidiBuffer m;m.ensureSize(4096);
     check(p->engineForTests().dormantForTests(),"dormant fixture begins genuinely asleep");
     for(bool dual:{true,false,true}){p->setExperimentalSvfEnabled(dual);p->setFilterQuality(Q::high);for(int n=0;n<4;++n)process(*p,b,m);check(p->engineForTests().dormantForTests()&&Access::phase(p->engineForTests())==0&&Access::dual(p->engineForTests())==dual,"dormant control path switches without fade or audible priming");check(peak(std::vector<float>(b.getReadPointer(0),b.getReadPointer(0)+32))==0,"dormant switch remains silent");}
     m.addEvent(juce::MidiMessage::noteOn(1,48,static_cast<juce::uint8>(110)),17);process(*p,b,m);p->setExperimentalSvfEnabled(false);
@@ -311,7 +313,7 @@ void partitionsAndDormancy(){
 }
 void requestDuringDcDrain(){
     auto p=std::make_unique<SwaraXtAudioProcessor>();auto control=std::make_unique<SwaraXtAudioProcessor>();
-    for(auto* a:{p.get(),control.get()}){setup(*a);a->prepareToPlay(48000,32);Access::dcDrain(a->engineForTests());}
+    for(auto* a:{p.get(),control.get()}){setup(*a);a->engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);a->prepareToPlay(48000,32);Access::dcDrain(a->engineForTests());}
     juce::AudioBuffer<float> x(2,32),y(2,32);juce::MidiBuffer mx,my;mx.ensureSize(4096);my.ensureSize(4096);
     p->setExperimentalSvfEnabled(true);process(*p,x,mx);process(*control,y,my);
     check(Access::phase(p->engineForTests())!=0&&p->engineForTests().debugInternalBlockCount()>0,"manual request during DC drainage resumes native switch work before dormancy");
@@ -323,7 +325,7 @@ void requestDuringDcDrain(){
 }
 void cancelledRequestDuringSrcDrain(){
     auto p=std::make_unique<SwaraXtAudioProcessor>();auto control=std::make_unique<SwaraXtAudioProcessor>();
-    for(auto* a:{p.get(),control.get()}){setup(*a);a->prepareToPlay(48000,64);Access::queuedSrcDrain(a->engineForTests());}
+    for(auto* a:{p.get(),control.get()}){setup(*a);a->engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);a->prepareToPlay(48000,64);Access::queuedSrcDrain(a->engineForTests());}
     juce::AudioBuffer<float> first(2,1),twinFirst(2,1),x(2,64),y(2,64);juce::MidiBuffer mx,my;mx.ensureSize(4096);my.ensureSize(4096);
     p->setExperimentalSvfEnabled(true);process(*p,first,mx);process(*control,twinFirst,my);
     check(bits(first.getSample(0,0),twinFirst.getSample(0,0))&&Access::phase(p->engineForTests())==0,"queued SRC output precedes native bank admission");

@@ -189,6 +189,7 @@ void delayContracts() {
     check(d.process(std::numeric_limits<float>::infinity())==0 && !d.tailActive(), "nonfinite input does not poison delay");
     check(d.process(std::numeric_limits<float>::quiet_NaN())==0 && !d.tailActive(), "NaN input becomes silence");
     auto e=std::make_unique<SwaraXtEngine>();
+    e->setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     check(!Access::delay(*e).tailActive(), "constructor initializes empty delay");
     e->prepare(48000,16); e->reset(); e->setExperimentalSvfEnabledForTests(true); Access::select(*e);
     const LatencyProbeScope probe(true);
@@ -240,6 +241,7 @@ void delayContracts() {
         // activity of a running oscillator. Only the delayed sample is audible.
         const LatencyProbeScope realCore(false);
         auto p=std::make_unique<SwaraXtAudioProcessor>(); neutral(*p);
+        p->engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
         set(*p,IDs::osc1Shape,0); set(*p,IDs::osc2Shape,0);
         p->setExperimentalSvfEnabled(true); p->prepareToPlay(48000,16);
         auto& engine=p->engineForTests();
