@@ -3,6 +3,8 @@
 #include "Engine/Filter/Circuit/Ir3109Pole.h"
 #include <array>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 
 namespace swaraxt {
 
@@ -204,6 +206,17 @@ private:
         p.lo += a.hi * b.lo + a.lo * b.hi;
         return splitSum(p.hi, p.lo);
     }
+#if defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+    static bool exactScaleOperand(double value) noexcept
+    {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        // A shift of at most 16 leaves exponents 17–2030 in the normal
+        // range. Multiplication by a positive power of two preserves signed zero.
+        const auto exponent = (bits >> 52) & 0x7ff;
+        return (bits << 1) == 0 || (exponent >= 17 && exponent <= 2030);
+    }
+#endif
     static double referenceExp2(double x) noexcept
     {
         const double n = std::nearbyint(x);
@@ -219,6 +232,15 @@ private:
             sum = addExact(sum, term);
         }
         const int scale = static_cast<int>(n);
+#if defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+        if (scale >= -16 && scale <= 16 && exactScaleOperand(sum.hi) && exactScaleOperand(sum.lo))
+        {
+            const std::uint64_t bits = static_cast<std::uint64_t>(scale + 1023) << 52;
+            double power;
+            std::memcpy(&power, &bits, sizeof power);
+            return sum.hi * power + sum.lo * power;
+        }
+#endif
         return std::ldexp(sum.hi, scale) + std::ldexp(sum.lo, scale);
     }
 #endif
