@@ -103,6 +103,14 @@ class Ir3109Pole {
     const Ir3109StageTraits& traits() const noexcept { return traits_; }
 
  private:
+    friend class Ir3109BoardCore;
+
+    void copyCutoffCoefficientsFrom(const Ir3109Pole& pole) noexcept
+    {
+        cutoffHz_ = pole.cutoffHz_;
+        tptG_ = pole.tptG_;
+    }
+
     void updateTptGain() noexcept
     {
         const double nyquistSafe = sampleRate_ * 0.45;
