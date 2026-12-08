@@ -19,7 +19,7 @@ from zipfile import ZipFile
 from common import JUCE_SHA, SOURCE, extract_zip, sha
 from desktop import Campaign, verify_binary
 
-VERSION = '1.4.0'
+VERSION = '1.4.1'
 PRODUCT = 'Swara XT'
 VST3 = Path('VST3/Swara XT.vst3')
 MODULE = VST3 / 'Contents/Resources/moduleinfo.json'
@@ -131,7 +131,7 @@ def validate():
     require(system in ('Windows', 'Linux'), 'Native Windows or Linux runner required')
     windows = system == 'Windows'
     build = SOURCE / ('build/win-release' if windows else 'build/linux-release')
-    artifacts = SOURCE / 'artifacts/final-1.4.0'
+    artifacts = SOURCE / 'artifacts/final-1.4.1'
     validation = Path(os.environ['RUNNER_TEMP']).resolve() / 'swara-package-validation'
     validation.mkdir()
     revision = os.environ['GITHUB_SHA']
@@ -193,7 +193,7 @@ def validate():
     campaign.build_vst3_validator()
     campaign.validators(installed / VST3)
     pluginval = (campaign.root / 'pluginval.log').read_text(errors='replace')
-    require(all(marker in pluginval for marker in ('Num plugins found: 1', 'Strictness level: 10', 'v1.4.0', 'SUCCESS')),
+    require(all(marker in pluginval for marker in ('Num plugins found: 1', 'Strictness level: 10', 'v1.4.1', 'SUCCESS')),
             'Incomplete pluginval result for the packaged VST3')
     validator = (campaign.root / 'validator-extensive.log').read_text(errors='replace')
     result = re.search(r'Result: (\d+) tests passed, (\d+) tests failed', validator)

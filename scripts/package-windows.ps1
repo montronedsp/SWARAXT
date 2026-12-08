@@ -16,7 +16,7 @@ $version = (Select-String -Path (Join-Path $repoRoot "CMakeLists.txt") `
 if ([string]::IsNullOrWhiteSpace($version)) {
     throw "Unable to read project version from CMakeLists.txt"
 }
-if ($version -ne "1.4.0") { throw "This release requires PROJECT_VERSION 1.4.0" }
+if ($version -ne "1.4.1") { throw "This release requires PROJECT_VERSION 1.4.1" }
 function Assert-PackageDocumentation([string]$Directory, [string]$ExpectedVersion) {
     $readmeVersion = '^Swara XT ' + [regex]::Escape($ExpectedVersion) + '\r?\n'
     $readme = Get-Content -Raw (Join-Path $Directory "README.txt")
@@ -41,7 +41,7 @@ $workspace = Join-Path $artifactsDir "windows-package"
 $stageRoot = Join-Path $workspace "Swara XT"
 $packageName = "SwaraXT-Windows-x64-v$version.zip"
 $packagePath = Join-Path $artifactsDir $packageName
-if ($packageName -ne "SwaraXT-Windows-x64-v1.4.0.zip") { throw "Invalid package filename" }
+if ($packageName -ne "SwaraXT-Windows-x64-v1.4.1.zip") { throw "Invalid package filename" }
 
 if (-not (Test-Path (Join-Path $artefacts "VST3/Swara XT.vst3"))) {
     throw "Release VST3 not found under $artefacts"
