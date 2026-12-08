@@ -109,6 +109,22 @@ struct Ir3109SolverAccess {
         board = equation.board;
         return commit(board, equation, solution.x);
     }
+    static std::array<double, 8> cutoffCoefficients(const Core& board) noexcept {
+        std::array<double, 8> result{};
+        for (size_t i = 0; i < board.poles_.size(); ++i) {
+            result[i * 2] = board.poles_[i].cutoffHz();
+            result[i * 2 + 1] = board.poles_[i].tptGain();
+        }
+        return result;
+    }
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+    static double finalFeedback(double bias, double gain, double argument) noexcept {
+        return Core::zeroControlledTanh(bias, gain, argument);
+    }
+#if !defined(_DEBUG)
+    static double windowsExp2(double exponent) noexcept { return Core::referenceExp2(exponent); }
+#endif
+#endif
     static std::array<double, 23> state(const Core& board) noexcept {
         std::array<double, 23> result{};
         size_t i = 0;
