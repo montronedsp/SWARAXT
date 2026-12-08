@@ -12,6 +12,8 @@
 #include "Engine/Filter/Circuit/Ir3109Types.h"
 
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 
 namespace swaraxt {
 
@@ -87,20 +89,20 @@ class Ir3109Pole {
  private:
     friend class Ir3109BoardCore;
 
-    template<bool Production>
+    template<bool Production, bool SolverPreview = false>
     Evaluation evaluateStage(double inputVolts, double state) const noexcept
     {
         const double diff = inputVolts - state;
-        const double shapedDiff = shapeOtaInput<Production>(diff);
+        const double shapedDiff = shapeOtaInput<Production, SolverPreview>(diff);
 
         // TPT one-pole low-pass written as an integrator receiving the OTA
         // differential signal. For small signals shapedDiff ~= diff.
         const double v = shapedDiff / (1.0 + tptG_);
         const double y = state + tptG_ * v;
         const double next = y + tptG_ * v;
-        const double out = applyLoadSoftness<Production>(y);
+        const double out = applyLoadSoftness<Production, SolverPreview>(y);
 
-        if (! std::isfinite(next) || ! std::isfinite(out))
+        if (! stageFinite<SolverPreview>(next) || ! stageFinite<SolverPreview>(out))
             return { state * 0.999, 0.0 };
         return { next, out };
     }
@@ -114,13 +116,40 @@ class Ir3109Pole {
         return bufferOut_;
     }
 
-    template<bool Production>
+    template<bool Production, bool SolverPreview = false>
     State previewStage(double inputVolts, State s) const noexcept
     {
-        const Evaluation e = evaluateStage<Production>(inputVolts, s.integrator);
+        const Evaluation e = evaluateStage<Production, SolverPreview>(inputVolts, s.integrator);
         s.integrator = clampFinite(e.nextState, -8.0, 8.0);
-        s.output = clampFinite(applySlewTo(e.output, s.output), -8.0, 8.0);
+        s.output = clampStageFinite<SolverPreview>(applySlewTo(e.output, s.output), -8.0, 8.0);
         return s;
+    }
+
+    template<bool SolverPreview>
+    static bool stageFinite(double value) noexcept
+    {
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+        if constexpr (SolverPreview)
+        {
+            // Inline the binary64 classification in the repeatedly executed
+            // solver preview. Integer inspection also preserves FP status.
+            std::uint64_t bits;
+            std::memcpy(&bits, &value, sizeof bits);
+            return ((bits >> 52) & 0x7ffu) != 0x7ffu;
+        }
+        else
+#endif
+        {
+            return std::isfinite(value);
+        }
+    }
+
+    template<bool SolverPreview>
+    static double clampStageFinite(double value, double lo, double hi) noexcept
+    {
+        if (! stageFinite<SolverPreview>(value))
+            return 0.0;
+        return value < lo ? lo : (value > hi ? hi : value);
     }
 
     void copyCutoffCoefficientsFrom(const Ir3109Pole& pole) noexcept
@@ -138,7 +167,7 @@ class Ir3109Pole {
             tptG_ = 1.0e-6;
     }
 
-    template<bool Production>
+    template<bool Production, bool SolverPreview = false>
     double shapeOtaInput(double diffVolts) const noexcept
     {
         // Production uses unit softness and a fixed, normal attenuation.
@@ -147,10 +176,10 @@ class Ir3109Pole {
         const double differential = diffVolts * attenuation;
         const double pairCurrent = std::tanh(differential / (2.0 * kOtaThermalVoltageVolts));
         const double equivalentVolts = pairCurrent * (2.0 * kOtaThermalVoltageVolts) / attenuation;
-        return clampFinite(equivalentVolts, -8.0, 8.0);
+        return clampStageFinite<SolverPreview>(equivalentVolts, -8.0, 8.0);
     }
 
-    template<bool Production>
+    template<bool Production, bool SolverPreview = false>
     double applyLoadSoftness(double signal) const noexcept
     {
         if constexpr (! Production)
@@ -164,7 +193,7 @@ class Ir3109Pole {
                 return clampFinite(y, -8.0, 8.0);
             }
         }
-        return clampFinite(signal * traits_.bufferGain, -5.0, 5.0);
+        return clampStageFinite<SolverPreview>(signal * traits_.bufferGain, -5.0, 5.0);
     }
 
     void updateSlewLimit() noexcept
