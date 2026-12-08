@@ -82,22 +82,35 @@ jobs:
         shell: bash
         run: |
           SWARAXT_BUILD_DIR="$PWD/build/linux-release" \
-          SWARAXT_OUTPUT_DIR="$PWD/artifacts/final-1.4.0" \
+          SWARAXT_OUTPUT_DIR="$PWD/artifacts/final-1.4.1" \
           bash scripts/linux/package-release-local.sh
       - name: Validate the archived Linux distribution
         shell: bash
         run: >-
           xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh
           python -B scripts/ci/audit-distribution.py
-          > artifacts/final-1.4.0/verified-distribution.json
+          > artifacts/final-1.4.1/verified-distribution.json
+      - name: Verify the Linux installer and upgrade the published 1.4.0 package
+        shell: bash
+        run: |
+          previous="$RUNNER_TEMP/SwaraXT-Linux-x86_64-v1.4.0.tar.gz"
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$previous" \
+            https://github.com/montronedsp/SWARAXT/releases/download/v1.4.0/SwaraXT-Linux-x86_64-v1.4.0.tar.gz
+          printf '%s  %s\n' d701099d7498703f3d932affcce03af72e8a16f547d287958da1b2be4bd5d97f "$previous" | sha256sum --check
+          export TMPDIR="$RUNNER_TEMP/swara-installer-evidence"
+          mkdir -p "$TMPDIR"
+          python -B Tests/Install/LinuxInstallerContracts.py scripts/install-linux.sh \
+            --upgrade "$previous" artifacts/final-1.4.1/SwaraXT-Linux-x86_64-v1.4.1.tar.gz \
+            > artifacts/final-1.4.1/installer-verification.json
       - name: Upload Linux package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: linux-package-${{ inputs.source_sha }}
           path: |
-            artifacts/final-1.4.0/SwaraXT-Linux-x86_64-v1.4.0.tar.gz
-            artifacts/final-1.4.0/checksums-v1.4.0.txt
-            artifacts/final-1.4.0/verified-distribution.json
+            artifacts/final-1.4.1/SwaraXT-Linux-x86_64-v1.4.1.tar.gz
+            artifacts/final-1.4.1/checksums-v1.4.1.txt
+            artifacts/final-1.4.1/verified-distribution.json
+            artifacts/final-1.4.1/installer-verification.json
           if-no-files-found: error
           retention-days: 30
       - name: Retain package validation logs
@@ -108,5 +121,7 @@ jobs:
           path: |
             ${{ runner.temp }}/swara-package-validation/qualification/*.log
             ${{ runner.temp }}/swara-package-validation/qualification/report.json
+            ${{ runner.temp }}/swara-installer-evidence/*/*/*.log
+            artifacts/final-1.4.1/installer-verification.json
           if-no-files-found: ignore
           retention-days: 30
