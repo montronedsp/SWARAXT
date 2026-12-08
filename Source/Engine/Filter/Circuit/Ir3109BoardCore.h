@@ -151,7 +151,7 @@ public:
 #endif
         for (int iteration = 0; iteration < iterations && biasCurrent > 0; ++iteration) {
             double predicted = .68 * mixer + feedback(estimate); // R35/R33
-            for (auto& pole : poles_) predicted = pole.previewStage<true>(predicted, pole.snapshot()).output;
+            for (auto& pole : poles_) predicted = pole.previewStage<true, true>(predicted, pole.snapshot()).output;
             const double residual = predicted - estimate;
             estimate += .72 * residual;
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
