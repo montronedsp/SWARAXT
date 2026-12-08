@@ -62,37 +62,19 @@ class Ir3109Pole {
 
     Evaluation evaluateFromState(double inputVolts, double state) const noexcept
     {
-        const double diff = inputVolts - state;
-        const double shapedDiff = shapeOtaInput(diff);
-
-        // TPT one-pole low-pass written as an integrator receiving the OTA
-        // differential signal. For small signals shapedDiff ~= diff.
-        const double v = shapedDiff / (1.0 + tptG_);
-        const double y = state + tptG_ * v;
-        const double next = y + tptG_ * v;
-        const double out = applyLoadSoftness(y);
-
-        if (! std::isfinite(next) || ! std::isfinite(out))
-            return { state * 0.999, 0.0 };
-        return { next, out };
+        return evaluateStage<false>(inputVolts, state);
     }
 
     double process(double inputVolts) noexcept
     {
-        const State next = preview(inputVolts, snapshot());
-        state_ = next.integrator;
-        bufferOut_ = next.output;
-        return bufferOut_;
+        return processStage<false>(inputVolts);
     }
 
     State snapshot() const noexcept { return { state_, bufferOut_ }; }
 
     State preview(double inputVolts, State s) const noexcept
     {
-        const Evaluation e = evaluateFromState(inputVolts, s.integrator);
-        s.integrator = clampFinite(e.nextState, -8.0, 8.0);
-        s.output = clampFinite(applySlewTo(e.output, s.output), -8.0, 8.0);
-        return s;
+        return previewStage<false>(inputVolts, s);
     }
 
     double output() const noexcept { return bufferOut_; }
@@ -104,6 +86,42 @@ class Ir3109Pole {
 
  private:
     friend class Ir3109BoardCore;
+
+    template<bool Production>
+    Evaluation evaluateStage(double inputVolts, double state) const noexcept
+    {
+        const double diff = inputVolts - state;
+        const double shapedDiff = shapeOtaInput<Production>(diff);
+
+        // TPT one-pole low-pass written as an integrator receiving the OTA
+        // differential signal. For small signals shapedDiff ~= diff.
+        const double v = shapedDiff / (1.0 + tptG_);
+        const double y = state + tptG_ * v;
+        const double next = y + tptG_ * v;
+        const double out = applyLoadSoftness<Production>(y);
+
+        if (! std::isfinite(next) || ! std::isfinite(out))
+            return { state * 0.999, 0.0 };
+        return { next, out };
+    }
+
+    template<bool Production>
+    double processStage(double inputVolts) noexcept
+    {
+        const State next = previewStage<Production>(inputVolts, snapshot());
+        state_ = next.integrator;
+        bufferOut_ = next.output;
+        return bufferOut_;
+    }
+
+    template<bool Production>
+    State previewStage(double inputVolts, State s) const noexcept
+    {
+        const Evaluation e = evaluateStage<Production>(inputVolts, s.integrator);
+        s.integrator = clampFinite(e.nextState, -8.0, 8.0);
+        s.output = clampFinite(applySlewTo(e.output, s.output), -8.0, 8.0);
+        return s;
+    }
 
     void copyCutoffCoefficientsFrom(const Ir3109Pole& pole) noexcept
     {
@@ -120,26 +138,33 @@ class Ir3109Pole {
             tptG_ = 1.0e-6;
     }
 
+    template<bool Production>
     double shapeOtaInput(double diffVolts) const noexcept
     {
-        const double attenuation = traits_.differentialInputAttenuation
-                                 / clampFinite(traits_.saturationSoftness, 0.5, 2.0);
+        // Production uses unit softness and a fixed, normal attenuation.
+        const double attenuation = Production ? traits_.differentialInputAttenuation
+            : traits_.differentialInputAttenuation / clampFinite(traits_.saturationSoftness, 0.5, 2.0);
         const double differential = diffVolts * attenuation;
         const double pairCurrent = std::tanh(differential / (2.0 * kOtaThermalVoltageVolts));
         const double equivalentVolts = pairCurrent * (2.0 * kOtaThermalVoltageVolts) / attenuation;
         return clampFinite(equivalentVolts, -8.0, 8.0);
     }
 
+    template<bool Production>
     double applyLoadSoftness(double signal) const noexcept
     {
-        if (traits_.linearBufferToRails)
-            return clampFinite(signal * traits_.bufferGain, -5.0, 5.0);
-        // Passive and active loads differ only once the stage is driven hard.
-        // With no explicit load impedance, the published current limits are not
-        // converted into voltage clipping. This odd softening preserves DC.
-        const double headroom = traits_.loadTopology == LoadTopology::activeCurrentSource ? 4.25 : 3.75;
-        const double y = headroom * std::tanh((signal * traits_.bufferGain) / headroom);
-        return clampFinite(y, -8.0, 8.0);
+        if constexpr (! Production)
+        {
+            if (! traits_.linearBufferToRails)
+            {
+                // With no explicit load impedance, the published current limits are not
+                // converted into voltage clipping. This odd softening preserves DC.
+                const double headroom = traits_.loadTopology == LoadTopology::activeCurrentSource ? 4.25 : 3.75;
+                const double y = headroom * std::tanh((signal * traits_.bufferGain) / headroom);
+                return clampFinite(y, -8.0, 8.0);
+            }
+        }
+        return clampFinite(signal * traits_.bufferGain, -5.0, 5.0);
     }
 
     void updateSlewLimit() noexcept
