@@ -143,7 +143,7 @@ public:
 #endif
         for (int iteration = 0; iteration < iterations && biasCurrent > 0; ++iteration) {
             double predicted = .68 * mixer + feedback(estimate); // R35/R33
-            for (auto& pole : poles_) predicted = pole.preview(predicted, pole.snapshot()).output;
+            for (auto& pole : poles_) predicted = pole.previewStage<true>(predicted, pole.snapshot()).output;
             const double residual = predicted - estimate;
             estimate += .72 * residual;
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
@@ -154,7 +154,7 @@ public:
             if (std::abs(residual) < 1.e-9) break;
         }
         double filtered = .68 * mixer + feedback(estimate);
-        for (auto& pole : poles_) filtered = pole.process(filtered);
+        for (auto& pole : poles_) filtered = pole.processStage<true>(filtered);
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
         solverTrace_.estimate = estimate;
         solverTrace_.filtered = filtered;
