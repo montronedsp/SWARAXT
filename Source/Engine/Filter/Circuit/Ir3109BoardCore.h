@@ -121,7 +121,11 @@ public:
         advanceControlSample();
         if (cutoffCv_ != lastCutoffCv_) {
             const auto hz = cutoffHzFromCv(cutoffCv_);
-            for (auto& pole : poles_) pole.setCutoffHz(hz);
+            // The board prepares all four poles at the same rate and uses unity frequency scaling.
+            auto& first = poles_.front();
+            first.setCutoffHz(hz);
+            for (auto pole = poles_.begin() + 1; pole != poles_.end(); ++pole)
+                pole->copyCutoffCoefficientsFrom(first);
             lastCutoffCv_ = cutoffCv_;
         }
         // The input and output op-amp inversions cancel at the output jack.
