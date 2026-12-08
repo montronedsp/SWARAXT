@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+#include <xmmintrin.h>
+#endif
 
 namespace swaraxt {
 
@@ -135,9 +138,12 @@ public:
         const double mixer = inputPole_.low(inputAc_.high(static_cast<double>(input) * kSourceVoltsPerUnit));
         const double compensation = compensationAc_.high(mixer) * kCompensationDivider;
         const double biasCurrent = resonanceCv_ / 33000; // R24 ideal servo, Q2
-        const auto feedback = [&](double output) noexcept {
+        const auto feedbackArgument = [&](double output) noexcept {
             const double differential = compensation - sharedAc_.previewHigh(output) * kFeedbackDivider;
-            return 68000 * biasCurrent * std::tanh(differential / (2 * kOtaThermalVoltageVolts));
+            return differential / (2 * kOtaThermalVoltageVolts);
+        };
+        const auto feedback = [&](double output) noexcept {
+            return 68000 * biasCurrent * std::tanh(feedbackArgument(output));
         };
         double estimate = poles_[3].output();
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
@@ -155,7 +161,12 @@ public:
 #endif
             if (std::abs(residual) < 1.e-9) break;
         }
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+        double filtered = .68 * mixer + zeroControlledTanh(biasCurrent, 68000 * biasCurrent,
+            feedbackArgument(estimate));
+#else
         double filtered = .68 * mixer + feedback(estimate);
+#endif
         for (auto& pole : poles_) filtered = pole.processStage<true>(filtered);
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
         solverTrace_.estimate = estimate;
@@ -175,6 +186,33 @@ public:
         return static_cast<float>(lastOutput_);
     }
 private:
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+    static double zeroControlledTanh(double control, double gain, double argument) noexcept
+    {
+        std::uint64_t controlBits = 0;
+        std::memcpy(&controlBits, &control, sizeof controlBits);
+        if ((controlBits << 1) == 0)
+        {
+            std::uint64_t argumentBits = 0;
+            std::memcpy(&argumentBits, &argument, sizeof argumentBits);
+            const auto absBits = argumentBits & 0x7fffffffffffffffull;
+            // Keep the CRT for non-finite inputs, subnormals, and arguments
+            // whose tanh can round into the subnormal range. A finite normal
+            // result can only add inexact. Skip it only when inexact is
+            // already sticky and all exceptions are masked.
+            const bool normalResult = absBits >= 0x0020000000000000ull
+                && absBits < 0x7ff0000000000000ull;
+            if (absBits == 0 || (normalResult && (_mm_getcsr() & 0x1fa0u) == 0x1fa0u))
+            {
+                const std::uint64_t sign = (controlBits ^ argumentBits) & 0x8000000000000000ull;
+                double zero;
+                std::memcpy(&zero, &sign, sizeof zero);
+                return zero;
+            }
+        }
+        return gain * std::tanh(argument);
+    }
+#endif
     void advanceControlSample() noexcept {
         cutoffCv_ += cutoffAlpha_ * (cutoffTarget_ - cutoffCv_);
         resonanceCv_ += resonanceAlpha_ * (resonanceTarget_ - resonanceCv_);
