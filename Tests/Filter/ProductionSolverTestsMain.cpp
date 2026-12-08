@@ -1,5 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Ir3109SolverReference.h"
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -27,6 +28,85 @@ double quantile(std::vector<double> values, double fraction) {
     return values[index];
 }
 #if SWARAXT_IR3109_SOLVER_TRACE
+void cutoffCoefficientContracts() {
+    Core board;
+    for (double rate : {2.0 * native, 4.0 * native, 192000.0}) {
+        board.prepare(rate);
+        for (double cv : {0.0, .125, 2.5, 5.0}) {
+            board.setTargets(1000, .5, 1, cv);
+            for (int step = 0; step < 16; ++step) {
+                const auto independent = Access::prepare(board, .25f);
+                board.process(.25f, 4);
+                const auto expected = Access::cutoffCoefficients(independent.board);
+                const auto actual = Access::cutoffCoefficients(board);
+                check(std::equal(actual.begin(), actual.end(), expected.begin(), exact),
+                      "shared board coefficients match four independent pole preparations");
+            }
+        }
+        board.reset();
+    }
+
+    auto traits = swaraxt::kPassiveStage1Traits;
+    swaraxt::Ir3109Pole first(traits);
+    traits.frequencyScale = 1.5;
+    swaraxt::Ir3109Pole second(traits);
+    first.setSampleRate(48000);
+    second.setSampleRate(96000);
+    first.setCutoffHz(1200);
+    second.setCutoffHz(1200);
+    check(exact(first.cutoffHz(), 1200) && exact(second.cutoffHz(), 1800)
+          && exact(first.tptGain(), std::tan(swaraxt::kPi * 1200 / 48000))
+          && exact(second.tptGain(), std::tan(swaraxt::kPi * 1800 / 96000)),
+          "generic poles keep their independent sample rates and cutoff scaling");
+    const auto recovered = second.preview(0.25, {std::numeric_limits<double>::quiet_NaN(), 0.0});
+    check(exact(recovered.integrator, 0) && exact(recovered.output, 0),
+          "generic pole preview retains nonfinite next-integrator recovery");
+}
+
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+void windowsMathContracts() {
+#if !defined(_DEBUG)
+    // Exact integer powers cover the guarded range and both sides of its fallback.
+    for (int exponent : {-17, -16, -1, 0, 1, 16, 17}) {
+        const volatile double input = static_cast<double>(exponent);
+        check(exact(Access::windowsExp2(input), std::ldexp(1.0, exponent)),
+              "Windows cutoff exponential retains exact integer scaling and fallback");
+    }
+#endif
+    const auto originalFlags = _mm_getcsr();
+    const int originalError = errno;
+    const auto least = std::numeric_limits<double>::denorm_min();
+    const auto inf = std::numeric_limits<double>::infinity();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    const auto compare = [&](unsigned mode, double bias, double argument) {
+        const volatile double input = argument;
+        const volatile double gain = 68000 * bias;
+        _mm_setcsr(mode);
+        errno = 123;
+        const volatile double expected = gain * std::tanh(input);
+        const auto expectedFlags = _mm_getcsr();
+        const int expectedError = errno;
+        _mm_setcsr(mode);
+        errno = 123;
+        const volatile double actual = Access::finalFeedback(bias, gain, input);
+        const auto actualFlags = _mm_getcsr();
+        const int actualError = errno;
+        _mm_setcsr(originalFlags);
+        errno = originalError;
+        check(exact(actual, expected) && actualFlags == expectedFlags && actualError == expectedError,
+              "final feedback agrees with the original nonlinear call, zero sign and floating-point status");
+    };
+    for (unsigned rounding : {0u, 0x2000u, 0x4000u, 0x6000u})
+        for (unsigned flush : {0u, 0x40u, 0x8000u, 0x8040u})
+            for (unsigned status : {0u, 0x20u})
+                for (double bias : {0.0, -0.0, least, .03125})
+                    for (double argument : {0.0, -0.0, least, -least, .25, -.25, inf, -inf, nan})
+                        compare(0x1f80u | rounding | flush | status, bias, argument);
+    compare(0, -0.0, -0.0);
+    compare(0x1f20u, 0.0, -.25);
+}
+#endif
+
 enum class Wave { impulse, step, sine, saw, square, noise, twoTone, release, silence };
 const char* waveName(Wave wave) {
     const char* names[] {"impulse", "step", "sine", "saw", "square", "noise", "two-tone", "release", "silence"};
@@ -324,6 +404,10 @@ void benchmark() {
 }
 int main(int argc, char** argv) {
 #if SWARAXT_IR3109_SOLVER_TRACE
+    cutoffCoefficientContracts();
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+    windowsMathContracts();
+#endif
     const bool measure = argc > 1;
     const std::string prefix = measure ? argv[1] : "";
     const std::string mode = argc > 2 ? argv[2] : "";
