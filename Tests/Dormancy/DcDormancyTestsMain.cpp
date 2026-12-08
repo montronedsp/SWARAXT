@@ -189,6 +189,7 @@ bool testDormancyAtRate(double sampleRate)
 {
     constexpr int blockSize = 64;
     SwaraXtAudioProcessor processor;
+    processor.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     configureFastEnvelope(processor);
     processor.prepareToPlay(sampleRate, blockSize);
     auto& engine = processor.engineForTests();
@@ -433,6 +434,7 @@ void testNaturalDormancyContinuityAndLongIdle()
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 64;
     SwaraXtAudioProcessor processor;
+    processor.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     configureFastEnvelope(processor);
     processor.prepareToPlay(sampleRate, blockSize);
     auto& engine = processor.engineForTests();
@@ -484,6 +486,7 @@ void testWakeDuringOutputTail()
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 1;
     SwaraXtAudioProcessor processor;
+    processor.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     configureFastEnvelope(processor);
     // Hardware can finish the host DC drain in a single sample. Wake during
     // its preceding FIR tail, independently of host buffer partitioning.

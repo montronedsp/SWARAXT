@@ -3,7 +3,7 @@
 ## Linux
 
 The authenticated package is
-`native-current-27d74bcc27caeacdfbb8044f01abd0256a6ab3ce43ead532192bdacb1ecf0176.json`.
+`native-current-be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d2485264.json`.
 Its SHA-256 and policy `linux-current-phase3-v2` are pinned independently in
 `scripts/ci/current_reference.py`. Acquisition copies approved data; it never
 executes a candidate to generate expected audio. Checksums alone cannot approve
@@ -43,7 +43,7 @@ pre-FW-VCA v03 admission. The older Paper/Eagle tables remain sealed under
 ## Windows
 
 The authenticated package is
-`windows-current-c6e71ddafea080125b89e1775f39b29355764f159a113b8dfc7cc2c5415cea18.json`,
+`windows-current-94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3.json`,
 pinned in `scripts/ci/windows_current_reference.py`, scope `full-native-66`.
 Compiler admission and JUCE identity remain separate from audio acceptance.
 
@@ -53,7 +53,7 @@ Historical packages (`native-current-4864fa1b…`, `…505aef6c…`, `…651826b
 
 ## Closed-VCA reconciliation
 
-The current packages admit the Original renderer fingerprints from main
+The preceding packages admitted the Original renderer fingerprints from main
 `5114540eef538453aea10a7162d5543c894a9835`. The matched Windows x64 Release
 comparison used MSVC 19.44.35222, JUCE 9.0.1 and the same seven audio fixtures at
 v1.4.0, main and candidate `ecf81f5c27149f47b5499901ab7497567bd57b7b`.
@@ -74,6 +74,22 @@ provenance.
 The existing four Linux GCC and Clang Release/Debug outputs corroborate the
 Classic/DC and Dual values. Hosted Linux integrated FX must still corroborate
 the independently observed main values.
+
+## Variant D and R02 reconciliation
+
+The native GCC, Clang and MSVC comparison reproduced all 66 sealed historical
+fingerprints and matched them again with the historical converter and lifecycle
+on the R02 source. Only the switch to Variant D changes fingerprints in this
+scope. Seven Classic, 21 integrated FX and six Dual cases change. All 30 host
+SRC cases are unchanged. The former, full-continuous and optimized R02
+lifecycles agree on all 66 Variant D cases. All three native production captures
+pass the independent assertions. The Original renderer remains the sealed
+reference renderer. The separate 48-scene audition comparison covers Original
+and HD.
+
+The preceding Linux and Windows packages remain available by their original
+digests. The [native comparison run](https://github.com/montronedsp/SWARAXT/actions/runs/47919830526)
+retains compiler identities, exact source trees and diagnostic evidence.
 
 ## Trust boundary
 

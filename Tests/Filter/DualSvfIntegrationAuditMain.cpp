@@ -189,6 +189,7 @@ void delayContracts() {
     check(d.process(std::numeric_limits<float>::infinity())==0 && !d.tailActive(), "nonfinite input does not poison delay");
     check(d.process(std::numeric_limits<float>::quiet_NaN())==0 && !d.tailActive(), "NaN input becomes silence");
     auto e=std::make_unique<SwaraXtEngine>();
+    e->setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     check(!Access::delay(*e).tailActive(), "constructor initializes empty delay");
     e->prepare(48000,16); e->reset(); e->setExperimentalSvfEnabledForTests(true); Access::select(*e);
     const LatencyProbeScope probe(true);
@@ -240,6 +241,7 @@ void delayContracts() {
         // activity of a running oscillator. Only the delayed sample is audible.
         const LatencyProbeScope realCore(false);
         auto p=std::make_unique<SwaraXtAudioProcessor>(); neutral(*p);
+        p->engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
         set(*p,IDs::osc1Shape,0); set(*p,IDs::osc2Shape,0);
         p->setExperimentalSvfEnabled(true); p->prepareToPlay(48000,16);
         auto& engine=p->engineForTests();
@@ -291,7 +293,7 @@ void fixedPipeline(const Trace& t, double rate, bool dual, int fx, int factor=4,
     size_t at=0; double maxHostError=0;
     for(size_t i=0;i<t.host.size();++i) {
         const float actual=t.host[i];
-        if(fx==0 && static_cast<int>(i)<t.eventAt) { check(actual==0,"dormant pre-event output is zero"); continue; }
+        if(fx==0 && static_cast<int>(i)<t.eventAt) check(actual==0,"idle pre-event output is zero");
         while(src.size()<src.queueTargetSize() && at<expected.size()) src.push(expected[at++]*t.masterGain);
         const float y=dc.process(src.readInterpolated());
         maxHostError=std::max(maxHostError,std::abs(static_cast<double>(y)-actual));

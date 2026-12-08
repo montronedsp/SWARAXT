@@ -12,7 +12,7 @@ import windows_reference_policy as paths
 from current_reference import historical_hd_layout
 
 POLICY = 'windows-current-msvc-v1'
-PACKAGE_SHA256 = 'c6e71ddafea080125b89e1775f39b29355764f159a113b8dfc7cc2c5415cea18'
+PACKAGE_SHA256 = '94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3'
 PACKAGE_FILE = 'Tests/References/windows-current-' + PACKAGE_SHA256 + '.json'
 # Admitted for fresh qualification, not a claim of native audio acceptance.
 # Verified by hosted run 43994991391 (ImageVersion 20261112.366.7).

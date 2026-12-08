@@ -242,17 +242,27 @@ class WindowsAuditFixtureAuthentication(unittest.TestCase):
             root = Path(directory)
             target = root / patch
             target.parent.mkdir(parents=True)
-            target.write_bytes((source / patch).read_bytes().replace(
-                b'juce::jlimit(1, 4,', b'juce::jlimit(0, 4,'))
+            patch_bytes = (source / patch).read_bytes()
+            changed_patch = patch_bytes.replace(b'juce::jlimit(1, 4,', b'juce::jlimit(0, 4,')
+            self.assertNotEqual(changed_patch, patch_bytes)
+            target.write_bytes(changed_patch)
             with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
                 authority.checked_fixture(root, patch, package['fixtures'][patch])
             contract_path = root / contract
             contract_path.parent.mkdir(parents=True)
             contract_path.write_bytes((source / contract).read_bytes())
             helper_path = root / helper
-            helper_path.write_bytes((source / helper).read_bytes() + b'\n')
-            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
-                authority.checked_fixture(root, contract, package['fixtures'][contract])
+            helper_bytes = (source / helper).read_bytes()
+            helper_path.write_bytes(helper_bytes)
+            historical = authority.CURRENT_RENDER_CONTRACT_HISTORICAL_SHA256
+            self.assertEqual(authority.checked_fixture(root, contract, historical),
+                             contract_path.read_bytes())
+
+            helper_path.write_bytes(helper_bytes + b'\n')
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch: ' + helper):
+                authority.checked_fixture(root, helper, package['fixtures'][helper])
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch: ' + helper):
+                authority.checked_fixture(root, contract, historical)
 
 
 class WindowsCompilerAdmission(unittest.TestCase):
@@ -265,8 +275,8 @@ class WindowsCompilerAdmission(unittest.TestCase):
 
     def test_unknown_and_historical_hashes_rejected(self):
         import windows_current_reference as authority
-        package = authority.load_package(Path(__file__).resolve().parents[2])
-        for value in ('0' * 64, package['compiler_sha256'],
+        for value in ('0' * 64,
+                      'd66e441c8ef64b7f52553beafcbd0c53decff0b0ba4e0896a7e0671d72a198c9',
                       'fe251ef50a1545b1b0835ee17b1e785459712b38d79e45b5c1d3d28970a36619', None):
             with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, 'Unqualified Windows compiler'):
                 authority.require_compiler(value)
@@ -333,7 +343,7 @@ class WindowsCompilerAdmission(unittest.TestCase):
         self.assertNotIn('-vcvars_ver', body)
         self.assertNotIn('install.exe', body)
         package = authority.load_package(Path(__file__).resolve().parents[2])
-        self.assertEqual(package['compiler_sha256'], 'd66e441c8ef64b7f52553beafcbd0c53decff0b0ba4e0896a7e0671d72a198c9')
+        self.assertEqual(package['compiler_sha256'], 'e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226')
         self.assertEqual(sum(len(entry['cases']) for entry in package['tests'].values()), 66)
 
 

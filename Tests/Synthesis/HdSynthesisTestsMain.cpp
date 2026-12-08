@@ -676,13 +676,12 @@ void testRendererHandoff()
         // Let the existing FX lifecycle settle independently of renderer edits.
         process(capacity);
         for (int i = 0; i < 250 && !engine.dormantForTests(); ++i) process(capacity);
-        const bool initiallyDormant = engine.dormantForTests();
-        check(initiallyDormant || scene.fx != 0, "FX-off setup reaches dormancy");
+        const bool expectsSilence = scene.fx == 0 || engine.dormantForTests();
+        check(!expectsSilence || peak == 0.0f, "settled idle setup is silent");
         peak = 0.0f;
         set(*p, ids::synthesisHd, 1);
         for (int i = 0; i < 4; ++i) process(capacity);
-        check(!initiallyDormant || (engine.dormantForTests() && peak == 0.0f),
-              "renderer toggle does not wake an idle instrument");
+        check(!expectsSilence || peak == 0.0f, "renderer toggle leaves idle output silent");
         trace = {};
         midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 7);
         if (scene.op == 9)

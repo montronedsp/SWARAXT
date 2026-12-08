@@ -135,21 +135,19 @@ void runBenchmarkScenario(const char* name, bool noteOn, bool noteOff, int silen
         static_cast<unsigned long long>(profile.dormantControlBlocksAdvanced),
         static_cast<unsigned long long>(profile.dormantHostSamplesSkipped), measuredPeak);
 
-    if (! noteOn || noteOff)
-    {
-        expect(profile.nativeBlocksRendered == 0, "settled idle renders no native audio blocks");
-        expect(profile.filterSamplesProcessed == 0, "settled idle runs no filter samples");
-        expect(profile.dormantHostSamplesSkipped
-                   == static_cast<uint64_t>(kBenchmarkBlocks * kBenchmarkBlockSize),
-               "settled idle skips every host sample");
-        expect(measuredPeak == 0.0, "settled idle output is exact zero");
-    }
+    const double nativeFrames = static_cast<double>(profile.nativeBlocksRendered)
+        * swaraxt::SwaraXtEngine::kAudioBlockSize;
+    const double expectedFrames = static_cast<double>(kBenchmarkBlocks * kBenchmarkBlockSize)
+        * swaraxt::SwaraXtEngine::kInternalSampleRate / 48000.0;
+    expect(std::abs(nativeFrames - expectedFrames) <= swaraxt::SwaraXtEngine::kAudioBlockSize,
+           "production keeps the native transaction cadence during active and silent rendering");
+    expect(profile.dormantHostSamplesSkipped == 0, "production never skips a host sample by sleeping");
+    if (!noteOn)
+        expect(measuredPeak == 0.0, "fresh idle produces exact silence");
+    else if (noteOff)
+        expect(measuredPeak <= 1.e-7, "the settled release satisfies the existing DC settlement threshold");
     else
-    {
-        expect(profile.nativeBlocksRendered > 0, "held note renders native audio blocks");
-        expect(profile.filterSamplesProcessed > 0, "held note runs nonlinear filter");
         expect(measuredPeak > 0.0, "held note produces audio");
-    }
 }
 
 void testActiveRenderEquivalence()
@@ -160,7 +158,7 @@ void testActiveRenderEquivalence()
     configureFastEnvelope(continuous);
     optimized.prepareToPlay(48000.0, 129);
     continuous.prepareToPlay(48000.0, 129);
-    continuous.engineForTests().setDormancyEnabledForTests(false);
+    continuous.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::continuous);
 
     juce::AudioBuffer<float> optimizedBuffer(2, 129);
     juce::AudioBuffer<float> continuousBuffer(2, 129);
@@ -184,6 +182,7 @@ void testActiveRenderEquivalence()
 void testLifecycle(double sampleRate, int blockSize)
 {
     SwaraXtAudioProcessor processor;
+    processor.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     configureFastEnvelope(processor);
     processor.prepareToPlay(sampleRate, blockSize);
     auto& engine = processor.engineForTests();
@@ -277,6 +276,7 @@ void testLongIdleAndAudioSourcePolicy()
     juce::MidiBuffer midi;
 
     SwaraXtAudioProcessor longIdle;
+    longIdle.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
     configureFastEnvelope(longIdle);
     longIdle.prepareToPlay(sampleRate, blockSize);
     juce::AudioBuffer<float> buffer(2, blockSize);

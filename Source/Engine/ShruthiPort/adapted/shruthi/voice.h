@@ -106,7 +106,7 @@ class Voice {
 #endif
   }
   void setSilentOscillatorAdvancement(bool enabled) noexcept {
-#if (defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS) || defined(SWARAXT_LIFECYCLE_RESEARCH_PLUGIN)
+#if SWARAXT_USE_AVRLIB_HD_VOICE
     hd_voice_.setSilentOscillatorAdvancement(enabled);
 #else
     (void)enabled;

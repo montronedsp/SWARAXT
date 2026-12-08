@@ -1,0 +1,440 @@
+{
+  "compiler_sha256": "e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226",
+  "fixtures": {
+    "Source/Engine/PatchBridge.cpp": "c6b8c73388fd1528ade8b710bf04e88ccf88463e31093f44fb93800f623e3505",
+    "Source/Plugin/ShruthiFactoryPresets.cpp": "e28f18cc0dc6661470ef71b8a690139b6732074747b8d959bbbf18941088215d",
+    "Source/Plugin/SwaraXtParameterLayout.cpp": "ab614c6e86e37024cf6e35338baebecc1ccc049f23a0919236d214cf8168e13f",
+    "Tests/AudioRegression/AudioRegressionTestsMain.cpp": "eb9c8b925cfdee8cba18a4f3e654a1201eff4e9e0eda6fa0e244da45b11893af",
+    "Tests/Filter/DualSvfCurrentLinuxGoldens.h": "283ddc97c90609a7dd57641cbf050a08ff07acd3af4f2dab6f600f85fd338cc2",
+    "Tests/Filter/DualSvfCurrentWindowsTimingGoldens.h": "ee977de6fd86c676fd8f00c230059e3e7da04f61ad9dd29f226be1eaa59f4bb6",
+    "Tests/Filter/DualSvfHeadlessTestsMain.cpp": "a035226e4ba2e62f8533af1a0107f462724ac9fd38135510ffa74c0ec96097a5",
+    "Tests/Filter/DualSvfIntegrationAuditMain.cpp": "7df574582c950eaba8f5c84b2f658d86cad615a42c8a0c756f1b8ca0111aeac6",
+    "Tests/Filter/DualSvfSection2Goldens.h": "02ccf4fd24c54a5ccbc9b7afb7f6ee7578bde100dd586884ed237a4f0ea4ab5e",
+    "Tests/Filter/DualSvfSection2TestsMain.cpp": "28a786a37a34d217d740309cde643c99d43c124ced8aae68fd0133c8e2e36b93",
+    "Tests/Filter/DualSvfV03Goldens.h": "d6076ce9abd1df588a337cb565b0cd36242722b1a6764b53d5c9ba3e50f9efed",
+    "Tests/Filter/DualSvfWindowsHeadlessTestsMain.cpp": "fad44c15b2855088a17eb693ec3064bea9e89c66e65a24c5c484fe24594d5ec6",
+    "Tests/Parity/CurrentAudioGoldens.h": "43ecf4da3847a383e1cbbaaafc79b477012d87f0aa994af00313485b486a600d",
+    "Tests/Parity/DspFxIntegratedExactParityTestsMain.cpp": "4a211890fe7bcaafebc2595b61863dcb5ea35b3430ca358ad77680ae8a48ea6b",
+    "Tests/Parity/HostSrcExactParityTestsMain.cpp": "455a164544acc91934d6f02add0c229a6b1d9f8213701db4323fbd8695928178",
+    "Tests/Parity/SelectedAudioGoldens.h": "13d1b7f3534fde6efc11c978235333b225f0da794f11447eb4722e1e2f4b4147",
+    "Tests/References/DualSvfCurrentLinuxProvenance.json": "4e0baf9424a629d1bcdb37923ff78f932858088ab5d2566d97a8e28540ce73a1",
+    "Tests/References/DualSvfCurrentWindowsTimingProvenance.json": "a6b2893d12c0954ee8cf594a1296a2c886e426d4f7eccc3945eeaeca0d368b28",
+    "Tests/References/DualSvfV03WindowsProvenance.json": "9821c7819784f8de19ae2b18fd8cc2b9c6ec4aff43ea673ed2698ce8f3f6cf2c",
+    "Tests/Support/CurrentRenderContract.h": "d535b59cbbf7673b62e226f8ce098e27002cf207d3da194addeaa591f48faa39",
+    "Tests/Support/TestEnvironment.h": "4be3b0cadcad578a8b8413de4bed27cee3f8fca2c321311c506597cdf278968c"
+  },
+  "migration": {
+    "classic_fx_off_evidence_commit": "3048e172ff35707dd6907cae737b663c42a25455",
+    "dual_case_count": 6,
+    "from_package_sha256": "c6e71ddafea080125b89e1775f39b29355764f159a113b8dfc7cc2c5415cea18",
+    "fw_vca_original": {
+      "changed_cases": {
+        "SwaraXTAudioParityTests": [
+          "Test A basic saw",
+          "Test B basic square",
+          "Test C two oscillators",
+          "Test D noise only",
+          "Test F filter low resonance",
+          "Test G filter high resonance",
+          "Test I normal envelope"
+        ],
+        "SwaraXTDspFxIntegratedExactParityTests": [
+          "combNegative_default",
+          "combPositive_default",
+          "crushDelayDub_default",
+          "crushDelayFeedback_default",
+          "crush_default",
+          "delay12_default",
+          "delay16_default",
+          "delay3_16_default",
+          "delay8_default",
+          "delayDub_default",
+          "delayFeedback_cv2max",
+          "delayFeedback_default",
+          "delay_default",
+          "distortion_cv1max",
+          "distortion_cv1min",
+          "distortion_default",
+          "looper_default",
+          "looper_replay",
+          "off_default",
+          "pitch_default",
+          "ringMod_default"
+        ],
+        "SwaraXTDualSvfHeadlessTests": [
+          "DualIndependent_v03_Cut40_Res32",
+          "DualIndependent_v03_Cut90_Res32",
+          "DualIndependent_v03_Cut90_Res63",
+          "DualRelative_v03_Center64",
+          "DualRelative_v03_Minus12",
+          "DualRelative_v03_Plus12"
+        ]
+      },
+      "previous_package_sha256": "2b82a6f6abb197636dec3c748ae378bf5a2f6781f2cfcb0f51e76b1fe19e71f1"
+    },
+    "variant_d": {
+      "changed_cases": {
+        "SwaraXTAudioParityTests": [
+          "Test A basic saw",
+          "Test B basic square",
+          "Test C two oscillators",
+          "Test D noise only",
+          "Test F filter low resonance",
+          "Test G filter high resonance",
+          "Test I normal envelope"
+        ],
+        "SwaraXTDspFxIntegratedExactParityTests": [
+          "combNegative_default",
+          "combPositive_default",
+          "crushDelayDub_default",
+          "crushDelayFeedback_default",
+          "crush_default",
+          "delay12_default",
+          "delay16_default",
+          "delay3_16_default",
+          "delay8_default",
+          "delayDub_default",
+          "delayFeedback_cv2max",
+          "delayFeedback_default",
+          "delay_default",
+          "distortion_cv1max",
+          "distortion_cv1min",
+          "distortion_default",
+          "looper_default",
+          "looper_replay",
+          "off_default",
+          "pitch_default",
+          "ringMod_default"
+        ],
+        "SwaraXTDualSvfHeadlessTests": [
+          "DualIndependent_v03_Cut40_Res32",
+          "DualIndependent_v03_Cut90_Res32",
+          "DualIndependent_v03_Cut90_Res63",
+          "DualRelative_v03_Center64",
+          "DualRelative_v03_Minus12",
+          "DualRelative_v03_Plus12"
+        ]
+      },
+      "r02_B_to_C_changes": 0,
+      "r02_C_to_D_changes": 0
+    }
+  },
+  "notes": [
+    "Dual headless reduced from Paper/Eagle 12 to one v03 row per stimulus (6). Historical Paper/Eagle fixtures remain sealed by content under DualSvfCurrent* headers.",
+    "Classic AudioParity cases updated to FX-Off host-blocker bypass hashes from 3048e172ff35707dd6907cae737b663c42a25455. Blocked-output hashes remain in kClassicHostDcBlocked for ClassicDcDifferentialTests.",
+    "FW-VCA values replace only verified changed cases. The preceding content-addressed package and the v1.4.0 tag retain the original evidence.",
+    "Native MSVC A/B/C/D comparison records 34 Variant D changes and no R02 changes in this scope."
+  ],
+  "policy": "windows-current-msvc-v1",
+  "qualification": {
+    "authority_matches": 66,
+    "cases": 66,
+    "compilers": {
+      "msvc": {
+        "binary_sha256": "e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226",
+        "comparison_sha256": "5f80e0eff794fcaf1b6bceef92c71e07c4938973c6c6bf2b45a7b700b6817c46",
+        "version": "Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35230 for x64"
+      }
+    },
+    "full_gate": "Separate qualification required",
+    "platform": "Windows x86_64 Release",
+    "previous_authority_sha": "5114540eef538453aea10a7162d5543c894a9835",
+    "reference_fixture_sha": "a040d72e590b0f04ecc0662b256065b4aa57269a",
+    "reference_juce_sha": "e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8",
+    "reference_source_sha": "5e40b12c845ff13910ca9ff3d122a6706a1840ab",
+    "reproduced_A_to_B_changes": 34,
+    "reproduced_B_to_C_changes": 0,
+    "reproduced_C_to_D_changes": 0,
+    "workflow_run": "https://github.com/montronedsp/SWARAXT/actions/runs/47919830526"
+  },
+  "reference_juce_sha": "e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8",
+  "reference_source_sha": "5e40b12c845ff13910ca9ff3d122a6706a1840ab",
+  "schema": 1,
+  "scope": "full-native-66",
+  "tests": {
+    "SwaraXTAudioParityTests": {
+      "cases": {
+        "Test A basic saw": [
+          44100,
+          "098324fc0531b9f2"
+        ],
+        "Test B basic square": [
+          44100,
+          "e6eae6b7f66096e1"
+        ],
+        "Test C two oscillators": [
+          44100,
+          "5d799146476175e9"
+        ],
+        "Test D noise only": [
+          44100,
+          "bc608dcf33fd1753"
+        ],
+        "Test F filter low resonance": [
+          44100,
+          "fbfafb939630398c"
+        ],
+        "Test G filter high resonance": [
+          44100,
+          "e2deb3e0b8c44d33"
+        ],
+        "Test I normal envelope": [
+          44100,
+          "b9eb9e3602eee8b7"
+        ],
+        "Test J silence": [
+          44100,
+          "81296f5b21ed7843"
+        ]
+      },
+      "grammar": "classic"
+    },
+    "SwaraXTDspFxIntegratedExactParityTests": {
+      "cases": {
+        "combNegative_default": [
+          4096,
+          "0f84743650e23e43"
+        ],
+        "combPositive_default": [
+          4096,
+          "8fe6d4837a626440"
+        ],
+        "crushDelayDub_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "crushDelayFeedback_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "crush_default": [
+          4096,
+          "27955d73e48bff94"
+        ],
+        "delay12_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delay16_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delay3_16_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delay8_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delayDub_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delayFeedback_cv2max": [
+          4096,
+          "f5259574e4f46877"
+        ],
+        "delayFeedback_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "delay_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "distortion_cv1max": [
+          4096,
+          "feb32753cea0c04b"
+        ],
+        "distortion_cv1min": [
+          4096,
+          "f515ec830eee73e6"
+        ],
+        "distortion_default": [
+          4096,
+          "8f21745a1ad3445b"
+        ],
+        "looper_default": [
+          4096,
+          "5faf008a59b5da9a"
+        ],
+        "looper_replay": [
+          2048,
+          "669c4b2ddcd6c063"
+        ],
+        "off_default": [
+          4096,
+          "e358c6d18d012ef6"
+        ],
+        "pitch_default": [
+          4096,
+          "f84bc14476e7095d"
+        ],
+        "ringMod_default": [
+          4096,
+          "40ad7cc05d1ddf9b"
+        ],
+        "seq_ringmod": [
+          4096,
+          "be7fb0911be00383"
+        ]
+      },
+      "grammar": "integrated"
+    },
+    "SwaraXTDualSvfHeadlessTests": {
+      "cases": {
+        "DualIndependent_v03_Cut40_Res32": [
+          25600,
+          "6856ae8801741017"
+        ],
+        "DualIndependent_v03_Cut90_Res32": [
+          25600,
+          "55e94781ed6e60a1"
+        ],
+        "DualIndependent_v03_Cut90_Res63": [
+          25600,
+          "8fa5d9efb342b104"
+        ],
+        "DualRelative_v03_Center64": [
+          25600,
+          "105b770a91221a0f"
+        ],
+        "DualRelative_v03_Minus12": [
+          25600,
+          "2c4fc677634ca633"
+        ],
+        "DualRelative_v03_Plus12": [
+          25600,
+          "d1236d4feac00b83"
+        ]
+      },
+      "grammar": "headless-dual-v03"
+    },
+    "SwaraXTHostSrcExactParityTests": {
+      "cases": {
+        "176400_impulse": [
+          7056,
+          "0ecd7a7279a32a35"
+        ],
+        "176400_noise": [
+          7056,
+          "214e98de2e28ef91"
+        ],
+        "176400_silence": [
+          7056,
+          "4ecef083be81ee83"
+        ],
+        "176400_sine1k": [
+          7056,
+          "2694a697b0cf8229"
+        ],
+        "176400_transient": [
+          7056,
+          "1aa35fb6f8abb09a"
+        ],
+        "192000_impulse": [
+          7680,
+          "50ca75d7ab7f1cca"
+        ],
+        "192000_noise": [
+          7680,
+          "8b0a8d39e516d8d7"
+        ],
+        "192000_silence": [
+          7680,
+          "97cc35a2251aa383"
+        ],
+        "192000_sine1k": [
+          7680,
+          "efc0c2ee71bad520"
+        ],
+        "192000_transient": [
+          7680,
+          "2e5233ae6529729e"
+        ],
+        "44100_impulse": [
+          1764,
+          "77cb365a04153cd6"
+        ],
+        "44100_noise": [
+          1764,
+          "7bdfc09e387f584e"
+        ],
+        "44100_silence": [
+          1764,
+          "9c30604f57c67643"
+        ],
+        "44100_sine1k": [
+          1764,
+          "384838fbe0ae7880"
+        ],
+        "44100_transient": [
+          1764,
+          "aef5bc5dc8424320"
+        ],
+        "48000_impulse": [
+          1920,
+          "7e808dc5206ec172"
+        ],
+        "48000_noise": [
+          1920,
+          "173cb1d55f3a6eb6"
+        ],
+        "48000_silence": [
+          1920,
+          "571f74d802dc6b83"
+        ],
+        "48000_sine1k": [
+          1920,
+          "91a94602740d03c7"
+        ],
+        "48000_transient": [
+          1920,
+          "fa3eca2322710cdd"
+        ],
+        "88200_impulse": [
+          3528,
+          "9cd8ed5cddc2eecb"
+        ],
+        "88200_noise": [
+          3528,
+          "0be6614ccb40bb0b"
+        ],
+        "88200_silence": [
+          3528,
+          "4604fb4ba8dd1903"
+        ],
+        "88200_sine1k": [
+          3528,
+          "33704ba92964b99a"
+        ],
+        "88200_transient": [
+          3528,
+          "ca2ae2a966128a31"
+        ],
+        "96000_impulse": [
+          3840,
+          "1ef2f1d127eee2b7"
+        ],
+        "96000_noise": [
+          3840,
+          "8cec30fdf443ef70"
+        ],
+        "96000_silence": [
+          3840,
+          "4f9197d17adbd383"
+        ],
+        "96000_sine1k": [
+          3840,
+          "cee808929d7a015c"
+        ],
+        "96000_transient": [
+          3840,
+          "0782d3ea6c5e70e7"
+        ]
+      },
+      "grammar": "src"
+    }
+  }
+}

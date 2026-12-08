@@ -577,7 +577,10 @@ void SwaraXtEngine::prepareHostClock(const HostTransportSnapshot& transport, int
         // step's release. The opening start has no held sequencer notes.
         if (discontinuity || (timingChanged && hostTransportWasPlaying_))
             forceFlushSequencerMidiRelease(hostBlockOrigin_);
-        nextHostClockTick_ = hostClockTickAtPpq(blockStartPpq_ - tolerance);
+        const auto alignedTick = hostClockTickAtPpq(blockStartPpq_ - tolerance);
+        // Keep the dispatched boundary when a live edit remaps the timeline.
+        nextHostClockTick_ = timingChanged && hostTransportWasPlaying_ && !discontinuity
+            ? std::max(nextHostClockTick_, alignedTick) : alignedTick;
         nextHostClockPpq_ = hostTickPpq(nextHostClockTick_);
         part_.AlignExternalClock(nextHostClockTick_);
         hostClockNeedsAlignment_ = false;

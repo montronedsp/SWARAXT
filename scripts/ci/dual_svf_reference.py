@@ -13,7 +13,7 @@ import current_reference as current
 TEST_NAME = 'SwaraXTDualSvfHeadlessTests'
 DRIVER = 'Tests/Filter/DualSvfHeadlessTestsMain.cpp'
 # Updated only by explicit source review; never derived from candidate output.
-DRIVER_SHA256 = 'c5850fe45d44bbfa58ff4eb43f64e6a7d895cc7c7cbcd79d1886000a9f4194e5'
+DRIVER_SHA256 = 'a035226e4ba2e62f8533af1a0107f462724ac9fd38135510ffa74c0ec96097a5'
 PREFIX = 'DUAL_SVF_HEADLESS '
 TERMINAL = 'DUAL_SVF_HEADLESS_PASS cases=6 samples=25600 repeats=2 gui=excluded'
 FIELDS = {'case', 'mode', 'samples', 'hash', 'finite',
