@@ -20,7 +20,7 @@ class NativeGateTests(unittest.TestCase):
         self.host = 'PASS: actual plugin two-instance audio/editor/state/reopen lifecycle\nBOOLEAN_NORMALIZATION_PASS\n'
         self.peer = 'DELIBERATE_PREMATURE_PEER_TEARDOWN\nX Error of failed request: BadDrawable\n'
         self.validator = 'Result: 123 tests passed, 0 tests failed\n'
-        self.pluginval = 'Num plugins found: 1\nStrictness level: 10\nv1.4.1\nSUCCESS\n'
+        self.pluginval = 'Num plugins found: 1\nStrictness level: 10\nv1.4.2\nSUCCESS\n'
         for compiler, profile in desktop.LINUX_PROFILES:
             directory = self.root / (compiler + '-' + profile)
             directory.mkdir()

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import time
@@ -13,6 +14,13 @@ import urllib.request
 import zipfile
 
 SOURCE = Path(__file__).resolve().parents[2]
+_PROJECT_VERSION = re.search(
+    r'^project[(]SwaraXT VERSION ([0-9]+[.][0-9]+[.][0-9]+) LANGUAGES ',
+    (SOURCE / 'CMakeLists.txt').read_text(encoding='utf-8'), re.MULTILINE)
+if _PROJECT_VERSION is None:
+    raise ValueError('Missing SWARA XT project version in CMakeLists.txt')
+PROJECT_VERSION = _PROJECT_VERSION[1]
+
 def juce_revision(system):
     return ('3fb5cbc0340758596dac39f7c8de47d562b4896e' if system == 'Linux'
             else 'e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8')

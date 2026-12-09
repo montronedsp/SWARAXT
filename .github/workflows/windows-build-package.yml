@@ -89,20 +89,20 @@ jobs:
           ./scripts/package-windows.ps1 `
             -Config Release `
             -BuildDirectory "build/win-release" `
-            -OutputDirectory "artifacts/final-1.4.1"
+            -OutputDirectory "artifacts/final-1.4.2"
       - name: Validate the archived Windows distribution
         shell: bash
         run: >-
           python -B scripts/ci/audit-distribution.py
-          > artifacts/final-1.4.1/verified-distribution.json
+          > artifacts/final-1.4.2/verified-distribution.json
       - name: Upload Windows package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: windows-package-${{ inputs.source_sha }}
           path: |
-            artifacts/final-1.4.1/SwaraXT-Windows-x64-v1.4.1.zip
-            artifacts/final-1.4.1/checksums-v1.4.1.txt
-            artifacts/final-1.4.1/verified-distribution.json
+            artifacts/final-1.4.2/SwaraXT-Windows-x64-v1.4.2.zip
+            artifacts/final-1.4.2/checksums-v1.4.2.txt
+            artifacts/final-1.4.2/verified-distribution.json
           if-no-files-found: error
           retention-days: 30
       - name: Retain package validation logs
