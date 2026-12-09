@@ -222,4 +222,4 @@ SWARA XT is an independent project and is not an official Mutable Instruments pr
 
 ---
 
-**SWARA XT 1.4.0 release candidate — MontroneDSP**
+**SWARA XT — MontroneDSP**

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2
+
+- Share the Classic IR3109 cutoff coefficients across all four stages and streamline the existing production OTA path.
+- Reduce Windows Classic cutoff and resonance solver overhead while preserving the original circuit calculations and recovery behavior.
+- Preserve the existing sound, quality modes, latency, presets and project compatibility.
+
 ## 1.4.0
 
 - Refined the schematic-derived Classic IR3109 and Dual Analog SVF v03 models and qualified their behavior against independent references.
