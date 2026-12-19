@@ -43,6 +43,7 @@ for i,name in enumerate(names):
     assert p['filter.model']==p['dsp.route']==p['seq.swing']==0
     assert len(p)==len(root.findall('PARAM'))==96
     assert p['synthesis.hd']==1 and p['dsp.fx']==p['mix.postMixer']==p['perf.portamento']==p['perf.legato']==0
+    assert p['dsp.param1']==64 and p['dsp.param2']==0
     assert p['seq.mode']==int(i==8) and p['arp.direction']==int(i==8) and p['arp.octaves']==1+int(i==8)
     assert p['seq.gate']==50 and p['arp.pattern']==1 and p['arp.gate']==7 and p['seq.tempo']==120
     assert math.isclose(p['master.level'],.85,abs_tol=1e-6)

@@ -13,6 +13,13 @@ typedef struct { int16_t fine; int8_t track; uint8_t reserved; } Tone;
 #else
 #define TONE_INIT
 #endif
+#ifdef SWARA_F08
+typedef struct { uint8_t program,x,y,on; } FxPatch;
+#define FX_INIT {1,64,0,0}
+#define FX_FIELDS ,FX_INIT,120,0
+#else
+#define FX_FIELDS
+#endif
 typedef struct { int8_t amount; uint8_t source,destination; } Route;
 typedef struct { uint8_t wave,rate,attack,mode,sync,division; } ModLfo;
 typedef struct {
@@ -32,6 +39,11 @@ typedef struct {
     uint16_t pitchWord;
 #endif
 #endif
+#ifdef SWARA_F08
+    FxPatch fx;
+    uint8_t fx_tempo;
+    uint32_t recall;
+#endif
 } ModPatch;
 #ifdef SWARA_F05
 #define LANE_INIT ,{0,0,0,0,15,15,15,15,12,12,12,12,4,4,4,4},16,0,0,0
@@ -43,7 +55,7 @@ typedef struct {
 // keep the direct FM-1 performance controls until explicitly routed.
 #define MOD_INIT {{0,50,20,60},{{1,80,0,0,0,3},{1,3,0,0,0,3}}, \
     {{0,0,4},{0,19,5},{0,19,2},{0,0,3},{0,1,8},{0,2,8},{0,21,2},{0,21,3}, \
-     {63,20,1},{16,21,1},{0,8,6},{0,0,6}},0,0,{0,134},222,9,0,128,0,{0,0,0,0},0 LANE_INIT TONE_INIT}
+     {63,20,1},{16,21,1},{0,8,6},{0,0,6}},0,0,{0,134},222,9,0,128,0,{0,0,0,0},0 LANE_INIT TONE_INIT FX_FIELDS}
 
 // Only the foreground inspects the route list for ownership. Keep the
 // canonical SWARA row IDs and publish the decisions with those exact rows.

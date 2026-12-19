@@ -96,9 +96,18 @@ struct Motion : Matrix {
         d[kModDestMixNoise]=(p.noise>>1)*256;
         d[kModDestAttack]=d[kModDestLfo1]=d[kModDestLfo2]=8192;
         d[kModDestTriggerEnv1]=d[kModDestTriggerEnv2]=0;
+#ifdef SWARA_F08
+        d[kModDestCv1]=m.fx.on?m.fx.x*128:0;
+        d[kModDestCv2]=m.fx.on?m.fx.y*256:0;
+#else
         d[kModDestCv1]=d[kModDestCv2]=0;
+#endif
         output[kModDestVca]=255;
         ProcessModulationMatrix(m);
+#ifdef SWARA_F08
+        v.fx1=d[kModDestCv1]>>6;
+        v.fx2=d[kModDestCv2]>>6;
+#endif
 
         int cut=d[kModDestFilterCutoff];
         if(p.op!=kMixOpDuo)cut=S16ClipU14(cut+noteWord-8192);

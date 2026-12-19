@@ -148,6 +148,6 @@ static void storage(void){
     bad.pitch[2].cv[12]++;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
     bad=bank;bad.pitch[2].degree[3]--;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
     bad=bank;bad.pitch[2].tuning=37;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
-    puts("PASS legacy schema 2 migration, independent schema 3 recall, CRC-protected range rejection and tuning limits");
+    puts("PASS legacy schema 2 migration, independent pitch-lane recall, CRC-protected range rejection and tuning limits");
 }
 int main(void){boot_controls();edits();routes();storage();}

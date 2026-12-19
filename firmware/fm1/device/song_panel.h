@@ -189,6 +189,9 @@ static void song_confirm(void){
             destination[0]=u;recall(&bank.patch[u]);
 #ifdef SWARA_F06
             pair.motion.tone=bank.tone[u];
+#ifdef SWARA_F08
+            pair.motion.fx=bank.fx[u];
+#endif
 #endif
         }else{
 #ifdef SWARA_F06
@@ -484,6 +487,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #endif
         p==SAVE?(status==2?"Stop / Dry / wait":"SELECT Destination"):p==LOAD?"K1 Sound or Sequence":"HOME keeps edits";
     if(p==SAVE && kind==2)help=status==2?"Stop / Dry / wait":"Global settings only";
+#ifdef SWARA_F08
+    if(p==SAVE && status==2 && fx_busy)help="Panic / Dry / wait";
+#endif
     center(0,25,240,&FONT_S,help,C_WHITE);cv_blit(0,128);
     for(int i=0;i<4;i++){
         char idx[]="K1";idx[1]+=(char)i;

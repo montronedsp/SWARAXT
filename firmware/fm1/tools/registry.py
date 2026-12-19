@@ -13,7 +13,8 @@ dims.update(filterCutoff=[10,20000,8000],postMixer=[-18,0,0],synthesisHd=[0,1,1]
             inputConditioning=[0,1,1],dspBoardRouting=[0,4,0],dspFxProgram=[0,16,0],dspFxParam1=[0,127,64],
             dspFxParam2=[0,63,0],seqMidiOut=[0,1,0],midiInputTuning=[0,2,0])
 pages={
- 'HOME':'filterCutoff filterResonance filterEnvDepth osc1Param','OSC1':'osc1Shape osc1Param osc1Range osc1Option',
+ 'FX':'dspFxProgram dspFxParam1 dspFxParam2 dspFxProgram',
+ 'HOME':'filterCutoff filterResonance filterEnvDepth filterLfoDepth','OSC1':'osc1Shape osc1Param osc1Range osc1Option',
  'OSC2':'osc2Shape osc2Param osc2Range osc2Option','MIX':'mixBalance mixSub mixNoise mixSubShape',
  'FILTER':'filterCutoff filterResonance filterEnvDepth filterLfoDepth','VOICE':'postMixer filterKeyTracking perfGlide perfLegato',
  'ENV1':'env1Attack env1Decay env1Sustain env1Release','ENV2':'env2Attack env2Decay env2Sustain env2Release',
@@ -37,6 +38,10 @@ with out.open('w') as f:
         if k in ('mixBalance','mixNoise','mixSub'):note='0..127 maps to internal value >> 1'
         state='offline fixture' if controls(k) else 'deferred'
         if k in ('filterModel','dspBoardRouting','inputConditioning'):state='fixed alias, no knob'
+        if k.startswith('dspFx'):
+            state='F08'
+            note={'dspFxProgram':'K1 program 1..16, K4 off/on', 'dspFxParam1':'FX1 base x2',
+                  'dspFxParam2':'FX2 base x4, Looper replay at 32'}[k]
         if k=='master':state='desktop only'
         if k=='synthesisHd':state='host comparison only'
         assert len(dims[k])==3 and all(re.fullmatch(r'-?\d+(\.\d+)?',str(x)) for x in dims[k])

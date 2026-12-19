@@ -1,0 +1,26 @@
+120 btn 2
+240 shot
+300 enc 3 -32
+320 enc 4 25
+350 enc 5 1
+400 shot
+460 keys 1
+700 enc 2 4
+840 shot
+990 keys 0
+1100 enc 2 4
+1120 enc 4 20
+1200 shot
+1300 btn 12
+1650 enc 2 2
+1800 shot
+2130 enc 2 4
+2150 enc 4 -1
+2240 shot
+2500 enc 4 1
+2710 shot
+3100 enc 2 1
+3300 shot
+3540 enc 5 -1
+3650 btn 12
+5700 end

@@ -6,7 +6,11 @@
 #ifdef SWARA_F06
 #include "factory_bank.h"
 #ifdef SWARA_F07
+#ifdef SWARA_F08
+enum { BANK_SCHEMA=4, OLD_LENGTH=2056 };
+#else
 enum { BANK_SCHEMA=3, OLD_LENGTH=2056 };
+#endif
 #else
 enum { BANK_SCHEMA=2, OLD_LENGTH=2056 };
 #endif
@@ -28,9 +32,12 @@ typedef struct {
 #ifdef SWARA_F07
     PitchLane pitch[8];
 #endif
+#ifdef SWARA_F08
+    FxPatch fx[16];
+#endif
     uint32_t checksum;
 } Library;
-_Static_assert(sizeof(Sound)==85 && sizeof(Song)==85 && sizeof(Library)==(BANK_SCHEMA==3?2920:BANK_SCHEMA==2?2120:2056),"sound library record layout");
+_Static_assert(sizeof(Sound)==85 && sizeof(Song)==85 && sizeof(Library)==(BANK_SCHEMA==4?2984:BANK_SCHEMA==3?2920:BANK_SCHEMA==2?2120:2056),"sound library record layout");
 _Static_assert(sizeof(Library)<=SECTOR_MAX && BLOBS_AT==0xF4000u,"FM-1 sound library");
 static const char alphabet[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 static Label patch_name={"INIT"},song_name={"INIT"};
@@ -62,6 +69,10 @@ static void recall(const Sound *s){
 #ifdef SWARA_F06
     m->tone=(Tone){0};
     loaded_program=0;
+#endif
+#ifdef SWARA_F08
+    m->fx=(FxPatch)FX_INIT;
+    ++m->recall;
 #endif
     patch_name=s->name;
     pair.shape[0]=s->shape[0];pair.shape[1]=s->shape[1];
@@ -150,6 +161,13 @@ static int bank_valid(const Library *b){
     static const Sound zero;
     if(b->magic!=0x35464d53u || b->schema!=BANK_SCHEMA || !b->generation || bank_crc(b)!=b->checksum)return 0;
 #ifdef SWARA_F06
+#ifdef SWARA_F08
+    for(unsigned i=0;i<16;i++){
+        FxPatch f=b->fx[i];
+        if(f.program>FX_PITCH || f.on>1 || f.x>127 || f.y>63 ||
+           (!f.program && (b->patch[i].name.text[0] || f.on || f.x || f.y)))return 0;
+    }
+#endif
     for(unsigned i=0;i<16;i++)if(!valid_tone(b->tone[i]))return 0;
 #endif
     for(unsigned i=0;i<16;i++)
@@ -188,14 +206,17 @@ static int read_copy(unsigned i,Library *b){
     // Upgrade only in RAM. Check the original CRC and sector boundary
     // before consuming any bytes past the legacy payload.
     for(unsigned schema=1;schema<BANK_SCHEMA;schema++){
-        unsigned length=schema==1?OLD_LENGTH:2120;
+        unsigned length=schema==1?OLD_LENGTH:schema==2?2120:2920;
         if(blob_load(i,b,length) || b->schema!=schema || !blank_bytes(i,length))continue;
         uint32_t stored;
         memcpy(&stored,(const uint8_t *)b+length-4,4);
         if(stored!=bank_crc_n(b,length-4))return 0;
         memset((uint8_t*)b+length-4,0,sizeof(*b)-length+4);
 #ifdef SWARA_F07
-        for(int j=0;j<8;j++)b->pitch[j].play=2;
+        if(schema<3)for(int j=0;j<8;j++)b->pitch[j].play=2;
+#ifdef SWARA_F08
+        for(int j=0;j<16;j++)b->fx[j]=(FxPatch)FX_INIT;
+#endif
 #endif
         b->schema=BANK_SCHEMA;b->checksum=bank_crc(b);
         return bank_valid(b);
@@ -213,6 +234,9 @@ static void scan_library(void){
     }
 }
 static int save_idle(void){
+#ifdef SWARA_F08
+    if(fx_busy || filter_trip)return 0;
+#endif
     return quiet() && !any_midi() && !clk_run && !clk_req && !clk_ext() && !clk_ext_lock &&
         !filter_patch.on && !midi_sustain && !click_left && !fm1_in.notes && fm1_ms-last_change>=500u && fm1_ms-last_entry>=500u;
 }
@@ -233,6 +257,9 @@ static unsigned write_record(unsigned kind,unsigned index,Label name){
     if(kind)next_bank.song[index]=(Song){name,pattern};
     else capture(&next_bank.patch[index],&mono.patch,&pair,&filter_patch,name);
 #ifdef SWARA_F06
+#ifdef SWARA_F08
+    if(!kind)next_bank.fx[index]=pair.motion.fx;
+#endif
     if(!kind)next_bank.tone[index]=pair.motion.tone;
 #endif
 #ifdef SWARA_F07

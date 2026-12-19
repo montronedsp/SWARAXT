@@ -13,3 +13,13 @@ reference revisions and expected input hashes. Third-party SDK payloads, compile
 binaries, previous firmware images, personal backups and test output belong in
 external build and reference directories. The project includes no vendor SDK or
 private backups. The MontroneDSP and SWARA XT marks remain the owner's artwork.
+
+
+## F08 effects
+
+The streaming effects adapt Emilie Gillet's Shruthi DSP via SWARA XT's
+BoardEffects and BoardArithmetic. The ROM generator verifies the pinned
+BoardResources source before extracting the 13 used tables from Shruthi
+revision 56bfe78a27cd7430ab4531439d4efc2834353b17. The post-DAC sections and
+gain are derived from MontroneDSP's BoardPostDacFilter. The DSP retains its
+GPL-3.0-or-later notices.

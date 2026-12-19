@@ -15,6 +15,9 @@
 #endif
 
 static int id,block;
+#ifdef SWARA_F08
+static bool test_fx;
+#endif
 static void check(const char *field,int expected,int actual,int n=-1){
     if(expected==actual)return;
     std::fprintf(stderr,"case %d tick %d %s[%d] desktop %d device %d\n",id,block,field,n,expected,actual);
@@ -134,6 +137,13 @@ static void run(){
         }
     }
 #endif
+#ifdef SWARA_F08
+    if(test_fx){
+        m.fx.on=1;
+        m.mod[0].destination=kModDestCv1;
+        m.mod[1].destination=kModDestCv2;
+    }
+#endif
     m.routed=mod_routing(&m);
     for(block=0;block<256;block++){
         bool strike=block%83==0;
@@ -175,12 +185,24 @@ static void run(){
             if(l.mode==2 && lfo[i].triggered())voice.TriggerEnvelope(i,0);
         }
         voice.set_modulation_source(kModSourceNoise,random.state_msb());
-        voice.ProcessBlock(patch,HdVoiceSystemSettings{});
+        HdVoiceSystemSettings system{};
+#ifdef SWARA_F08
+        if(m.fx.on){
+            system.expansion_filter_board=kFilterBoardDsp;
+            patch.filter_cutoff_2=m.fx.x=(block+id)&127;
+            patch.filter_resonance_2=m.fx.y=(block*11+id)&63;
+        }
+#endif
+        voice.ProcessBlock(patch,system);
         uint8_t bytes[40];
         dual_block(&v,&c,&p,0,bytes);
         auto& a=fm02::engine.motion;
         for(int i=0;i<32;i++)check("source",voice.modulation_source(i),a.modulation_sources_[i],i);
         for(int i=0;i<27;i++)check("dest14",voice.debug_destination14(i),a.dst_[i],i);
+#ifdef SWARA_F08
+        check("FX1",voice.modulation_destination(kModDestCv1),v.fx1);
+        check("FX2",voice.modulation_destination(kModDestCv2),v.fx2);
+#endif
         check("VCA",voice.modulation_destination(kModDestVca),v.vca);
         check("cutoff",std::max(0,(voice.filter_cutoff14()>>6)-(m.cut&1)),v.mod_cut);
         check("resonance",voice.modulation_destination(kModDestFilterResonance),v.mod_res);
@@ -195,5 +217,10 @@ int main(){
 #ifdef SWARA_F06
     for(id=575;id<575+FACTORY_COUNT;id++)run();
     std::puts("PASS 57 factory patches vs SWARA HdVoice, 14592 blocks and 583680 mixed bytes, matrix, RNG and CV");
+#ifdef SWARA_F08
+    test_fx=true;
+    for(id=0;id<575;id++)run();
+    std::puts("PASS 147200 additional HdVoice blocks with both FX destinations routed and both panel domains swept");
+#endif
 #endif
 }

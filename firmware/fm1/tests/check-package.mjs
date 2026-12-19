@@ -6,7 +6,8 @@ import {createHash} from 'node:crypto';
 const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
-const instrument=process.argv.includes("--instrument");
+const fx=process.argv.includes("--fx");
+const instrument=fx || process.argv.includes("--instrument");
 const factory=instrument || process.argv.includes("--factory");
 const song=factory || process.argv.includes("--song");
 const motion=song || process.argv.includes("--mod");
@@ -15,11 +16,11 @@ const third=fourth || process.argv.includes('--classic-c');
 const second=third || process.argv.includes('--classic-b');
 const classic=second || process.argv.includes('--classic');
 const dual=classic || process.argv.includes('--dual');
-const dualBuild=instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
-const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
+const dualBuild=fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
+const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
 for(const [folder,base,id] of jobs){
  const where=root+'/out/'+folder+'/build/';
- const file=base?where+(instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
+ const file=base?where+(fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
  const raw=fs.readFileSync(file);
  function inspect(buf){
    const pkg=m.parsePackage(buf);
@@ -71,6 +72,19 @@ for(const [folder,base,id] of jobs){
        }
      }
      assert.ok(changed.length>0 && changed.length<=143);
+     if(fx){
+       const prior=fs.readFileSync(root+'/F07-R1-review/SWARA-FM-INSTRUMENT-F07-R1.fwsc');
+       assert.equal(digest(prior),'f6c1801833934a11257be180af85391ebd34775faf477426b830c605764b8fb1');
+       const trial=m.parsePackage(prior),image=m.packageFlash(trial);
+       assert.equal(trial.identity,'FM-1_91412');
+       assert.deepEqual(trial.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(image.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       assert.deepEqual(image.slice(0x93000),b.slice(0x93000));
+       result.changedFromCleanF07R1=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(image.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanF07R1.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanF07R1.length);
+     }
      if(instrument){
        const prior=fs.readFileSync(root+'/F07-review/SWARA-FM-INSTRUMENT-F07.fwsc');
        assert.equal(digest(prior),'463e0851759797b673b5430b6767dc1db06c16b49cedd6c8a68cf7a3942c23b9');

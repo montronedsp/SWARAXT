@@ -14,7 +14,12 @@ static const char *source_label(unsigned s){
 }
 static const char *const dest_text[27]={
     "Cut","VCA","Tmb1","Tmb2","Osc1","Osc2","Pitch","Fine","Mix","Noise","Sub","Res",
-    0,0,"BothA","LFO1","LFO2","Trig1","Trig2","Atk1","Dec1","Sus1","Rel1","Atk2","Dec2","Sus2","Rel2"};
+#ifdef SWARA_F08
+    "FX1","FX2",
+#else
+    0,0,
+#endif
+    "BothA","LFO1","LFO2","Trig1","Trig2","Atk1","Dec1","Sus1","Rel1","Atk2","Dec2","Sus2","Rel2"};
 static const char *const mod_wave[]={
     "Tri","Sqr","S&H","Ramp","Step","W1","W2","W3","W4","W5","W6","W7","W8",
     "W9","W10","W11","W12","W13","W14","W15","W16"};

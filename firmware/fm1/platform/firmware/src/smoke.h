@@ -124,6 +124,9 @@ static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
 #include "classic_panel.h"
 #ifdef SWARA_F04
 #include "mod_panel.h"
+#ifdef SWARA_F08
+#include "fx_panel.h"
+#endif
 #endif
 #endif
 #endif
@@ -197,6 +200,10 @@ static void controls(uint32_t b){
 #ifdef SWARA_F06
     if(delta[0] || delta[1] || delta[2] || delta[3])splash_moved=1;
     Tone before_tone=pair.motion.tone;
+#ifdef SWARA_F08
+    FxPatch before_fx=pair.motion.fx;
+    if(nav.page==FX)fx_edit(delta);
+#endif
 #endif
     int editing=!song_page(nav.page) && (e || delta[0] || delta[1] || delta[2] || delta[3]);
     if(editing)capture(&before,&mono.patch,&pair,&filter_patch,patch_name);
@@ -215,6 +222,9 @@ static void controls(uint32_t b){
         capture(&after,&mono.patch,&pair,&filter_patch,patch_name);
         if(!same_bytes(&before,&after,sizeof before)
 #ifdef SWARA_F06
+#ifdef SWARA_F08
+            || !same_bytes(&before_fx,&pair.motion.fx,sizeof before_fx)
+#endif
             || !same_bytes(&before_tone,&pair.motion.tone,sizeof before_tone)
 #endif
         ){sound_dirty=1;last_change=fm1_ms;status=0;}
@@ -298,6 +308,14 @@ static void screen(int force){
     }
 #endif
 #ifdef SWARA_F04
+#ifdef SWARA_F08
+    unsigned fx_state=loop_status;
+    if(p==FX){
+        const FxPatch f=pair.motion.fx;
+        bottom=p | (unsigned)f.program<<5 | (unsigned)f.x<<10 | (unsigned)f.y<<17 | (unsigned)f.on<<23;
+        mid=bottom | (fx_state<<24);
+    }
+#endif
     static uint32_t last_edit,last_peak,last_missed;
     if(last_edit!=motion_edit){
         last_edit=motion_edit;oldmid=oldbottom=~0u;
@@ -311,7 +329,11 @@ static void screen(int force){
         oldbottom=bottom;
 #ifdef SWARA_F01_D
 #ifdef SWARA_F04
-        if(p==HOME || p==GLOBAL || dual_page(p) || p==FILTER || motion_page(p)){
+        if(p==HOME || p==GLOBAL || dual_page(p) || p==FILTER || motion_page(p)
+#ifdef SWARA_F08
+           || p==FX
+#endif
+           ){
 #else
         if(p==TIMING)timing_strip();
 #ifdef SWARA_F02
@@ -340,6 +362,9 @@ static void screen(int force){
             if(board_page(p))board_strip(p,labels,v,buf);
 #ifdef SWARA_F04
             motion_strip(p,labels,v,buf);
+#ifdef SWARA_F08
+            if(p==FX)fx_strip(labels,v,buf);
+#endif
 #endif
 #endif
 #endif
@@ -414,6 +439,9 @@ static void screen(int force){
         else if(p==FILTER)board_title();
 #ifdef SWARA_F04
         else if(motion_page(p))motion_title(p);
+#ifdef SWARA_F08
+        else if(p==FX)fx_title(fx_state);
+#endif
 #endif
 #endif
         else if(dual_page(p))dual_title(p);
@@ -427,6 +455,10 @@ static void screen(int force){
 #ifdef SWARA_F02
 #ifdef SWARA_F03
 #ifdef SWARA_F04
+#ifdef SWARA_F08
+        if(p==FX)fx_help();
+        else
+#endif
         if(motion_page(p))motion_help(p);
         else
 #endif
@@ -502,6 +534,9 @@ static void app_main(void){
         fm1_led_key(BTN_OCT_DOWN,cfg.octave<2);fm1_led_key(BTN_OCT_UP,cfg.octave>2);
         fm1_led_key(BTN_GLO,nav.page==GLOBAL);fm1_led_key(BTN_PLAY,clk_run);
 #ifdef SWARA_F05
+#ifdef SWARA_F08
+        fm1_led_key(BTN_FX,pair.motion.fx.on && !filter_trip);
+#endif
         fm1_led_key(BTN_REC,record_mode!=0);fm1_led_key(BTN_ARP,arp_enabled);
         fm1_led_key(BTN_SEQ,pattern_page(nav.page) && nav.page!=ARP);
 #endif

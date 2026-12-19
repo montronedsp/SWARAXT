@@ -7,7 +7,7 @@ case "$(realpath "$FM_ROOT")" in "$(realpath "$FM_BUILD_MOUNT")"/*) ;; *) exit 2
 test -w "$TMPDIR" && test "$TMPDIR" = "$FM_ROOT/tmp"
 (cd "$FM_ROOT/recovery-f02" && sha256sum -c SHA256SUMS)
 test "$(git -C "$FM_ROOT/SWARAXT" rev-parse HEAD:Source)" = 9074fc89fe54b4e940b059bfd0047de48d0e00be
-git -C "$FM_ROOT/SWARAXT" diff --quiet 3c9300fed91e7fbb50b305d61193d1eb8bb6f0e5 -- . ':(exclude)firmware/fm1'
+git -C "$FM_ROOT/SWARAXT" diff --quiet a0039f0af248e74cb4971d97165333865c91a22c -- . ':(exclude)firmware/fm1'
 mkdir -p "$out/build/host" "$ev"
 (cd ../../Source/Engine/Filter && sha256sum -c - <<'PIN'
 d31b79a6c338f8df42ca81903fc21f680eca7197d26f865f6596ec5c80e381a8  Circuit/Ir3109BoardCore.h

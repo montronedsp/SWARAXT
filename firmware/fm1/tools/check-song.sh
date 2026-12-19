@@ -11,7 +11,8 @@ ev=$2
 ulimit -c 0
 cd "$out"
 flags=(-DDINGHY_HOST -DSWARA_F02 -DSWARA_F03 -DSWARA_F03_COMPACT -DSWARA_F03_PREVIEW -DSWARA_F04 -DSWARA_F05 -DFM_VOICE_TEST -Ifirmware/hal -Ifirmware/src -Ifirmware/gen)
-if [[ ${3:-} == instrument ]];then flags+=(-DSWARA_F06 -DSWARA_F07);fi
+if [[ ${3:-} == instrument || ${3:-} == fx ]];then flags+=(-DSWARA_F06 -DSWARA_F07);fi
+if [[ ${3:-} == fx ]];then flags+=(-DSWARA_F08);fi
 if [[ ${3:-} == factory ]];then flags+=(-DSWARA_F06);fi
 san=(-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
 t=build/host
@@ -22,7 +23,7 @@ clang -O3 -funsigned-char "${flags[@]}" -c "$src/tests/song_app.c" -o "$t/song-f
 clang++ "$t/song-fast.o" "$t/kernel-fast.o" -lm -o "$t/song-fast"
 timeout 60 "$t/song-fast" > "$ev/song-fast.log"
 cmp "$ev/song-app.log" "$ev/song-fast.log"
-if [[ ${3:-} == instrument ]];then
+if [[ ${3:-} == instrument || ${3:-} == fx ]];then
     sed 's/^100 enc 6 1$/100 enc 6 59/' "$src/tests/song.events" > "$out/song.events"
 elif [[ ${3:-} == factory ]];then
     sed 's/^100 enc 6 1$/100 enc 6 58/' "$src/tests/song.events" > "$out/song.events"

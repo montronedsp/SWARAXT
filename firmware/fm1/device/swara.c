@@ -150,6 +150,9 @@ static void publish(void) {
     m->wheel=(uint8_t)(midi_mod*2);
     m->bend=(uint8_t)((midi_bend+8192)>>6);
     uint32_t tempo=clk_ext()?clock_bpm10():clk_tempo*10u;
+#ifdef SWARA_F08
+    m->fx_tempo=tempo<400?40:tempo>2400?240:(tempo+5)/10;
+#endif
     for(int i=0;i<2;++i)m->increment[i]=mod_increment(&m->lfo[i],tempo);
 #endif
     slots[next].pair=pair;
@@ -175,7 +178,15 @@ static void app_audio(int32_t *out,uint32_t n) {
     uint32_t started=trial_ticks();
     profile_fir=profile_circuit=0;
     int change=s->filter.on!=classic_running;
+#ifdef SWARA_F08
+    // Returning to Dry clears a Classic trip. A Dry FX trip requires
+    // bypassing the slot and releasing the keys.
+    int recover=filter_trip && !classic_running && !s->pair.motion.fx.on && !s->patch.gate && !clk_run;
+    if(recover || change || panic_seen!=s->panic){
+        fx_restart(&s->pair.motion,!change && !recover);
+#else
     if(change || panic_seen!=s->panic){
+#endif
         classic_start(s->filter.on);
 #else
     if(panic_seen!=s->panic){

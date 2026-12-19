@@ -3,7 +3,8 @@
 from pathlib import Path
 import hashlib
 import sys
-instrument="--instrument" in sys.argv
+fx="--fx" in sys.argv
+instrument=fx or "--instrument" in sys.argv
 factory=instrument or "--factory" in sys.argv
 song=factory or "--song" in sys.argv
 motion=song or "--mod" in sys.argv
@@ -48,6 +49,19 @@ if song:
         assert not re.search(r'\b(?:call|icall|fadd|fsub|fdiv|fmul)\b',body)
     print('PASS integer sequencer pulse, 12 B frame, 74+32 B step latch, random read and control assignment')
     assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',seq)
+if fx:
+    expected.update(['fx_reset','fx_boundary','fx_native'])
+    for func,allowed in [('fx_native',set()),('fx_boundary',{'fx_reset','memcpy'}),('fx_reset',set())]:
+        # Inspect the complete function extent, including branches after jump tables.
+        match=re.search(r'^([0-9a-f]+) .* F .text\s+([0-9a-f]+) '+func+r'$',table,re.M)
+        assert match,func
+        start,length=(int(x,16) for x in match.groups())
+        body='\n'.join(row for row in dis.splitlines() if re.match(r'^ [a-f0-9]+:',row)
+                       and start<=int(row.split(':')[0],16)<start+length)
+        assert body and not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',body)
+        assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==allowed,func
+    assert 'fx_fold' in table and 'fx_tap_delay_duration' in table and 'fx_pitch_ratio' in table
+    print('PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
 assert calls==expected,calls
 assert not re.search(r"r[0-9]+_r[0-9]+ [+-]?= .*\*",dis)
 assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',irq)
@@ -83,7 +97,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")
@@ -91,6 +105,6 @@ for name,expected in [('_ustack_lo',0x1c74100),('_ustack_top',0x1c7a000),('_ssta
                       ('_sstack_top',0x1c7c000),('_guard0',0x1c74000),('_guard1',0x1c7a000)]:
     assert int(re.search(r'^(\w+) .* '+name+r'$',table,re.M)[1],16)==expected
 print('User/interrupt stack reserves 24320/7936 bytes with two 256-byte guard bands. Hardware high-water unknown.')
-for file in ['dinghy.bin','loader/ota.bin','SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
+for file in ['dinghy.bin','loader/ota.bin','SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
     data=(build/file).read_bytes()
     print(file,len(data),hashlib.sha256(data).hexdigest())

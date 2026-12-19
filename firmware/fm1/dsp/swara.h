@@ -23,9 +23,14 @@ typedef struct {
     int32_t dc, prev, now;
 #ifdef SWARA_F04
     uint8_t mod_cut,mod_res;
+#ifdef SWARA_F08
+    uint8_t fx1,fx2;
+#endif
 #endif
 } SwVoice;
-#ifdef SWARA_F04
+#ifdef SWARA_F08
+#define SW_INIT {0,0,0,0,0,0,SW_DEAD,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+#elif defined(SWARA_F04)
 #define SW_INIT {0,0,0,0,0,0,SW_DEAD,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 #else
 #define SW_INIT {0,0,0,0,0,0,SW_DEAD,0,0,0,0,0,0,0,0,0,0,0,0}

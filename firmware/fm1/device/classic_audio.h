@@ -24,6 +24,9 @@ static inline void profile_record(uint32_t start,uint32_t split,uint32_t end){
 }
 #include "classic.h"
 #undef CLASSIC_TIMING
+#ifdef SWARA_F08
+#include "fx_audio.h"
+#endif
 static Classic board;
 static uint8_t classic_running;
 static volatile uint32_t filter_trip;
@@ -65,6 +68,9 @@ static int32_t classic_frame(SwVoice *v,const SwControls *c,const DualPatch *p,i
         if(!v->remaining){
             if(!first_note && c->gate)first_note=c->note;
             dual_block(v,c,p,bend,audio->block);
+#ifdef SWARA_F08
+            fx_boundary(&p->motion,v);
+#endif
 #ifdef SWARA_F04
             (void)f; // Both base controls published with the modulation patch.
 #ifdef SWARA_F06
@@ -91,8 +97,15 @@ static int32_t classic_frame(SwVoice *v,const SwControls *c,const DualPatch *p,i
         else y=classic_process(&board,input,held_cv);
         v->prev=v->now;
         v->now=rails(y/1024,20480);
+#ifdef SWARA_F08
+        if(fx.unit.program || fx.step)v->now=fx_native(y,v->now);
+#endif
     }
+#ifdef SWARA_F08
+    return fx_output(sw_interpolate(v));
+#else
     return sw_interpolate(v);
+#endif
 }
 static void classic_start(int enabled){
     classic_running=enabled;
@@ -107,7 +120,11 @@ static int32_t trial_sample(const Snapshot *s,int bend,uint32_t index,uint32_t s
     // Preserve the actual completion timer and overrun counter. If this
     // trial consumes 4 ms before completing, stop further board work,
     // latch the failure and mute the voice until explicitly returned to Dry.
-    if(classic_running && !filter_trip && (index&7u)==0 && trial_ticks()-started>=96000u){
+    int guarded=classic_running;
+#ifdef SWARA_F08
+    guarded=guarded || fx.unit.program || s->pair.motion.fx.on;
+#endif
+    if(guarded && !filter_trip && (index&7u)==0 && trial_ticks()-started>=96000u){
         uint32_t total=profile_fir+profile_circuit;
         trip_share=total && total<=139320u?(100u*profile_fir+total/2)/total:101;
         // One-based so a trip before frame zero is still latched.
@@ -122,6 +139,23 @@ static int32_t trial_sample(const Snapshot *s,int bend,uint32_t index,uint32_t s
     }
     if(classic_running && !filter_trip)
         return classic_frame(&voice,&s->patch,&s->pair,bend,&engine_audio,&s->filter);
+#ifdef SWARA_F08
+    if(!filter_trip){
+        voice.clock+=20000;
+        if(voice.clock>=22491){
+            voice.clock-=22491;
+            if(!voice.remaining){
+                dual_block(&voice,&s->patch,&s->pair,bend,engine_audio.block);
+                fx_boundary(&s->pair.motion,&voice);
+            }
+            int raw=(int)engine_audio.block[40-voice.remaining--]-128;
+            int dry=sw_gain(&voice,trim_sample(&engine_audio.gain,s->pair.trim,raw));
+            voice.prev=voice.now;
+            voice.now=fx_native(dry*1024,dry);
+        }
+        return fx_output(sw_interpolate(&voice));
+    }
+#endif
     int32_t x=dual_frame(&voice,&s->patch,&s->pair,bend,&engine_audio);
     return filter_trip?0:x;
 }
