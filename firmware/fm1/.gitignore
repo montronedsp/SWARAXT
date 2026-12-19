@@ -57,6 +57,31 @@ SHA256SUMS*
 REVIEW-SHA256SUMS*
 /docs/*
 !/docs/LICENSE_PROVENANCE.md
+!/docs/FLASHING.md
+# Approved landing-page artwork belongs here. Raw captures stay outside Git.
+!/docs/artwork/
+/docs/artwork/*
+!/docs/artwork/arpeggiator.png
+!/docs/artwork/board-effects.png
+!/docs/artwork/clock.png
+!/docs/artwork/clouds.png
+!/docs/artwork/envelope-1.png
+!/docs/artwork/envelope-2.png
+!/docs/artwork/filter.png
+!/docs/artwork/fm1-hero.png
+!/docs/artwork/fm1-hero.png.license
+!/docs/artwork/lfo-1.png
+!/docs/artwork/lfo-2.png
+!/docs/artwork/midi-settings.png
+!/docs/artwork/mixer.png
+!/docs/artwork/modulation-matrix.png
+!/docs/artwork/oscillator-1.png
+!/docs/artwork/oscillator-2.png
+!/docs/artwork/performance.png
+!/docs/artwork/preset-browser.png
+!/docs/artwork/startup.png
+!/docs/artwork/startup.png.license
+!/docs/artwork/step-sequencer.png
 # Machine-local configuration, credentials and backup records
 /env.sh
 *.local

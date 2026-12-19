@@ -1,225 +1,102 @@
-# SWARA XT
+# SWARA XT for FM-1
 
-[![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=montronedsp_SWARAXT&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=montronedsp_SWARAXT) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15241/badge)](https://www.bestpractices.dev/projects/15241)
+*Hybrid Monosynth & Sequencer — Alternative Firmware by MontroneDSP.*
 
-<p align="center">
-  <a href="https://github.com/montronedsp/SWARAXT/releases">
-    <img src="docs/images/swara/hero-jungle-1600.webp" alt="SWARA XT synthesizer interface — Jungle / PCB Trace finish" width="960">
-  </a>
-</p>
+![SWARA XT for FM-1 wordmark and the Amber startup screen](firmware/fm1/docs/artwork/fm1-hero.png)
 
-**SWARA XT** is an open-source synthesizer by MontroneDSP, built around a
-Shruthi-derived monophonic voice. Two digital oscillators, nonlinear filtering
-and a twelve-slot modulation matrix give it a distinctive range of basses,
-leads and evolving textures. Its sixteen-step sequencer and microtuning system
-bring rhythm and pitch structure into the instrument itself.
+SWARA XT brings MontroneDSP's Shruthi-derived hybrid synthesis architecture to the M-VAVE FM-1, transforming the compact hardware into a deeply expressive monophonic synthesizer with nonlinear filtering, integrated sequencing, extensive modulation and creative effects.
 
-## Features
+Developed specifically for the FM-1 hardware, the firmware combines original digital synthesis character with sophisticated analogue circuit modelling.
 
-### Synthesis and filters
+**Release status: Coming Soon**
 
-The HD voice renderer runs at the native Shruthi rate, with multiple oscillator
-models, source mixing, a sub-oscillator and noise. The Classic path combines an
-IR3109-inspired nonlinear four-pole low-pass filter and VCA, with **High**,
-**Normal** and **Eco** quality settings.
+SWARA XT for FM-1 is currently in development and undergoing final hardware qualification. Public firmware downloads will become available when release validation is complete.
 
-**Dual SVF** offers Section 1, Serial and Parallel routing, LP/BP/HP responses,
-and Follow, Independent and Relative control for Filter 2. Presets and projects
-save the filter model and both sections, including Dual settings held while
-Classic is selected. Factory patches and older states open in Classic. Filter
-model changes use a brief fade through silence.
+[Installation and compatibility guide](firmware/fm1/docs/FLASHING.md) · [SWARA XT for desktop](https://www.montronedsp.com/products/swara-xt/)
 
-The **HD** switch sits in the OSC 1 header. **Mixer Out** sets the level
-feeding the filter. New instances start in HD with Eco quality unless a
-quality preference has been saved. The FILTER header offers Eco, Normal and
-High for Classic IR3109. Projects save their instance quality. Selecting a
-quality also sets the default for new instances.
+## Synthesis
 
-<table>
-  <tr>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/oscillators-524.webp"><img src="docs/images/swara/oscillators-524.webp" alt="SWARA XT oscillator model menu showing analog, CZ, FM and wavetable synthesis options" width="190"></a>
-    <br><sub>Oscillator models</sub>
-  </td>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/filter-833.webp"><img src="docs/images/swara/filter-833.webp" alt="SWARA XT Classic filter: cutoff, resonance, envelope, key tracking and LFO controls" width="400"></a>
-    <br><sub>Classic IR3109 filter</sub>
-  </td>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/update-130-dual-svf-832.webp"><img src="docs/images/swara/update-130-dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
-    <br><sub>Dual SVF</sub>
-  </td>
-  </tr>
-</table>
+Blend two digital oscillators for thick basses, resonant leads and metallic tones. Each oscillator offers analogue-style waveforms, CZ phase distortion, linear FM, 18 wavetables, pulse-width and crushed shapes, filtered noise and vowel formants. The oscillators have independent model, timbre and tuning controls. Mix them with any of 14 operators, including hard sync, ring modulation, XOR, folding and alternating oscillator patterns. Add noise or choose from 11 sub-oscillator and transient shapes.
 
-### Modulation and sequencing
+The voice plays monophonically with last-note priority. Velocity can shape the response through the envelope and VCA path or be routed to other destinations. With two notes held in Duo mode, oscillator 1 takes the older pitch and oscillator 2 takes the latest.
 
-Two envelopes, two LFOs and dedicated filter ENV/LFO controls work alongside
-twelve bipolar modulation routes. The paged matrix presents three routes at
-a time, with a clear zero-depth indication and sources including envelopes,
-LFOs, velocity, note and Mod Wheel.
+### Classic IR3109
 
-The sequencer/arpeggiator provides sixteen steps, rests, ties, velocity and
-controller values, host synchronization, sequence randomization and
-**Sequence Lock**. Pitch modes are **LEGACY**, **LINEAR**, **SCALE** and
-**QUANTIZED CV**. Optional MIDI output carries LEGACY notes or the nearest
-12-TET notes from QUANTIZED CV; LINEAR and SCALE drive the internal voice.
+The Classic path is a schematic-derived, IR3109-inspired four-pole low-pass filter. A nonlinear feedback solver gives resonance its character, while the model includes the VCA and surrounding circuitry. The FM-1 calculates the circuit digitally using oversampled, fixed-point DSP designed for its embedded processor. Classic is selected at startup. The FILTER page also offers a Dry path.
+
+### Modulation
+
+Two ADSR envelopes, two LFOs and a 12-slot modulation matrix give every patch room to move. LFOs can run freely or follow tempo divisions and offer free phase, reset, looped-envelope and one-shot modes. Send a step value to cutoff, velocity to oscillator timbre or an LFO to a delay control. USB and TRS MIDI input support notes, velocity, pitch bend, channel pressure, sustain, mod wheel and assignable controller sources.
+
+## Sequence, arpeggiate and play
+
+Program up to 16 steps with notes, rests, ties, velocity and a modulation value on each step. Adjust gate length, division, rotation and groove. Use **Seq** for a stored melody, **Step** for modulation while you play the pitch, or **Arp** to turn held notes into a pattern with selectable directions, octave range and rhythm.
+
+Randomize pitch, velocity, events or step values separately, or generate a new pattern and undo it if you prefer the original. The pitch lane supports Legacy MIDI notes, Linear CV-style pitch, Scale degrees and Quantized CV with built-in tunings. These are internal pitch modes. **Sequence Lock** keeps your pattern in place as you audition sounds.
+
+Run the internal clock at 40–240 BPM or follow incoming USB or TRS MIDI clock in Auto. MIDI Start and Continue begin at the top, and Stop releases the sequence. Optional USB sequence MIDI is available in Legacy and Quantized modes.
+
+## Effects
+
+The 16 **board effects** cover distortion, bit crushing, positive and negative comb filters, ring modulation, several delays, a looper and pitch shifting. **Original** keeps the bite of the inherited board processing. **Fine** uses higher-precision processing at 44.1 kHz. Each program exposes two controls that can also be modulated.
+
+The independent **Clouds-derived stereo reverb** adds a spacious, moving tail. Set Mix, Decay and Damping from its own page. It can run with the board effects bypassed or take their output, so a dub repeat or crushed signal can bloom into the stereo field.
+
+## Sounds and patterns
+
+Browse **57 factory sounds** in this order: 40 original Shruthi programs, six Extra sounds and 11 MontroneDSP programs. INIT and two FM-1 sounds, Amber Bass and Glass FM, follow the factory banks. There are **16 user sound slots** and **eight user sequence slots**.
+
+Press **SAVE** to choose a sound or sequence slot, name it and confirm. For a quiet save, stop the transport and external clock and release notes and sustain. The screen identifies anything still holding the write. Occupied slots ask for a second confirmation. Sound records keep the board program, controls and On/Off setting. Fine and Clouds are performance controls.
+
+## The Amber interface
+
+These are native 240 × 240 captures from the current firmware application running with its production display code in the host renderer.
 
 <table>
   <tr>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/matrix-874.webp"><img src="docs/images/swara/matrix-874.webp" alt="SWARA XT modulation matrix showing three of twelve routing slots" width="470"></a>
-    <br><sub>12-slot modulation matrix</sub>
-  </td>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/mode-sequence-877.webp"><img src="docs/images/swara/mode-sequence-877.webp" alt="SWARA XT sequence mode editing a sixteen-step pattern" width="310"></a>
-    <br><sub>16-step sequencer</sub>
-  </td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/startup.png" width="240" alt="Amber sunrise startup screen"><br>Startup</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/performance.png" width="240" alt="Performance screen showing Flo bass, note F3 and filter controls"><br>Performance</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/preset-browser.png" width="240" alt="Shruthi sound bank with Flo bass highlighted and Sequence Lock on"><br>Preset browser</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="firmware/fm1/docs/artwork/oscillator-1.png" width="240" alt="Oscillator 1 set to analogue saw"><br>Oscillator 1</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/oscillator-2.png" width="240" alt="Oscillator 2 set to Linear FM with ratio and fine controls"><br>Oscillator 2</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/mixer.png" width="240" alt="Mixer showing balance, sub level, noise and sub shape"><br>Mixer</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="firmware/fm1/docs/artwork/filter.png" width="240" alt="Classic IR3109 filter page with cutoff and resonance"><br>Classic IR3109</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/envelope-1.png" width="240" alt="ADSR controls for Envelope 1"><br>Envelope 1</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/envelope-2.png" width="240" alt="ADSR controls for Envelope 2"><br>Envelope 2</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="firmware/fm1/docs/artwork/lfo-1.png" width="240" alt="LFO 1 on a free-running triangle wave"><br>LFO 1</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/lfo-2.png" width="240" alt="LFO 2 triangle with a tempo division"><br>LFO 2</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/modulation-matrix.png" width="240" alt="Modulation matrix routing CC4 to oscillator 1"><br>Modulation matrix</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="firmware/fm1/docs/artwork/step-sequencer.png" width="240" alt="Running 16-step sequence with note events and controller values"><br>Step sequencer</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/arpeggiator.png" width="240" alt="Arpeggiator playing through an upward pattern"><br>Arpeggiator</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/clock.png" width="240" alt="Sequencer clock page showing tempo, length, division and feel"><br>Clock and groove</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="firmware/fm1/docs/artwork/board-effects.png" width="240" alt="Delay Dub board effect in Fine mode"><br>Board effects</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/clouds.png" width="240" alt="Clouds reverb with mix, decay, damping and enable controls"><br>Clouds reverb</td>
+    <td align="center"><img src="firmware/fm1/docs/artwork/midi-settings.png" width="240" alt="Global MIDI settings with Omni input, Auto sync, tempo and click"><br>MIDI settings</td>
   </tr>
 </table>
 
-### Microtuning
+The banner and startup artwork use the [Midnight Gold skin assets](resources/Skin/MidnightGold/README.md) by MontroneDSP and Émilie Gillet, under [CC BY-SA 3.0](LICENSES/CC-BY-SA-3.0.txt).
 
-The shared tuning system includes **37 factory tunings**: equal divisions,
-just intonation, Pythagorean scales, historical temperaments and non-octave
-systems such as Bohlen–Pierce. Import Scala **.scl** files with an optional
-**.kbm** keyboard mapping, or load **.swt** tables. Imported tuning data travels
-with saved projects and user presets.
+## Hardware and installation
 
-SCALE sequences play signed scale degrees; QUANTIZED CV snaps continuous
-pitch to the active tuning. **INPUT TUNE** applies that same tuning to MIDI
-input in TUNED or QUANTIZED mode. Keyboard mappings and the voice's playable
-pitch range apply; imports are validated before the active tuning changes.
+This firmware is being developed for the **M-VAVE FM-1**. Earlier builds were exercised on hardware fitted with the **UC25HQ80** flash chip. The source also recognizes the **Puya P25Q80**. See the [installation and recovery guide](firmware/fm1/docs/FLASHING.md) for the qualification status and backup procedure.
 
-<p align="center">
-  <a href="docs/images/swara/update-130-microtuning-524.webp"><img src="docs/images/swara/update-130-microtuning-524.webp" alt="SWARA XT microtuning menu with factory temperament choices and 19-EDO selected" width="300"></a>
-  <br><sub>Factory tunings and alternative temperaments</sub>
-</p>
+## Open source and credits
 
-### Effects, presets and customization
+The combined firmware is licensed under the **GNU GPL version 3 only**. Individual components retain their own notices, including the MIT-licensed Clouds DSP. See the [firmware license](firmware/fm1/platform/LICENSE), [source provenance](firmware/fm1/docs/LICENSE_PROVENANCE.md) and [platform credits](firmware/fm1/platform/LICENSING.md).
 
-- Sixteen DSP-board effects plus **Off**, including distortion, crush, comb,
-  ring modulation, delay and feedback variants, looper and pitch processing.
-- **57 factory programs**, including 40 Shruthi patches, and user-preset save/load.
-- Five skins, three interface sizes, custom colours, artwork, decorations and
-  manufacturer marks. Distribution packages include skin examples and decorations
-  for direct loading in the synthesizer. The separate **Skin Editor** remains
-  available in source but its application is not distributed.
-- VST3 and Standalone on Windows and Linux; macOS source builds also include AU.
+Thanks to Émilie Gillet and the original Shruthi and Clouds projects, to the Dinghy, Felucca, SLOOP and OberVave contributors, and to the FM-1 firmware community. SWARA XT for FM-1 is an independent MontroneDSP project with no affiliation with M-VAVE or Mutable Instruments.
 
-<p align="center">
-  <a href="docs/images/swara/update-130-custom-detail-1048.webp"><img src="docs/images/swara/update-130-custom-detail-1048.webp" alt="SWARA XT custom SVG decoration in the Jungle skin" width="390"></a>
-  <br><sub>Custom skins, artwork and decorations</sub>
-</p>
+**Coming soon — follow MontroneDSP and watch this repository for the first public firmware release.**
 
-**New to SWARA XT? Read the [Quick Start Manual](docs/QUICKSTART.md).**
-
-## Quick start
-
-1. Download the current archive from [GitHub Releases](https://github.com/montronedsp/SWARAXT/releases), or build from source.
-2. Install the complete VST3 bundle in a VST3-compatible host location and rescan the host, or launch the included Standalone application.
-3. Select a factory preset from the preset selector, or save a complete user preset with **SAVE**.
-4. Send MIDI notes to the instrument track and route that track to an active audio output.
-5. Open **SEQ/ARP** to use the internal sequencer or arpeggiator when desired.
-
-## Linux installation
-
-Install the latest official Linux x86_64 release (per-user, no root):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/montronedsp/SWARAXT/main/scripts/install-linux.sh | bash
-```
-
-This installs:
-
-- VST3 → `~/.vst3/Swara XT.vst3`
-- Standalone → `~/.local/bin/swara-xt`
-
-Manual archives remain available from [GitHub Releases](https://github.com/montronedsp/SWARAXT/releases).
-
-## Downloads
-
-Get the [latest stable release](https://github.com/montronedsp/SWARAXT/releases/latest).
-
-### Linux
-
-The official Linux x86_64 VST3 and Standalone package is available from
-[GitHub Releases](https://github.com/montronedsp/SWARAXT/releases).
-
-### Windows
-
-The official Windows x64 VST3 and Standalone package is available from
-[GitHub Releases](https://github.com/montronedsp/SWARAXT/releases).
-
-### macOS
-
-The macOS port is delivered separately. See [BUILDING.md](BUILDING.md) to build
-the current source locally.
-
-## Performance
-
-SWARA XT is a real-time software synthesizer. CPU usage depends on sample rate, audio buffer size, active modulation, and host configuration.
-
-Very small audio buffers and high sample rates require substantially more processing power. For reliable real-time use, a modern 64-bit processor is recommended.
-
-## Minimum requirements
-
-- 64-bit processor
-- 4 GB RAM
-- 100 MB free disk space
-- VST3-compatible host for plug-in use
-
-Platform-specific compatibility may depend on the operating system, host, and locally installed system libraries.
-
-## Building
-
-Source builds require CMake 3.22+, a C++17 compiler, Git and the pinned Shruthi
-submodules. Use Visual Studio 2022 on Windows, GCC/Clang on Linux or Apple Clang on macOS.
-
-| Platform | JUCE revision |
-|---|---|
-| Linux | 9.0.4 — `3fb5cbc0340758596dac39f7c8de47d562b4896e` |
-| Windows / macOS | 9.0.1 — `e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8` |
-
-Set `SWARAXT_JUCE_DIR` to the matching pristine checkout. See
-[BUILDING.md](BUILDING.md) for dependencies, presets and platform instructions.
-
-## License
-
-SWARA XT software is distributed under **GPL-3.0-or-later**.
-
-See:
-
-- [LICENSE](LICENSE)
-- [COPYRIGHT](COPYRIGHT)
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-
-The MontroneDSP and STONES outlined brand SVGs are copyright 2026 Andrea
-Montrone and retain their existing CC BY-SA 3.0 grants;
-the software GPL notice does not independently license brand assets.
-
-Adapted panel artwork has separate CC BY-SA 3.0 terms and attribution documented in:
-
-[resources/Skin/ATTRIBUTION.md](resources/Skin/ATTRIBUTION.md)
-
-SWARA XT contains software derived from the Shruthi firmware by Emilie Gillet.
-
-SWARA XT is an independent project and is not an official Mutable Instruments product.
-
-## Source
-
-`main` is the canonical SWARA XT source branch.
-
-## Project information
-
-- [Contributing](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Governance](GOVERNANCE.md)
-- [Roadmap](ROADMAP.md)
-- [Security Policy](SECURITY.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Building](BUILDING.md)
-
----
-
-**SWARA XT — MontroneDSP**
+[MontroneDSP website](https://www.montronedsp.com)
