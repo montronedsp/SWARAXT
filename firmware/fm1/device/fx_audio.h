@@ -3,6 +3,17 @@
  * change together on a synthesis boundary. The foreground owns no delay RAM. */
 #pragma once
 #include "effects.h"
+#ifdef SWARA_F09
+#include "effects_fine.h"
+// Live quality, outside the sound bank. Publish with the same snapshot
+// as all board parameters. Only the ISR may touch fine_bus and fine_live.
+static uint8_t fine_select,fine_slots[2],fine_request,fine_live;
+static FxFine fine_bus;
+static void fine_begin(unsigned p){
+    fine_live=p && fine_request;
+    if(fine_live)memset(&fine_bus,0,sizeof fine_bus);
+}
+#endif
 enum { FX_RAMP=120 };
 typedef struct {
     FxUnit unit;
@@ -18,8 +29,16 @@ static volatile uint32_t fx_busy;
 static inline unsigned fx_choice(FxPatch p){return p.on?p.program:FX_OFF;}
 static void fx_restart(const ModPatch *m,int panic){
     unsigned p=fx_choice(m->fx);
-    if(panic && fx.recall==m->recall && p==fx.unit.program)fx_stop(&fx.unit);
+    int hold=panic && fx.recall==m->recall && p==fx.unit.program;
+#ifdef SWARA_F09
+    if(fine_live!=fine_request)hold=0;
+#endif
+    if(hold)fx_stop(&fx.unit);
     else fx_reset(&fx.unit,p);
+#ifdef SWARA_F09
+    if(!fx.unit.hold)fine_begin(p);
+    else fine_bus.clock=0;
+#endif
     fx.recall=m->recall;fx.dac=(FxDac){{0}};
     // A held recording can resume on a replay-CV change without a new note.
     fx.armed=fx.armed && fx.unit.hold;
@@ -30,17 +49,27 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
     unsigned p=fx_choice(m->fx);
     if(fx.reset_pending){
         fx_reset(&fx.unit,p);
+#ifdef SWARA_F09
+        fine_begin(p);
+#endif
         fx.recall=m->recall;fx.dac=(FxDac){{0}};fx.dc=0;
         fx.reset_pending=0;fx.step=1;
     }
     // A recall clears transient audio even if it selects the same effect.
     if(!p && !fx.unit.program)fx.recall=m->recall;
-    if(fx.unit.program!=p || fx.recall!=m->recall){
+    int change=fx.unit.program!=p || fx.recall!=m->recall;
+#ifdef SWARA_F09
+    if(p && fine_request!=fine_live)change=1;
+#endif
+    if(change){
         // Finish the old program with its own controls. A second edit
         // during fade-in reverses smoothly from the current level.
         fx.step=-1;
     }else if(p){
         fx_configure(&fx.unit,v->fx1,v->fx2,m->fx_tempo);
+#ifdef SWARA_F09
+        if(fine_live)fine_configure(&fine_bus,&fx.unit);
+#endif
     }
     if(v->gate)fx.armed=1;
     const FxUnit *u=&fx.unit;
@@ -52,29 +81,60 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
 }
 static inline int fx_native(int q23,int bypass){
     int n=bypass;
-    if(fx.unit.program){
+#ifdef SWARA_F09
+    // Fine audio follows voice interpolation. Keep the 120-tick changeover
+    // on the control clock, applying the gain only once at hardware rate.
+    const int fine=fine_live;
+#else
+    const int fine=0;
+#endif
+    if(!fine && fx.unit.program){
         int code=fx_code(&fx.unit,fx_quantize(q23));
         // Preserve the FM-1's headroom: 1.0 maps to 8192 PCM counts.
+#ifdef SWARA_F09
+        n=rails(fm_trunc(fx_dac(&fx.dac,code),7),20480);
+#else
         n=rails(fx_dac(&fx.dac,code)/128,20480);
+#endif
         if(!fx.armed)n=0;
     }
     if(fx.step){
         fx.gain+=fx.step;
         if(!fx.gain){fx.reset_pending=1;fx.step=0;}
         else if(fx.gain==FX_RAMP)fx.step=0;
-        n=n*fx.gain/FX_RAMP;
+        // Zero the interpolation history at the handoff. Otherwise the
+        // next Orig/Off frame can leak the last unscaled Fine input.
+        if(!fine || !fx.gain)n=n*fx.gain/FX_RAMP;
     }
     return n;
 }
+#ifdef SWARA_F09
+static __attribute__((noinline)) int fine_output(int n){
+    int code=fine_code(&fine_bus,&fx.unit,fine_sat(n*4));
+    int y=rails(fm_trunc(fine_dac(&fx.dac,code),7),20480);
+    if(!fx.armed)return 0;
+    return fx.gain==FX_RAMP?y:y*fx.gain/FX_RAMP;
+}
+#endif
 static inline int fx_output(int n){
     if(!fx.unit.program)return n;
+#ifdef SWARA_F09
+    if(fine_live)n=fine_output(n);
+#endif
     // After 44.1 kHz interpolation: x - mean. 1 - exp(-2pi*0.7/44100)
-    // rounded to Q24. Split the Q14 product to avoid wide helpers.
+    // rounded to Q24. Multiply the Q14 residual and round once.
     // Fade out the old bias estimate with the signal. Dropping an
     // unscaled offset at the program boundary would produce a click.
+#ifdef SWARA_F09
+    if(fx.step<0 || fx.reset_pending)return rails(n-fm_trunc(fx.dc,14)*fx.gain/FX_RAMP,20480);
+    int v=n*16384-fx.dc;
+    fx.dc+=(int)(((int64_t)v*1673+(1<<23))>>24);
+    return rails(fm_trunc(v,14),20480);
+#else
     if(fx.step<0 || fx.reset_pending)return rails(n-(fx.dc/16384)*fx.gain/FX_RAMP,20480);
     int v=n*16384-fx.dc;
     int a=(v>>12)*1673+(((v&4095)*1673)>>12);
     fx.dc+=(a+2048)>>12;
     return rails(v/16384,20480);
+#endif
 }

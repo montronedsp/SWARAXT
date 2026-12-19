@@ -48,6 +48,9 @@ static char *number(char *p,uint32_t v){
 }
 static void app_idle(void){
     if(!idle_ok)return;
+#ifdef SWARA_F09
+    cloud_service();
+#endif
     midi_poll(1);
 #ifdef SWARA_F07
     seq_output();
@@ -79,11 +82,17 @@ static int safe_sector(void){
     return 1;
 #endif
 }
+#ifdef SWARA_F09
+static int save_idle(void);
+#endif
 static uint32_t store_setup(void){
     Setup check;
     if(!quiet() || any_midi() || clk_run || clk_req || clk_ext() || click_left || fm1_in.notes || fm1_ms-last_change<500u)return 2;
     if(!safe_sector())return 3;
     if(!quiet() || clk_run || clk_ext() || fm1_in.notes)return 2;
+#ifdef SWARA_F09
+    if(!save_idle())return 2;
+#endif
     if(settings_save(&cfg,sizeof cfg) || settings_load(&check,sizeof check) ||
        check.schema!=cfg.schema || check.octave!=cfg.octave || check.ch!=cfg.ch ||
        check.internal!=cfg.internal || check.tempo!=cfg.tempo || check.click!=cfg.click)return 4;
@@ -96,6 +105,9 @@ static void song_confirm(void);
 static void page_to(int p){
 #ifdef SWARA_F05
     if(p!=nav.page){step_keys=record_mode=0;++panel_revision;}
+#endif
+#ifdef SWARA_F09
+    if(p!=SAVE)save_pause=0;
 #endif
     nav.page=p;status=0;
 }
@@ -126,6 +138,9 @@ static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
 #include "mod_panel.h"
 #ifdef SWARA_F08
 #include "fx_panel.h"
+#ifdef SWARA_F09
+#include "clouds_panel.h"
+#endif
 #endif
 #endif
 #endif
@@ -154,7 +169,12 @@ static void controls(uint32_t b){
     if(b&(1u<<BTN_PLAY))clock_toggle();
     if(b&(1u<<BTN_REC))page_to(STEPS); /* no recorder */
 #endif
-    if(b&(1u<<BTN_FX))page_to(FX);
+    if(b&(1u<<BTN_FX)){
+#ifdef SWARA_F09
+        space_page=0;
+#endif
+        page_to(FX);
+    }
     if(b&(1u<<BTN_OCT_DOWN) && cfg.octave)cfg.octave--;
     if(b&(1u<<BTN_OCT_UP) && cfg.octave<4)cfg.octave++;
     if(b&(1u<<BTN_HOME))return;
@@ -202,6 +222,11 @@ static void controls(uint32_t b){
     Tone before_tone=pair.motion.tone;
 #ifdef SWARA_F08
     FxPatch before_fx=pair.motion.fx;
+#ifdef SWARA_F09
+    if(nav.page==FX && e)space_page=e>0;
+    if(nav.page==FX && space_page)space_edit(delta);
+    else
+#endif
     if(nav.page==FX)fx_edit(delta);
 #endif
 #endif
@@ -310,9 +335,24 @@ static void screen(int force){
 #ifdef SWARA_F04
 #ifdef SWARA_F08
     unsigned fx_state=loop_status;
+#ifdef SWARA_F09
+    static uint32_t prev_wet,prev_trip,prev_span;
+    if(prev_trip!=cloud_trip){force=1;prev_trip=cloud_trip;}
+    if(p==TIMING && (prev_wet!=cloud_peak || prev_span!=cloud_span)){
+        oldmid=~0u;prev_wet=cloud_peak;prev_span=cloud_span;
+    }
+    if(p==FX && space_page){
+        bottom=p | (unsigned)space.mix<<5 | (unsigned)space.decay<<12 |
+               (unsigned)space.damp<<19 | (unsigned)space.on<<26 | (1u<<29);
+        mid=bottom;
+    }else
+#endif
     if(p==FX){
         const FxPatch f=pair.motion.fx;
         bottom=p | (unsigned)f.program<<5 | (unsigned)f.x<<10 | (unsigned)f.y<<17 | (unsigned)f.on<<23;
+#ifdef SWARA_F09
+        bottom|=(unsigned)fine_select<<28;
+#endif
         mid=bottom | (fx_state<<24);
     }
 #endif
@@ -363,6 +403,10 @@ static void screen(int force){
 #ifdef SWARA_F04
             motion_strip(p,labels,v,buf);
 #ifdef SWARA_F08
+#ifdef SWARA_F09
+            if(p==FX && space_page)space_strip(labels,v,buf);
+            else
+#endif
             if(p==FX)fx_strip(labels,v,buf);
 #endif
 #endif
@@ -383,6 +427,11 @@ static void screen(int force){
     }
     if(force || top!=oldtop){
         oldtop=top;cv_begin(240,30,AMBER);
+#ifdef SWARA_F09
+        if(cloud_trip)cv_text(6,7,&FONT_S,cloud_trip==WET_LATE?"WET LAG":
+                             cloud_trip==WET_WORK?"WET CPU":"WET ISR",INK);
+        else
+#endif
         cv_text(6,7,&FONT_S,pages[p],INK);
 #ifdef SWARA_F05
         if(dirty || sound_dirty || pattern_dirty)cv_text(86,7,&FONT_S,"*",INK);
@@ -440,6 +489,9 @@ static void screen(int force){
 #ifdef SWARA_F04
         else if(motion_page(p))motion_title(p);
 #ifdef SWARA_F08
+#ifdef SWARA_F09
+        else if(p==FX && space_page)space_title();
+#endif
         else if(p==FX)fx_title(fx_state);
 #endif
 #endif
@@ -456,6 +508,10 @@ static void screen(int force){
 #ifdef SWARA_F03
 #ifdef SWARA_F04
 #ifdef SWARA_F08
+#ifdef SWARA_F09
+        if(p==FX && space_page)space_help();
+        else
+#endif
         if(p==FX)fx_help();
         else
 #endif
@@ -499,7 +555,15 @@ static void app_main(void){
 #endif
     for(;;){
         uint32_t keys,down,up,rel,b,lit=0,base;
+#ifdef SWARA_F09
+        // An IRQ can land between the last LCD wait and the next poll.
+        // Give a pending block first access to the foreground.
+        if(cloud_posted!=cloud_done)cloud_service();
+#endif
         platform_poll();clock_poll();
+#ifdef SWARA_F09
+        cloud_service();
+#endif
 #ifdef SWARA_F05
         if(record_mode==2 && (clk_req==2 || (!clk_run && playhead==255 && was_recording))){
             record_mode=0;++panel_revision;
@@ -535,10 +599,18 @@ static void app_main(void){
         fm1_led_key(BTN_GLO,nav.page==GLOBAL);fm1_led_key(BTN_PLAY,clk_run);
 #ifdef SWARA_F05
 #ifdef SWARA_F08
+#ifdef SWARA_F09
+        fm1_led_key(BTN_FX,(pair.motion.fx.on || (space.on && !cloud_trip)) && !filter_trip);
+#else
         fm1_led_key(BTN_FX,pair.motion.fx.on && !filter_trip);
+#endif
 #endif
         fm1_led_key(BTN_REC,record_mode!=0);fm1_led_key(BTN_ARP,arp_enabled);
         fm1_led_key(BTN_SEQ,pattern_page(nav.page) && nav.page!=ARP);
+#endif
+#ifdef SWARA_F09
+        // Also cover IRQs during controls and MIDI, before drawing.
+        if(cloud_posted!=cloud_done)cloud_service();
 #endif
         idle_ok=1;
 #ifdef SWARA_F06

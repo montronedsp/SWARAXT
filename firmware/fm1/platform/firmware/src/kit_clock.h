@@ -20,6 +20,8 @@
  * ours is stretched or shortened by part of it: a PI loop, at most ~3 % a quarter (no audible lurch). One quarter is
  * latched on each beat: a tempo change inside a beat never puts the ticks already counted off it.
  *
+ * SWARA sequences started by a MIDI master use the incoming pulse count
+ * directly. The tempo estimate still drives clock-only playback and tempo CV.
  * START and CONTINUE start the transport from the top (no song position), STOP stops it. Without a master, PLAY on
  * the panel (clock_toggle) runs our own tempo. Costs: a few compares per 16 frames. */
 #pragma once
@@ -46,14 +48,41 @@ static volatile uint32_t clk_run, clk_tick, clk_ui_beat;
 static int clk_ext(void) { return clk_ext_quarter != 0u; }
 
 /* ---- TIMER5: MIDI clock and transport as they arrive (MIDI_RT_HOOK) */
+#ifdef MIDI_RT_PORT
+static volatile uint32_t clk_source,clk_pulse_frame;
+static void clock_input(uint32_t st,uint32_t source)
+{
+    if(clk_sync_int || (st!=0xF8u && st!=0xFAu && st!=0xFBu && st!=0xFCu))return;
+    // One leader. A transport command can take over a clock-only feed.
+    // Never interleave USB and TRS pulses or stop another master's song.
+    if(clk_source && source!=clk_source){
+        if(clk_ext_lock || (st!=0xFAu && st!=0xFBu))return;
+        clk_ext_quarter=clk_n=0;
+    }
+    if(st!=0xFCu)clk_source=source;
+    if(st==0xFAu || st==0xFBu)clk_last=fm1_ms;
+    if(st==0xF8u)clk_pulse_frame=clk_frames;
+#else
 static void clock_rt(uint32_t st)
 {
+#endif
     if (clk_sync_int) return;
     if (st == 0xF8u) {                          /* 24 a quarter */
         if (clk_ext_lock && clk_ext_cnt++ % CLK_PPQN == 0u) clk_ext_beats++;   /* (a master's quarter: the phase lock) */
         if (!clk_n || fm1_ms - clk_last > 250u) { clk_n = 0; clk_t0 = clk_frames; }
         clk_last = fm1_ms;
-        if (++clk_n == 25u && !clk_ext_quarter) {   /* no tempo yet: one quarter's guess, so a master that starts its
+#ifdef MIDI_RT_PORT
+        // A fast provisional estimate only for an externally started
+        // phrase. Refine at one quarter, then use the four-beat estimator.
+        if(clk_n==6 && clk_ext_lock && !clk_ext_quarter){
+            uint32_t q=(clk_frames-clk_t0)*4u;
+            if(q>FS/5u && q<FS*8u/5u)clk_ext_quarter=q;
+        }
+        if (++clk_n == 25u && (clk_ext_lock || !clk_ext_quarter))
+#else
+        if (++clk_n == 25u && !clk_ext_quarter)
+#endif
+        {   /* no tempo yet: one quarter's guess, so a master that starts its
                                                  * clock with PLAY leads from the second beat, not the fifth */
             uint32_t q = (clk_frames - clk_t0 + 24u) / 48u * 48u;
             if (q > FS / 5u && q < FS * 8u / 5u) clk_ext_quarter = q;
@@ -75,6 +104,10 @@ static void clock_rt(uint32_t st)
         clk_req = 2;
     }
 }
+
+#ifdef MIDI_RT_PORT
+static void clock_rt(uint32_t st){clock_input(st,1);}
+#endif
 
 /* ---- the ISR: the beat, the lock, the ticks */
 static uint32_t clk_q;                          /* the quarter latched on this beat, frames (0: stopped) */
@@ -131,9 +164,27 @@ static void clk_block(uint32_t ofs)             /* CLK_CTL frames from ofs in th
         if (r == 1u) {                          /* start: tick 0 in this block */
             clk_run = 1; clk_tick = 0; clk_beat_cnt = 0; clk_tick_in = 0;
             clk_q = clk_q0 = 0; clk_err = clk_i = 0; clk_seen = clk_ext_beats;
-        } else clk_run = 0;
+        } else {
+            clk_run = 0;
+#ifdef MIDI_RT_PORT
+            clk_ext_lock=0;
+#endif
+        }
     }
     if (!clk_run) { clk_q = 0; return; }
+#ifdef MIDI_RT_PORT
+    if(clk_ext_lock){
+        // START/CONTINUE launch pulse zero. The first F8 confirms that
+        // downbeat. Consume at most one queued pulse per control slice.
+        if(!clk_tick || (int32_t)(clk_ext_cnt-clk_tick)>0){
+            clk_q=clock_quarter();
+            if(!(clk_tick%CLK_PPQN))++clk_ui_beat;
+            CLOCK_TICK(clk_tick,ofs);
+            ++clk_tick;
+        }
+        return;
+    }
+#endif
     clk_measure();
     if (clk_beat_cnt < CLK_CTL) {
         clk_latch();
@@ -175,12 +226,30 @@ static void clock_toggle(void) { clk_req = clk_run ? 2u : 1u; }
 static void clock_set_sync(uint32_t internal)   /* SYNC INTERNAL (1) or AUTO (0) */
 {
     clk_sync_int = internal ? 1u : 0u;
-    if (internal) { clk_ext_quarter = 0; clk_ext_lock = 0; clk_n = 0; }
+    if (internal) {
+#ifdef MIDI_RT_PORT
+        if(clk_ext_lock)clk_req=2;
+        clk_source=0;
+#endif
+        clk_ext_quarter = 0; clk_ext_lock = 0; clk_n = 0;
+    }
 }
 
 static void clock_poll(void)                    /* each pass: a master that went quiet gives the tempo back */
 {
+#ifdef MIDI_RT_PORT
+    if(clk_source && fm1_ms-clk_last>1000u){
+        // TIMER5 may have received another pulse between test and reset.
+        fm1_irq_off();
+        if(clk_source && fm1_ms-clk_last>1000u){
+            if(clk_ext_lock)clk_req=2;
+            clk_ext_lock=clk_ext_quarter=clk_n=clk_source=0;
+        }
+        fm1_irq_on();
+    }
+#else
     if (clk_ext_quarter && fm1_ms - clk_last > 1000u) { clk_ext_quarter = 0; clk_ext_lock = 0; clk_n = 0; }
+#endif
 }
 
 static uint32_t clock_bpm10(void)               /* the tempo now, BPM x 10 */

@@ -77,7 +77,8 @@ static void key_transport(void){
     const int held=mono.count>0;
     int changed=new_press;new_press=0;
     if(clk_ext_lock || clk_req==2 || (!clk_run && !clk_req))key_start=0;
-    if(!clk_ext_lock && !clk_ext() && !clk_req && record_mode!=1){
+    // Timing clock alone supplies tempo, not ownership of key transport.
+    if(!clk_ext_lock && !clk_req && record_mode!=1){
         if(!clk_run && held && changed && (step_only || arp_enabled || pattern.mode!=TRANSPORT_FREE)){
             key_start=1;clock_start();
         }else if(key_start && !held && (step_only || arp_enabled || pattern.mode==TRANSPORT_NOTE)){

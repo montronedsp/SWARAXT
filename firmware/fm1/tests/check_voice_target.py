@@ -3,7 +3,8 @@
 from pathlib import Path
 import hashlib
 import sys
-fx="--fx" in sys.argv
+clouds="--clouds" in sys.argv
+fx=clouds or "--fx" in sys.argv
 instrument=fx or "--instrument" in sys.argv
 factory=instrument or "--factory" in sys.argv
 song=factory or "--song" in sys.argv
@@ -20,7 +21,7 @@ table=(build/'dinghy.map').read_text()
 dis=(build/'dinghy.dis').read_text()
 assert 'ELF32-pi32v2' in table
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
-assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:divdi3|moddi3|sf3|df3))\b',table)
+assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
 if dual:
     assert 'dual_render' in table and 'dual_reset' in table and 'engineE' in table
     assert not re.search(r'__cxa|__cxx|_GLOBAL__|init_array|\.ctors|\bicall\b',table+dis)
@@ -41,17 +42,27 @@ if song:
     expected.update(['play_pulse','apply_player'])
     seq=dis.split('\nplay_pulse:\n',1)[1].split('\n\n',1)[0]
     assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',seq))=={'dual_random_byte','apply_player','memcpy'}
-    assert 'sp += -12' in seq
-    copies=re.findall(r'r2 = (\d+)\n[^\n]*\n[^\n]*call[^\n]*<memcpy ',seq)
+    pulse_frame=20 if clouds else 12
+    assert re.search(r'\bsp \+= -%d\b'%pulse_frame,seq)
+    # In F10 the first call also moves the saved score pointer to r1.
+    copies=re.findall(r'r2 = (\d+)\n(?:[^\n]*\br[01] = [^\n]*\n){1,2}[^\n]*call[^\n]*<memcpy ',seq)
+    assert seq.count('<memcpy ')==2
     assert copies==['74','32'],copies
     for func in ['dual_random_byte','apply_player']:
         body=dis.split('\n'+func+':\n',1)[1].split('\n\n',1)[0]
         assert not re.search(r'\b(?:call|icall|fadd|fsub|fdiv|fmul)\b',body)
-    print('PASS integer sequencer pulse, 12 B frame, 74+32 B step latch, random read and control assignment')
+    print(f'PASS integer sequencer pulse, {pulse_frame} B frame, 74+32 B step latch, random read and control assignment')
     assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',seq)
 if fx:
     expected.update(['fx_reset','fx_boundary','fx_native'])
-    for func,allowed in [('fx_native',set()),('fx_boundary',{'fx_reset','memcpy'}),('fx_reset',set())]:
+    boundary={'fx_reset','memcpy'}
+    kernels=[('fx_native',set()),('fx_boundary',boundary),('fx_reset',set())]
+    if clouds:
+        expected.update(['fine_begin','fine_output'])
+        boundary.add('fine_begin')
+        kernels.extend([('fine_begin',set()),('fine_output',set())])
+        assert re.search(r'\.bss\s+00000a10 fine_bus$',table,re.M)
+    for func,allowed in kernels:
         # Inspect the complete function extent, including branches after jump tables.
         match=re.search(r'^([0-9a-f]+) .* F .text\s+([0-9a-f]+) '+func+r'$',table,re.M)
         assert match,func
@@ -62,8 +73,50 @@ if fx:
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==allowed,func
     assert 'fx_fold' in table and 'fx_tap_delay_duration' in table and 'fx_pitch_ratio' in table
     print('PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
+if clouds:
+    expected.add('cloud_render')
+    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
+        body=dis.split('\n'+name+':\n',1)[1].split('\n\n',1)[0]
+        assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==edges
+        assert 'sp += -%d'%frame0 in body
+        assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',body)
+        print(name,'local bytes',frame0,'calls',sorted(edges))
+    assert re.search(r'\.bss\s+0000b058 cloud_delay$',table,re.M)
+    assert int(re.search(r'^([0-9a-f]+) .* _bss_end$',table,re.M)[1],16)<=0x1c20000
+    assert all(n not in table for n in ('cloud_up','cloud_down','cloud_send_taps','cloud_return_taps'))
+    assert re.search(r'\.pool\s+00002c16 cloud_low$',table,re.M)
+    worker=dis.split('\ncloud_service:\n',1)[1].split('\n\n',1)[0]
+    assert all('<'+n+' ' in worker for n in ('cloud_delay','cloud_low','native_pole'))
+    assert not re.search(r'<cloud_(?:up|down) ',worker)
+    # Conditional PI32 calls print their destination on the closing brace.
+    assert len(re.findall(r'\bcall [^\n<]*<cloud_service ',dis))==2
+    assert len(re.findall(r'\bcall -?\d+\n\s*} <cloud_service ',dis))==2
+    assert dis.count('<cloud_service ')==4
+    assert '<cloud_service ' in dis.split('\nlcd_sync:\n',1)[1].split('\n\n',1)[0]
+    assert not re.search(r'<cloud_(?:service|lfo_step|delay|low) ',irq)
+    print('PASS 44.1 kHz Clouds, 22572 words plus four-bit residuals, no SRC, integer-only return')
 assert calls==expected,calls
-assert not re.search(r"r[0-9]+_r[0-9]+ [+-]?= .*\*",dis)
+# Only reviewed native signed MACs and unsigned phase products are
+# allowed. Match the linked symbols by address, including local labels.
+wide=r'r\d+_r\d+ [+-]?= [^\n]*\*'
+if clouds:
+    from collections import Counter
+    symbols=[(int(a,16),int(a,16)+int(z,16),n) for a,z,n in
+             re.findall(r'^([0-9a-f]+) .+ F \.text\s+([0-9a-f]+) (\S+)$',table,re.M)]
+    pairs=Counter()
+    for line in dis.splitlines():
+        if not re.search(wide,line):continue
+        address=int(line.split(':',1)[0],16)
+        name,=[n for lo,hi,n in symbols if lo<=address<hi]
+        op=re.search(r'r\d+_r\d+ (\+?=) r\d+ \* r\d+ \(([su])\)',line)
+        assert op and op.groups() in [("=", "u"),("+=", "s")],line
+        pairs[name,op[2]]+=1
+    assert pairs=={('classic_step','s'):17,('fx_native','s'):9,('fine_output','s'):9,
+                   ('cloud_service','s'):23,('cloud_render','s'):2,
+                   ('fm1_alnk0_irq','s'):14,('fm1_alnk0_irq','u'):3},pairs
+    print('PASS native signed MAC and unsigned phase multiply inventory',dict(pairs))
+else:
+    assert not re.search(wide,dis)
 assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',irq)
 if second:
     match=re.search(r'^([0-9a-f]+) .*\.pool\s+([0-9a-f]+) hot$',table,re.M)
@@ -97,7 +150,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")
@@ -105,6 +158,6 @@ for name,expected in [('_ustack_lo',0x1c74100),('_ustack_top',0x1c7a000),('_ssta
                       ('_sstack_top',0x1c7c000),('_guard0',0x1c74000),('_guard1',0x1c7a000)]:
     assert int(re.search(r'^(\w+) .* '+name+r'$',table,re.M)[1],16)==expected
 print('User/interrupt stack reserves 24320/7936 bytes with two 256-byte guard bands. Hardware high-water unknown.')
-for file in ['dinghy.bin','loader/ota.bin','SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
+for file in ['dinghy.bin','loader/ota.bin','SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
     data=(build/file).read_bytes()
     print(file,len(data),hashlib.sha256(data).hexdigest())

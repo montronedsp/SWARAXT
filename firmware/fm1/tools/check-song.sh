@@ -14,6 +14,7 @@ flags=(-DDINGHY_HOST -DSWARA_F02 -DSWARA_F03 -DSWARA_F03_COMPACT -DSWARA_F03_PRE
 if [[ ${3:-} == instrument || ${3:-} == fx ]];then flags+=(-DSWARA_F06 -DSWARA_F07);fi
 if [[ ${3:-} == fx ]];then flags+=(-DSWARA_F08);fi
 if [[ ${3:-} == factory ]];then flags+=(-DSWARA_F06);fi
+if [[ ${4:-} == f10 ]];then flags+=(-DSWARA_F09);fi
 san=(-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
 t=build/host
 gcc "${san[@]}" "${flags[@]}" -c "$src/tests/song_app.c" -o "$t/song-app.o"

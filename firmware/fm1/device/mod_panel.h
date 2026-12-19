@@ -113,6 +113,13 @@ static void motion_title(int p){
         char line[24]="ISR max ";
         format_peak(line,ticks);
         center(0,8,240,&FONT_S,line,AMBER);
+#ifdef SWARA_F09
+        if(!missed && space.on && cloud_span){
+            char span[24]="End max ";
+            format_peak(span,cloud_span);
+            center(0,33,240,&FONT_S,span,C_WHITE);
+        }else
+#endif
         center(0,33,240,&FONT_S,missed?"Overrun":ticks>=69660u?"Over half budget":"Below half budget",C_WHITE);
 #endif
     }else if(p==MATRIX){
@@ -138,6 +145,14 @@ static void motion_title(int p){
     }
 }
 static void motion_help(int p){
+#if defined(SWARA_F09) && !defined(DINGHY_HOST)
+    if(p==TIMING){
+        char line[24]="Wet max ";
+        format_peak(line,cloud_peak);
+        center(0,12,240,&FONT_S,line,C_WHITE);
+        return;
+    }
+#endif
     const char *hint=p==TIMING?"Clock division":p==MATRIX?"SELECT  Slot / 12":
         p==ENV1?"ENV 1 / RAM":p==ENV2?"ENV 2 / RAM":
         pair.motion.lfo[p-LFO1].wave==4?

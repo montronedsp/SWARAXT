@@ -73,6 +73,10 @@ static void recall(const Sound *s){
 #ifdef SWARA_F08
     m->fx=(FxPatch)FX_INIT;
     ++m->recall;
+#ifdef SWARA_F09
+    fine_select=0;
+    space.on=0; // Recall returns to the saved dry mix. No bank format change.
+#endif
 #endif
     patch_name=s->name;
     pair.shape[0]=s->shape[0];pair.shape[1]=s->shape[1];
@@ -233,6 +237,28 @@ static void scan_library(void){
         }
     }
 }
+#ifdef SWARA_F09
+static unsigned save_reason(void){
+    unsigned reason=save_inputs();
+    if(reason)return reason;
+    if(save_pause){
+        // Single core. Only the ISR acknowledges a new panic generation.
+        // Also let the foreground finish any already posted wet block.
+        if(panic_seen!=mono.panic || !quiet() || fx_busy || cloud_busy ||
+           cloud_posted!=cloud_done || click_left)return SAVE_PAUSING;
+    }else{
+        if(!quiet() || click_left || fx_busy || cloud_busy || space.on)return SAVE_TAIL;
+        if(filter_patch.on)return SAVE_PREPARE;
+    }
+    if(fm1_ms-last_change<500u || fm1_ms-last_entry<500u)return SAVE_SETTLE;
+    return SAVE_READY;
+}
+static void pause_for_save(void){
+    save_pause=1;
+    ++mono.panic;
+}
+static int save_idle(void){return save_reason()==SAVE_READY;}
+#else
 static int save_idle(void){
 #ifdef SWARA_F08
     if(fx_busy || filter_trip)return 0;
@@ -240,6 +266,7 @@ static int save_idle(void){
     return quiet() && !any_midi() && !clk_run && !clk_req && !clk_ext() && !clk_ext_lock &&
         !filter_patch.on && !midi_sustain && !click_left && !fm1_in.notes && fm1_ms-last_change>=500u && fm1_ms-last_entry>=500u;
 }
+#endif
 static unsigned write_record(unsigned kind,unsigned index,Label name){
     unsigned dst=1-active_copy;
     if(!save_idle())return 2;

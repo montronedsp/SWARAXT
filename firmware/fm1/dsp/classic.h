@@ -1,7 +1,7 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
  * Fixed-point evaluation of the SWARA XT Classic Eco signal chain.
  * Q23 state and signal path with separate CV, FIR and preview grids.
- * No 64-bit multiplication, helper runtime, floating point or allocation. */
+ * No helper runtime, floating point or allocation. */
 #pragma once
 #include "classic_rom.h"
 
@@ -42,11 +42,16 @@ enum { FQ=8388608 };
 static inline int32_t rails(int32_t x,int32_t max){
     return x>max?max:(x< -max?-max:x);
 }
-/* x = hi*4096 + lo. Products on the board stay under 64 Q23 units.
- * The low partial is reduced before adding the cross terms. */
+/* Products stay under 64 Q23 units. The F09 target emits a native signed
+ * register-pair MAC. Same positive half-LSB bias and arithmetic floor
+ * as the earlier 12-bit split, including negative ties. */
 static inline int32_t qm(int32_t a,int32_t b){
+#ifdef SWARA_F09
+    return (int32_t)(((int64_t)a*b+(1<<22))>>23);
+#else
     int32_t h=a>>12,k=b>>12,x=a&4095,y=b&4095;
     return h*k*2 + ((h*y+x*k+((x*y)>>12)+1024)>>11);
+#endif
 }
 static inline int32_t lerp_q(const int32_t *p,int32_t f,int bits){
     return p[0]+(((p[1]-p[0])*f+(1<<(bits-1)))>>bits);

@@ -71,6 +71,9 @@ static void begin_name(void){
 static void begin_save(void){
     kind=nav.page==GLOBAL?2:pattern_page(nav.page) || ((nav.page==LOAD || nav.page==DISCARD) && kind==1);
     begin_name();page_to(SAVE);
+#ifdef SWARA_F09
+    if(save_reason()==SAVE_PREPARE)pause_for_save();
+#endif
 }
 static void browse_move(int delta){
     if(nav.page!=LOAD){
@@ -153,7 +156,14 @@ static void song_confirm(void){
         pattern_dirty=1;last_change=fm1_ms;
 #endif
     }else if(p==SAVE){
-        if(!overwrite && kind!=2 && user_label().text[0]){overwrite=1;return;}
+#ifdef SWARA_F09
+        unsigned reason=save_reason();
+        if(reason){
+            if(reason==SAVE_TAIL || reason==SAVE_PREPARE)pause_for_save();
+            overwrite=0;status=2;++panel_revision;return;
+        }
+#endif
+        if(!overwrite && kind!=2 && user_label().text[0]){overwrite=1;++panel_revision;return;}
         unsigned result=2;
         if(save_idle())result=kind==2?store_setup():write_record(kind,destination[kind],draft);
         if(result==1){
@@ -331,6 +341,10 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     unsigned next=playhead;
     unsigned key=p|(run<<5)|(ext<<6)|(status<<7)|(record_mode<<12)|(step_keys<<14)|
         (arp_enabled<<15)|(sound_dirty<<16)|(pattern_dirty<<17)|(filter_trip?1u<<18:0);
+#ifdef SWARA_F09
+    unsigned reason=p==SAVE?save_reason():SAVE_READY;
+    key|=(reason<<19);
+#endif
     if(!force && old==key && revision==panel_revision){
         if(pattern_page(p) && next!=head && fm1_ms-last>=50){
             head=next;last=fm1_ms;draw_steps(head);
@@ -479,7 +493,17 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         tip=p==SAVE?"SAVE OK / HOME Back":p==LOAD?"SEL Load / HOME Back":"SEL Yes / HOME Back";
     }
     cv_begin(240,48,INK);
-    center(0,4,240,&FONT_S,record_mode || step_keys?tip:status?messages[status]:tip,AMBER);
+    const char *line=record_mode || step_keys?tip:status?messages[status]:tip;
+#ifdef SWARA_F09
+    if(p==SAVE && (!status || status==2)){
+        static const char *const why[]={"","Reset load limit","Stop transport",
+            "Stop MIDI clock","Release pedal","Release notes","MIDI pending",
+            "Bypass loop first","SEL ends tails","SEL pauses audio",
+            "Pausing audio","Wait after edit"};
+        line=reason?why[reason]:tip;
+    }
+#endif
+    center(0,4,240,&FONT_S,line,AMBER);
     const char *help=filter_trip?"LOAD LIMIT / FILTER":p==STEPS?"SELECT Step / REC":
         p==ARP?"SEQ edits user rhythm":p==CLOCK?"External locks BPM":p==PLAYMODE?"PLAY / Step mod only":
 #ifdef SWARA_F07
@@ -489,6 +513,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     if(p==SAVE && kind==2)help=status==2?"Stop / Dry / wait":"Global settings only";
 #ifdef SWARA_F08
     if(p==SAVE && status==2 && fx_busy)help="Panic / Dry / wait";
+#endif
+#ifdef SWARA_F09
+    if(p==SAVE)help=reason?"HOME cancels":kind==2?"Global settings only":"SELECT Destination";
 #endif
     center(0,25,240,&FONT_S,help,C_WHITE);cv_blit(0,128);
     for(int i=0;i<4;i++){

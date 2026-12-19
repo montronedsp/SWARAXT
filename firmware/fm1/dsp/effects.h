@@ -166,12 +166,16 @@ static inline int fx_code(FxUnit *s,int n){
 }
 
 /* BoardPostDacFilter v03, same transposed sections and compensation, Q18 coefficients.
- * Split off 12 low bits. Largest coefficient 402234 times 4095 fits int32.
+ * F09 uses the full signed product. Earlier builds split off 12 low bits.
  * Q20 state keeps nine more fractional bits than the signed 12-bit board. */
 typedef struct { int z[4]; } FxDac;
 static inline int fx_product(int a,int c){
+#ifdef SWARA_F09
+    return (int32_t)(((int64_t)a*c+(1<<17))>>18);
+#else
     int hi=(a>>12)*c;
     return (hi+(((a&4095)*c)>>12)+32)>>6;
+#endif
 }
 static inline int fx_dac(FxDac *d,int code){
     int *z=d->z;

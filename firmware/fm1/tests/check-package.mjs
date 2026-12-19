@@ -6,7 +6,8 @@ import {createHash} from 'node:crypto';
 const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
-const fx=process.argv.includes("--fx");
+const clouds=process.argv.includes("--clouds");
+const fx=clouds || process.argv.includes("--fx");
 const instrument=fx || process.argv.includes("--instrument");
 const factory=instrument || process.argv.includes("--factory");
 const song=factory || process.argv.includes("--song");
@@ -16,11 +17,11 @@ const third=fourth || process.argv.includes('--classic-c');
 const second=third || process.argv.includes('--classic-b');
 const classic=second || process.argv.includes('--classic');
 const dual=classic || process.argv.includes('--dual');
-const dualBuild=fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
-const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
+const dualBuild=clouds?'f10':fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
+const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
 for(const [folder,base,id] of jobs){
  const where=root+'/out/'+folder+'/build/';
- const file=base?where+(fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
+ const file=base?where+(clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
  const raw=fs.readFileSync(file);
  function inspect(buf){
    const pkg=m.parsePackage(buf);
@@ -72,6 +73,69 @@ for(const [folder,base,id] of jobs){
        }
      }
      assert.ok(changed.length>0 && changed.length<=143);
+     if(clouds){
+       const prior=fs.readFileSync(root+'/F08-review/SWARA-FM-FX-F08.fwsc');
+       assert.equal(digest(prior),'25002d485262f8983798c0b2fe31de9020f0a34c84112c65d80664721d8d7f30');
+       const trial=m.parsePackage(prior),image=m.packageFlash(trial);
+       assert.equal(trial.identity,'FM-1_91413');
+       assert.deepEqual(trial.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(image.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       result.changedFromCleanF08=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(image.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanF08.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanF08.length);
+       const f09=fs.readFileSync(root+'/F09-review/SWARA-FM-CLOUDS-F09.fwsc');
+       assert.equal(digest(f09),'e508c503c7a2f85f7e7abbf02b034d2f3e07a1e1a9bfdd9e2b16a10270a4358f');
+       const last=m.parsePackage(f09),prev=m.packageFlash(last);
+       assert.equal(last.identity,'FM-1_91414');
+       assert.deepEqual(last.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(prev.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       assert.deepEqual(prev.slice(0x93000),b.slice(0x93000));
+       result.changedFromCleanF09=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(prev.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanF09.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanF09.length);
+       const r1=fs.readFileSync(root+'/F09-R1-review/SWARA-FM-CLOUDS-F09-R1.fwsc');
+       assert.equal(digest(r1),'982639b58082e58fcf7e89c4ec0929f74d1af126b6ec69acc16c81bdd4e42b87');
+       const last1=m.parsePackage(r1),prev1=m.packageFlash(last1);
+       assert.equal(last1.identity,'FM-1_91415');
+       assert.deepEqual(last1.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(prev1.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       result.changedFromCleanR1=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(prev1.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanR1.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanR1.length);
+       const r2=fs.readFileSync(root+'/F09-R2-review/SWARA-FM-CLOUDS-F09-R2.fwsc');
+       assert.equal(digest(r2),'3a55cf1081c84197a0fd24f1d3f2c6b3a90248bc76ea46fea3d14121ed74a5cc');
+       const last2=m.parsePackage(r2),prev2=m.packageFlash(last2);
+       assert.equal(last2.identity,'FM-1_91416');
+       assert.deepEqual(last2.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(prev2.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       result.changedFromCleanR2=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(prev2.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanR2.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanR2.length);
+       const r3=fs.readFileSync(root+'/F09-R3-review/SWARA-FM-CLOUDS-F09-R3.fwsc');
+       assert.equal(digest(r3),'dd5d35ff50697bba3eb2fdbe80995e03cd815cfadb28bc575ccfb77d2b188083');
+       const last3=m.parsePackage(r3),prev3=m.packageFlash(last3);
+       assert.equal(last3.identity,'FM-1_91417');
+       assert.deepEqual(last3.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(prev3.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       result.changedFromCleanR3=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(prev3.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanR3.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanR3.length);
+       const r4=fs.readFileSync(root+'/F09-R4-review/SWARA-FM-CLOUDS-F09-R4.fwsc');
+       assert.equal(digest(r4),'485379fca1d0733a494a2ed9bf6f3360aac2511db1092b67ec218515002f53a0');
+       const last4=m.parsePackage(r4),prev4=m.packageFlash(last4);
+       assert.equal(last4.identity,'FM-1_91418');
+       assert.deepEqual(last4.files['ota.bin'].data,d.files['ota.bin'].data);
+       assert.deepEqual(prev4.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+       result.changedFromCleanR4=[];
+       for(let i=0x4000;i<0x93000;i+=m.SECTOR)
+         if(!Buffer.from(prev4.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))result.changedFromCleanR4.push(i/m.SECTOR);
+       assert.ok(result.changedFromCleanR4.length);
+     }
      if(fx){
        const prior=fs.readFileSync(root+'/F07-R1-review/SWARA-FM-INSTRUMENT-F07-R1.fwsc');
        assert.equal(digest(prior),'f6c1801833934a11257be180af85391ebd34775faf477426b830c605764b8fb1');

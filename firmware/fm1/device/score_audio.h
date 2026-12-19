@@ -62,7 +62,22 @@ static void apply_player(void){
         m->hit=player.hit?255:0;
     }
 }
-static __attribute__((noinline)) void play_pulse(const Performance *s){
+// Incoming clock is authoritative. Schedule the same rational groove in
+// 1/1024 pulse units. An integral position waits for its real F8, while a
+// swung position uses the measured fraction inside that pulse. Count in
+// unsigned units so both the frame counter and the timeline may wrap.
+static uint32_t external_due;
+static inline uint32_t external_wait(uint32_t frame){
+    uint32_t count=clk_ext_cnt;
+    if(!count)return external_due?HALF_FRAMES:0;
+    int32_t delta=(int32_t)(external_due-((count-1u)<<10));
+    if(delta>=1024)return HALF_FRAMES;
+    if(delta<=0)return 0;
+    uint32_t offset=((uint32_t)delta*clk_q+12288u)/24576u;
+    uint32_t elapsed=frame-clk_pulse_frame;
+    return elapsed>=offset?0:offset-elapsed;
+}
+static __attribute__((noinline)) void play_pulse(const Performance *s,uint32_t frame){
     // Finish the old step at its original duration. Rebase the next
     // step index once, keeping the pulse deadline through edits.
     if(!player.tick || !(player.tick%grid_clock.duration)){
@@ -92,7 +107,15 @@ static __attribute__((noinline)) void play_pulse(const Performance *s){
         seq_request=(player.strike<<18)|((unsigned)s->channel<<14)|((unsigned)selected.midi<<7)|vel;
     }
 #endif
-    player.left=seq_gap(&player,&grid,&grid_clock,clk_q);
+    unsigned gap=seq_gap(&player,&grid,&grid_clock,clk_ext_lock?24576u:clk_q);
+    if(clk_ext_lock){
+        external_due+=gap;
+        gap=external_wait(frame);
+        // Space overdue pulses even for a malformed burst. A valid
+        // straight 240 BPM pulse spans over 450 frames.
+        if(!gap)gap=64;
+    }
+    player.left=gap;
     apply_player();
     playhead=player.head;
 }
@@ -132,6 +155,7 @@ static const Snapshot *score_begin(const Snapshot *in,const Performance *s){
         return in;
     }
     generated=*in;
+    const int transport_start=restarting;
 #ifdef SWARA_F07
     if(stepping!=s->step){stepping=s->step;restarting=1;}
 #endif
@@ -140,6 +164,9 @@ static const Snapshot *score_begin(const Snapshot *in,const Performance *s){
         selected=(TargetPitch){0,0};seq_request=0;
 #endif
         seq_start(&player,p,&s->chord,voice.strike);
+        // Mode changes join the current pulse. A real Start always owns
+        // pulse zero even when USB delivered multiple F8s in that packet.
+        external_due=(!transport_start && clk_ext_lock && clk_ext_cnt)?(clk_ext_cnt-1u)<<10:0;
         arping=s->chord.arp;
         restarting=0;was_playing=1;tail_pending=0;
     }

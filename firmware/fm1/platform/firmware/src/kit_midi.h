@@ -77,13 +77,20 @@ static void midi_poll(uint32_t notes_only)
         uint32_t ty;
         if (mk_back[3]) { st = mk_back[0]; d1 = mk_back[1]; d2 = mk_back[2]; src = mk_back[3]; mk_back[3] = 0; }
         else if ((src = midi_get(&st, &d1, &d2)) == 0) break;
+#ifdef MIDI_RT_PORT
+        if(src==2 && trs_lost)continue;
+#endif
         if (st >= 0xF0u) continue;              /* (clock and transport: kit_clock.h took them as they came) */
         if (midi_ch && (st & 15u) != midi_ch - 1u) continue;   /* not our channel */
         ty = st & 0xF0u;
+#ifdef MIDI_PROGRAM
         if (notes_only && ty == 0xC0u) {        /* a program change loads a sound: not in the middle of a draw */
             mk_back[0] = st; mk_back[1] = d1; mk_back[2] = d2; mk_back[3] = (uint8_t)src;
             break;
         }
+#else
+        (void)notes_only;
+#endif
         if (ty == 0x90u && d2) { incoming_note(channel_bit((uint32_t)src,st),d1,d2); midi_src = (uint32_t)src; }
         else if (ty == 0x80u || ty == 0x90u) incoming_note(channel_bit((uint32_t)src,st),d1,0);
 #ifdef MIDI_PRESSURE
@@ -93,7 +100,7 @@ static void midi_poll(uint32_t notes_only)
         else if (ty == 0xB0u) {
             if (d1 == 1u) midi_mod = d2;
             else if (d1 == 7u) midi_vol = d2;
-            else if (d1 == 64u) mk_pedal(d2 >= 64u);
+            else if (d1 == 64u) incoming_pedal(channel_bit((uint32_t)src,st),d2 >= 64u);
             else if (d1 == 120u || d1 == 123u) {
                 clear_owner(channel_bit((uint32_t)src,st));
             }
@@ -105,6 +112,16 @@ static void midi_poll(uint32_t notes_only)
         else if (ty == 0xC0u) MIDI_PROGRAM(d1);
 #endif
     }
+#ifdef MIDI_RT_PORT
+    if(trs_lost
+#ifndef DINGHY_HOST
+       && mi_r==mi_w
+#endif
+    ){
+        clear_owner(0xffff0000u);
+        trs_lost=0;
+    }
+#endif
 }
 
 /* ---- the ISR's side */

@@ -6,6 +6,9 @@
 #pragma once
 #include <stdint.h>
 #include "swara_tables.h"
+#ifdef SWARA_F09
+#include "fm_fixed.h"
+#endif
 
 enum { SW_ATTACK, SW_DECAY, SW_SUSTAIN, SW_RELEASE, SW_DEAD };
 typedef struct {
@@ -120,9 +123,15 @@ static int32_t sw_raw(SwVoice *v) {
 /* Adapter only. Remove the waveshaper's variable DC before applying gain.
  * mean tracks x at 1/1024, bounded by 8192*1024. |out| <= 16384. */
 static int32_t sw_gain(SwVoice *v,int32_t x) {
+#ifdef SWARA_F09
+    int32_t high=x-fm_trunc(v->dc,10);
+    v->dc+=high;
+    return fm_trunc(high*v->vca,8);
+#else
     int32_t high=x-v->dc/1024;
     v->dc+=high;
     return (high*v->vca)/256;
+#endif
 }
 
 static int32_t sw_native(SwVoice *v,const SwControls *c,int32_t bend) {
@@ -130,12 +139,19 @@ static int32_t sw_native(SwVoice *v,const SwControls *c,int32_t bend) {
     return sw_gain(v,sw_raw(v)*64);
 }
 static int32_t sw_interpolate(const SwVoice *v) {
+#ifdef SWARA_F09
+    // ceil(2^45 / 22491). With clock < 22491, excess < 22491/2^30
+    // < 1/22491, so the floor is exact on every possible phase.
+    uint32_t frac=(uint32_t)(((uint64_t)v->clock*1564375621u)>>30);
+    return v->prev+fm_trunc((v->now-v->prev)*(int32_t)frac,15);
+#else
     uint32_t frac=(v->clock<<15)/22491u;
     return v->prev+((v->now-v->prev)*(int32_t)frac)/32768;
+#endif
 }
 
 /* Exact (20 MHz / 510) : 44100 ratio, causal linear interpolation with
- * one native sample of history. |delta * Q15| <= 2^30. */
+ * one native sample of history. |delta * Q15| <= 40960 * 32767. */
 static int32_t sw_frame(SwVoice *v,const SwControls *c,int32_t bend) {
     v->clock+=20000;
     if(v->clock>=22491) {

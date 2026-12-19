@@ -39,7 +39,11 @@ static uint32_t um_len(uint32_t s)                 /* data bytes of a channel st
 static void um_byte(uint32_t b)
 {
     if (b >= 0xF8u) {                              /* realtime: the state is kept; clock and transport */
-#ifdef MIDI_RT_HOOK
+#ifdef MIDI_RT_PORT
+        if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu)
+            MIDI_RT_PORT(b, 2);
+        return; // the SWARA realtime hook is the sole clock consumer
+#elif defined(MIDI_RT_HOOK)
         if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu)
             MIDI_RT_HOOK(b);                       /* (the app takes the timing here, the queue only tells it) */
 #endif
@@ -68,6 +72,11 @@ static void um_byte(uint32_t b)
         uint32_t d1 = um.need == 2u ? um.d0 : b, d2 = um.need == 2u ? b : 0u;
         uint32_t pkt = 0x10u | (um.st >> 4) | (uint32_t)um.st << 8 | d1 << 16 | d2 << 24;   /* (cable 1) */
         um.got = 0;
+#ifdef MIDI_RT_PORT
+        // TRS has no backpressure. Once a channel message is lost, do
+        // not let fragments of that batch reacquire a stuck note.
+        if(trs_lost)return;
+#endif
         if (mi_w - mi_r < MQ) {
             midi_in_q[mi_w % MQ] = pkt;
             RING_PUBLISH();
@@ -75,6 +84,9 @@ static void um_byte(uint32_t b)
             um.msgs++;
         } else {
             um.drops++;
+#ifdef MIDI_RT_PORT
+            trs_lost=1;
+#endif
         }
     }
 }

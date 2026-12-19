@@ -11,6 +11,7 @@ ev=$2
 ref=../../Source/Engine/DspBoard
 python3 tools/fx_rom.py "$out/fx_rom.h"
 args=(-std=c++17 -ffp-contract=off -I"$ref" -Idsp -I"$out" tests/fx_reference.cpp "$ref"/Board{Processor,Effects,Filter,Resources}.cpp)
+if [[ $out == "$FM_ROOT"/out/f10* ]];then args+=(-DSWARA_F09);fi
 g++ -O1 -fsanitize=address,undefined -fno-sanitize-recover=all "${args[@]}" -o "$out/build/host/fx-reference"
 "$out/build/host/fx-reference" |tee "$ev/fx-reference.csv"
 clang++ -O3 -funsigned-char "${args[@]}" -o "$out/build/host/fx-reference-fast"

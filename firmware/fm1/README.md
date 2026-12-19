@@ -1,12 +1,20 @@
 # SWARA XT for FM-1
 
 Experimental firmware source for the M-VAVE FM-1 based on SWARA XT 1.4.2.
-The current firmware checkpoint implements the dual oscillator engine, Classic
-IR3109 filter, envelope and LFO modulation, matrix, preset library, arpeggiator
-and sequencer, plus 16 original SWARA XT effects. Press FX and use K1 to select
-an effect, K2 and K3 to adjust its controls, and K4 to enable or bypass it. FX1
-and FX2 can be assigned in the modulation matrix. User sounds store the FX
-settings. F08 reads earlier banks, and new saves require F08 or later.
+F10 includes the dual oscillator engine, Classic IR3109 filter, modulation
+matrix, preset library, arpeggiator and sequencer, plus sixteen board effects
+and a stereo Clouds reverb at 44.1 kHz. On FX, K1 selects the board effect,
+K2 and K3 adjust it, and K4 selects Off, Orig or Fine. Turn SELECT right for
+Clouds. K1–K3 adjust Mix, Decay and Damping, and K4 switches reverb on or off.
+
+SAVE prepares idle Classic audio for a verified write. Stop transport and
+external clock, release notes and pedal, and follow the message on screen.
+The board effect program and controls are stored in the sound. Clouds and
+Fine are live controls. Older banks remain readable.
+
+In Auto, the sequencer follows MIDI Start, clock and Stop over USB or TRS.
+Continue restarts at the top. One input owns external transport at a time.
+Clock alone supplies tempo. Int ignores external realtime commands.
 Factory browse order begins with the original Shruthi programs,
 then Extra, MontroneDSP, INIT, FM-1 and user slots. PLAY starts melodic sequence
 playback by default. Step mode remains available for keyboard modulation.
@@ -23,8 +31,8 @@ playback by default. Step mode remains available for keyboard modulation.
 - `tools/build-instrument.sh` uses externally supplied, pinned reference
   builds and earlier comparison artifacts. Those inputs and generated ROMs
   are not part of this source snapshot. It validates their hashes before use.
-  Run the script with the `fx` argument for F08.
-  `platform/tools/build.py --fx --board fm1` is the target build
+  Run the script with the `clouds` argument for F10.
+  `platform/tools/build.py --clouds --board fm1` is the target build
   frontend for a staged platform tree with the generated source inputs.
 
 The firmware is a development candidate. Local qualification is separate from

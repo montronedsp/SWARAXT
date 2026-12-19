@@ -746,7 +746,10 @@ static void midi_in_event(uint32_t pkt)
 #endif
     }
     if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)) {   /* clock, transport */
-#ifdef MIDI_RT_HOOK
+#ifdef MIDI_RT_PORT
+        MIDI_RT_PORT(st, 1);
+        return; // consumed here, reserve the ring for voice messages
+#elif defined(MIDI_RT_HOOK)
         MIDI_RT_HOOK(st);                              /* (the app takes the timing here, the queue only tells it) */
 #endif
         if (mi_w - mi_r < MQ) {
@@ -759,6 +762,11 @@ static void midi_in_event(uint32_t pkt)
     if (cin >= 8u && cin <= 0xEu && (st >> 4) == cin && !((pkt >> 16) & 0x80u) &&
         (cin == 0xCu || cin == 0xDu || !(pkt & 0x80000000u))) {
         if (mi_w - mi_r < MQ) {
+#ifdef MIDI_RT_PORT
+            /* The upper nibble is a physical source tag in this queue.
+             * A host cable number must never impersonate the TRS jack. */
+            pkt &= ~0xF0u;
+#endif
             midi_in_q[mi_w % MQ] = pkt;
             RING_PUBLISH();
             mi_w++;

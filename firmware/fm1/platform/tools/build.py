@@ -165,7 +165,7 @@ def build_loader():
 
 # ---- app
 
-def build_app(voice, dual, classic, motion, song, factory, instrument, fx):
+def build_app(voice, dual, classic, motion, song, factory, instrument, fx, clouds):
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", f'-DFELUCCA_ID="{PRODUCT}"',
              f'-DAPP_VER="{VERSION or "0.0"}"']
     if BOARD == "smk37":
@@ -175,6 +175,8 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx):
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
     if dual:
         flags.append("-DSWARA_F02=1")
+    if clouds:
+        flags.append("-DSWARA_F09=1")
     if fx:
         flags.append("-DSWARA_F08=1")
     if instrument:
@@ -324,6 +326,7 @@ def main():
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     modes = ap.add_mutually_exclusive_group()
+    modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
     modes.add_argument("--fx", action="store_true", help="F08 SWARA XT effects, FM-1 only")
     modes.add_argument("--instrument", action="store_true", help="F07 SWARA XT, FM-1 only")
     modes.add_argument("--factory", action="store_true", help="F06 SWARA XT bank, FM-1 only")
@@ -370,6 +373,8 @@ def main():
         PRODUCT, VERSION = "FM-1_91410", "0.10"
         name = "SWARA-FM-FACTORY-F06.fwsc"
         a.song = a.mod = a.classic = True
+    if a.clouds:
+        a.fx = True
     if a.fx:
         a.instrument = True
     if a.instrument:
@@ -379,13 +384,16 @@ def main():
     if a.fx:
         PRODUCT, VERSION = "FM-1_91413", "0.13"
         name = "SWARA-FM-FX-F08.fwsc"
+    if a.clouds:
+        PRODUCT, VERSION = "FM-1_91419", "0.19"
+        name = "SWARA-FM-MIDI-F10.fwsc"
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             raise SystemExit(f"SDK {rel} differs from AC79NN_SDK_V1.2.1; the package will not match the reference")
     OUT.mkdir(parents=True, exist_ok=True)
     ota = build_loader()
-    img, syms, dis, rt = build_app(a.voice or a.dual or a.classic, a.dual or a.classic, a.classic, a.mod, a.song, a.factory, a.instrument, a.fx)
+    img, syms, dis, rt = build_app(a.voice or a.dual or a.classic, a.dual or a.classic, a.classic, a.mod, a.song, a.factory, a.instrument, a.fx, a.clouds)
     errors, notes = check(img, syms, dis, rt)
     hal_err = mmio_check()
     errors += hal_err

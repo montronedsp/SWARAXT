@@ -23,3 +23,14 @@ BoardResources source before extracting the 13 used tables from Shruthi
 revision 56bfe78a27cd7430ab4531439d4efc2834353b17. The post-DAC sections and
 gain are derived from MontroneDSP's BoardPostDacFilter. The DSP retains its
 GPL-3.0-or-later notices.
+
+
+## Clouds reverb
+
+The fixed-point reverb adapts Emilie Gillet's 2014 MIT-licensed Clouds DSP.
+The source retains the MIT copyright and permission notice. The host
+reference uses the upstream implementation and matching stmlib support
+headers.
+
+- [Clouds source](https://github.com/pichenettes/eurorack/tree/f4cfa7697095a28d292bff758beb51deb49b5a86/clouds)
+- [Pinned stmlib source](https://github.com/pichenettes/stmlib/tree/e3bd7c9cc00e4364166f9905c0509b6ffd0535ec)

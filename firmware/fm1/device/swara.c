@@ -35,6 +35,11 @@ static DualAudio engine_audio=DUAL_AUDIO_INIT;
 #include <stdint.h>
 static void app_idle(void);
 static void clock_rt(uint32_t st);
+#ifdef SWARA_F05
+static volatile uint32_t trs_lost;
+static void clock_input(uint32_t st,uint32_t source);
+#define MIDI_RT_PORT(st,src) clock_input(st,src)
+#endif
 static volatile uint32_t peak_ticks, missed;
 #define LCD_IDLE app_idle
 #define MIDI_RT_HOOK(st) clock_rt(st)
@@ -118,14 +123,41 @@ static Snapshot slots[2]={{SW_DEFAULTS,0},{SW_DEFAULTS,0}};
 #endif
 static volatile uint32_t current, sounding;
 static SwVoice voice=SW_INIT;
-static uint32_t panic_seen;
+static volatile uint32_t panic_seen;
 #ifdef SWARA_F03
 #include "classic_audio.h"
+#ifdef SWARA_F09
+#include "clouds_audio.h"
+// Freeze only the published audio snapshot. The saved patch remains
+// untouched. Never start or keep a pause through a new performance.
+static uint8_t save_pause;
+enum { SAVE_READY, SAVE_LIMIT, SAVE_STOP, SAVE_CLOCK, SAVE_PEDAL,
+       SAVE_KEYS, SAVE_MIDI, SAVE_LOOP, SAVE_TAIL, SAVE_PREPARE,
+       SAVE_PAUSING, SAVE_SETTLE };
+static unsigned save_inputs(void){
+    if(filter_trip || cloud_trip)return SAVE_LIMIT;
+    if(clk_run || clk_req || clk_ext_lock)return SAVE_STOP;
+    if(clk_ext() || clk_source)return SAVE_CLOCK;
+    if(midi_sustain)return SAVE_PEDAL;
+    if(mono.patch.gate || mono.count || fm1_in.notes || any_midi())return SAVE_KEYS;
+#ifdef DINGHY_HOST
+    if(mq_r!=mq_w)return SAVE_MIDI;
+#else
+    if(mi_r!=mi_w)return SAVE_MIDI;
+#endif
+    if(loop_status==LOOP_HELD || loop_status==LOOP_PLAYING || loop_status==LOOP_WRITING)return SAVE_LOOP;
+    return SAVE_READY;
+}
+#endif
 #endif
 static void publish(void) {
     uint32_t next=current^1u;
     slots[next].patch=mono.patch;
     slots[next].panic=mono.panic;
+#ifdef SWARA_F09
+    space_slots[next]=space;
+    fine_slots[next]=fine_select;
+#endif
 #ifdef SWARA_F02
 #ifdef SWARA_F03
     // Foreground only. Neither initial snapshot can enable Classic.
@@ -157,6 +189,14 @@ static void publish(void) {
 #endif
     slots[next].pair=pair;
     slots[next].pair.bass=mono.count>1?mono.order[0]:0;
+#ifdef SWARA_F09
+    if(save_pause && save_inputs())save_pause=0;
+    if(save_pause){
+        slots[next].filter.on=0;
+        slots[next].pair.motion.fx.on=0;
+        space_slots[next].on=0;
+    }
+#endif
 #endif
     __asm__ volatile("" ::: "memory");
     current=next;
@@ -178,6 +218,12 @@ static void app_audio(int32_t *out,uint32_t n) {
     uint32_t started=trial_ticks();
     profile_fir=profile_circuit=0;
     int change=s->filter.on!=classic_running;
+#ifdef SWARA_F09
+    CloudPatch spatial=space_slots[index];
+    fine_request=fine_slots[index];
+    int send=n==CLOUD_FRAMES && cloud_admit(spatial,panic_seen!=s->panic);
+    int16_t *cloud_send=cloud_input[cloud_posted&1u];
+#endif
 #ifdef SWARA_F08
     // Returning to Dry clears a Classic trip. A Dry FX trip requires
     // bypassing the slot and releasing the keys.
@@ -206,6 +252,8 @@ static void app_audio(int32_t *out,uint32_t n) {
 #ifdef SWARA_F05
     const Performance *score=&scores[index];
     s=score_begin(s,score);
+    uint32_t block_frame=clk_frames-n;
+    if(was_playing && clk_ext_lock)player.left=external_wait(block_frame);
 #endif
     vib_ph+=137130000u;
 #ifdef SWARA_F04
@@ -223,15 +271,22 @@ static void app_audio(int32_t *out,uint32_t n) {
 #ifdef SWARA_F03
 #ifdef SWARA_F05
         if(was_playing){
-            if(!player.left)play_pulse(score);
+            if(!player.left)play_pulse(score,block_frame+i);
             --player.left;
         }
 #endif
+#ifdef SWARA_F09
+        int32_t x=fm_trunc(trial_sample(s,bend,i,started,out)*volume,15);
+#else
         int32_t x=trial_sample(s,bend,i,started,out)*volume/32768;
+#endif
 #elif defined(SWARA_F02)
         int32_t x=dual_frame(&voice,&s->patch,&s->pair,bend,&engine_audio)*volume/32768;
 #else
         int32_t x=sw_frame(&voice,&s->patch,bend)*volume/32768;
+#endif
+#ifdef SWARA_F09
+        if(send)cloud_send[i]=(int16_t)x;
 #endif
         if(click_left){
             if(click_wait) --click_wait;
@@ -244,6 +299,10 @@ static void app_audio(int32_t *out,uint32_t n) {
         out[i*2]+=x;
         out[i*2+1]+=x;
     }
+#ifdef SWARA_F09
+    if(filter_trip)cloud_cancel();
+    else if(send)cloud_render(out,spatial,started);
+#endif
     sounding=voice.stage!=SW_DEAD || voice.prev || voice.now;
 }
 #include "smoke.h"

@@ -96,7 +96,11 @@ static int32_t classic_frame(SwVoice *v,const SwControls *c,const DualPatch *p,i
         if(!first_note)pristine_frame(&board,delayed_cv(&board,held_cv));
         else y=classic_process(&board,input,held_cv);
         v->prev=v->now;
+#ifdef SWARA_F09
+        v->now=rails(fm_trunc(y,10),20480);
+#else
         v->now=rails(y/1024,20480);
+#endif
 #ifdef SWARA_F08
         if(fx.unit.program || fx.step)v->now=fx_native(y,v->now);
 #endif
