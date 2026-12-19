@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SWARA FM · Panel study</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:920px;padding:2vw 18px;font:16px/1.45 system-ui,sans-serif;background:#101519;color:#f2f6f7;--a:#60ebcd}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.03em;margin:8px 0} header,.group,#keys,nav,.top,.pair{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:12px}small,.hint{color:#a7bac5}small{font-size:12px;letter-spacing:.11em;font-weight:700}
+button,select{font:bold 14px system-ui;color:inherit;background:#25323b;border:1px solid #415059;border-radius:6px;padding:10px 12px;cursor:pointer;touch-action:none}
+button:active,button:hover,button[aria-pressed=true]{color:#10202a;background:var(--a)}
+.top{background:#19232a;padding:20px;gap:24px;border-radius:12px;justify-content:space-evenly}
+#screen{image-rendering:pixelated;display:block;margin:auto;max-width:100%;height:auto}
+.side{flex:1;min-width:250px;max-width:390px}.group{justify-content:space-between;gap:7px;margin:12px 0}
+.pair{flex-direction:column;align-items:stretch;flex:1;min-width:55px;gap:3px;text-align:center}.pair span{display:flex;gap:2px}.pair button{flex:1;padding:7px;font-size:18px}
+nav button{flex:1}hr{border:0;border-top:1px solid #35444d;margin:16px 0}#keys{height:110px;gap:2px;flex-wrap:nowrap;align-items:flex-start;margin:22px 0 15px}
+#keys button{background:#d9e3e7;color:#364249;height:100%;flex:1;min-width:0;padding:62px 0 0;border-radius:3px;font-size:12px}
+#keys button.black{background:#080b0f;color:white;z-index:1;flex:0 0 4%;margin:0 calc(-2% - 1px);height:60%;padding:0}
+#keys button.on{background:var(--a)}input{accent-color:var(--a)}p{margin:10px 0}section{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details{margin-top:16px;padding:16px;background:#1a2227;border-radius:6px}summary{cursor:pointer;color:var(--a)}strong{color:var(--a)}
+</style>
+<header><div><small>MONTRONEDSP &nbsp; / &nbsp; FM-1 &nbsp; • &nbsp; F01</small><h1>SWARA FM &nbsp;·&nbsp; UI prototype</h1></div><section>
+<button id="mint" aria-pressed="true">A &nbsp; Mint</button><button id="amber">B &nbsp; Amber</button></section></header>
+<p class="hint">Offline fixtures only. No sound, USB, device writes or persistent saves. Reload to reset.</p>
+<div class="top"><div><canvas id="screen" width="240" height="240"></canvas><div class="group"><small>RGB565</small>
+<select id="scale" aria-label="Screen size"><option value="240px">Native 240 px</option><option value="27.66mm">1.54″ diagonal*</option><option value="360px">150%</option></select></div></div>
+<div class="side"><nav id="nav"></nav><div class="group" id="wheels"></div><div class="group" id="knobs"></div>
+<nav id="row"></nav><hr><section><small>MASTER</small><input type="range" min="0" max="100" value="40" aria-label="Master" id="pot"><output id="vol">40%</output></section></div></div>
+<div id="keys"></div><p id="motion" class="hint"></p>
+<section><small>EXT CLOCK FIXTURE</small><button id="start">Start</button><button id="pulse">Step pulse</button><button id="stop">Stop</button><button id="cc">CC 123</button></section>
+<p class="hint">Use the wheel over an encoder, or tap − / + for one detent. A lit key retains its original ownership. *Check the square measures 27.66 mm on your display.</p>
+<details open><summary>Try the performance controls</summary>
+<p><strong>HOME</strong> gives immediate cutoff, resonance, filter envelope amount and oscillator 1 timbre. SELECT sets BPM internally. EDIT cycles six pages, ENV and LFO remember siblings. ALGORITHM travels in either direction.</p>
+<p><strong>PRESETS</strong> moves on the first turn. SEL loads, with a second confirmation for dirty edits. HOME cancels. SAVE then SELECT chooses RAM slots 04–06. SAVE or SEL stores sound only.</p>
+<p><strong>SEQ</strong> shows the 16 steps. SEL switches the white keys to selection. SELECT moves the cursor. REC arms note entry and advances once per press. K2 sets a note, rest or tie. The short bars are controller data. PLAY moves the head independently. On CLOCK, REC arms live entry to the current step. GLO selects external clock on K2, GLO again opens panic.</p>
+<p>Tempo and motion are visual cues. Effects, groove timing, transposition audio and MIDI I/O are outside this silent study. The first target application uses a diagnostic sine only.</p></details>
+<script>
+(async()=>{
+const $=id=>document.getElementById(id);
+const {instance}=await WebAssembly.instantiate(Uint8Array.from(atob("WASM_BYTES"),c=>c.charCodeAt(0)));
+const api=instance.exports,ctx=$('screen').getContext('2d'),image=ctx.createImageData(240,240);
+let style=0,editEnd=0;
+function paint(){
+for(let y=0;y<240;y+=16){
+const strip=new Uint16Array(api.memory.buffer,api.render(y),3840);
+for(let i=0,k=y*960;i<3840;i++){
+const v=strip[i];image.data[k++]=(v>>11)*255/31|0;image.data[k++]=(v>>5&63)*255/63|0;image.data[k++]=(v&31)*255/31|0;image.data[k++]=255;
+}}
+ctx.putImageData(image,0,0);
+$('motion').textContent=api.running()?('Step '+(api.position()+1)+'   /   '+['Rest','Note','Tie • hold','Tie • legato'][api.articulation()]+(api.generated()<0?'':'   /   MIDI pitch '+api.generated())):'Clock stopped';
+}
+function act(f,...args){api[f](...args);paint();if(f==='wheel'||f==='button'){clearTimeout(editEnd);editEnd=setTimeout(()=>{api.tick(801);paint()},795)}}
+function button(parent,label,call){
+ const el=document.createElement('button');el.textContent=label;el.onclick=call;parent.appendChild(el);return el
+}
+'HOME EDIT ENV LFO ARP SEQ GLO PLAY REC SAVE OCT− OCT+ SEL FX'.split(' ').forEach((b,i)=>button($(i<7?'nav':'row'),b,()=>act('button',i)));
+'SELECT PRESETS ALGORITHM K1 K2 K3 K4'.split(' ').forEach((n,i)=>{
+const pair=document.createElement('div');pair.className='pair';pair.innerHTML='<small>'+n+'</small><span></span>';
+for(let d of [-1,1])button(pair.lastChild,d<0?'−':'+',()=>act('wheel',i,d)).ariaLabel=n+(d<0?' decrease':' increase');
+let partial=0;
+pair.onwheel=e=>{e.preventDefault();partial+=-e.deltaY*(e.deltaMode===0?1:40);if(Math.abs(partial)>=45){act('wheel',i,Math.sign(partial));partial=0}};
+$(i<3?'wheels':'knobs').appendChild(pair)
+});
+let w=0;
+for(let i=0;i<27;i++){
+const isBlack=[1,3,5,8,10].includes(i%12),b=button($('keys'),isBlack?'':++w,null);
+if(isBlack)b.className='black';
+b.ariaLabel='Key '+(i+1);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);b.classList.add('on');act('key',i,1)};
+b.onlostpointercapture=()=>{b.classList.remove('on');act('key',i,0)};
+}
+onblur=()=>{for(let i=0;i<27;i++)api.key(i,0);document.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));paint()};
+for(let i=0;i<2;i++)$('mint amber'.split(' ')[i]).onclick=()=>{style=i;act('theme',i);$('mint').ariaPressed=!i;$('amber').ariaPressed=!!i;document.body.style.setProperty('--a',i?'#ffcb4b':'#60ebcd')};
+$('scale').onchange=e=>$('screen').style.width=e.target.value;
+$('pot').oninput=e=>{api.master(+e.target.value);$('vol').textContent=e.target.value+'%'};
+$('start').onclick=()=>act('midi',250);$('stop').onclick=()=>act('midi',252);$('pulse').onclick=()=>{if(api.external())act('advance')};$('cc').onclick=()=>act('midi',123);
+api.reset(0);paint();
+function beat(){if(api.running()&&!api.external())act('advance');setTimeout(beat,api.running()?api.interval():40)}
+beat();
+})().catch(err=>{document.body.prepend(String(err));throw err})
+</script><details><summary>Font license</summary><pre style="white-space:pre-wrap">FONT_LICENSE</pre></details></html>

@@ -1,0 +1,54 @@
+20 shot
+100 enc 6 1
+150 shot
+190 btn 3
+250 shot
+350 btn 11
+450 shot
+530 btn 3
+560 keys 512
+620 shot
+650 keys 0
+700 btn 13
+750 shot
+820 keys 128
+900 keys 0
+960 btn 13
+1050 enc 3 2
+1100 enc 5 5
+1200 shot
+1300 btn 11
+1360 enc 5 60
+1400 btn 12
+1730 shot
+2020 btn 13
+2120 shot
+2200 midi 0x90 55 96
+2350 midi 0x80 55 0
+2410 btn 13
+2520 btn 11
+2600 enc 3 21
+2650 shot
+3410 btn 12
+3800 btn 9
+3930 enc 4 2
+4020 enc 5 1
+4090 shot
+4300 btn 8
+4500 btn 10
+4570 btn 3
+4650 enc 2 2
+4710 enc 3 1
+4820 midi 0x90 48 100
+4850 midi 0x90 55 100
+4880 midi 0x90 63 100
+5060 shot
+6040 enc 6 1
+6170 shot
+6250 btn 3
+6350 shot
+7020 midi 0x80 48 0
+7030 midi 0x80 55 0
+7040 midi 0x80 63 0
+8180 shot
+9000 end

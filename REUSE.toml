@@ -72,3 +72,36 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Andrea Montrone"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+# FM-1 source port. Preserve constituent file-level notices.
+[[annotations]]
+path = ["firmware/fm1/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 MontroneDSP"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["firmware/fm1/platform/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = [
+  "2026 Leo Kuroshita / Hügelton Instruments",
+  "2026 zvenson",
+  "2026 M. Geisler",
+  "2026 MontroneDSP",
+]
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["firmware/fm1/platform/firmware/src/screen_mirror/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Patrick F. Kellogg"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "firmware/fm1/platform/assets/fonts/Terminus-LICENSE.txt",
+  "firmware/fm1/platform/firmware/gen/felucca_font.h",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 Dimitar Toshkov Zhekov"
+SPDX-License-Identifier = "OFL-1.1"

@@ -1,0 +1,70 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+ulimit -c 0
+src=$PWD
+out="$FM_ROOT/out/f04"
+ev="$FM_ROOT/evidence-f04"
+if [[ ${1:-} == replay ]];then
+    out="$FM_ROOT/out/f04-replay"
+    ev="$FM_ROOT/evidence-f04/replay"
+elif [[ $# != 0 ]];then exit 2;fi
+source tools/classic-prepare.sh
+echo "f95f9d13ba958139101e435f6f6c984868672931ced1da94ad98d39e441a3713  $FM_ROOT/F03-D-review/REVIEW-SHA256SUMS.txt" |sha256sum -c -
+(cd "$FM_ROOT/F03-D-review" && sha256sum --quiet -c REVIEW-SHA256SUMS.txt)
+sha256sum -c "$FM_ROOT/evidence/compiler.sha256"
+test "$(git -C "$FM_ROOT/refs/mflasher" rev-parse HEAD)" = 8fbece7348d758ac284325eed455781675ac95ff
+git -C "$FM_ROOT/refs/mflasher" diff --quiet HEAD -- web/lib
+python3 tools/dual_source.py "$out"
+python3 tools/mod_source.py "$out/integer_mod.hpp"
+python3 tools/voice_tables.py "$FM_ROOT/out/f02/host" "$out/swara_tables.h" "$out/dual_tables.h" "$out/lfo_table.h"
+cp "$FM_ROOT/F03-D-review/Source/classic_pairs.inc" "$out/"
+for t in swara_tables.h dual_tables.h trim_table.h integer_osc.hpp integer_mix.hpp classic_rom.h;do
+    cmp "$out/$t" "$FM_ROOT/F03-D-review/Source/$t"
+done
+cp -R platform/. "$out/"
+cp ui/navigation.h device/* dsp/* "$out/"{swara_tables.h,dual_tables.h,trim_table.h,integer_osc.hpp,integer_mix.hpp,integer_mod.hpp,lfo_table.h,classic_rom.h,classic_pairs.inc} "$out/firmware/src/"
+cp tests/*.events "$out/"
+cd "$out"
+: > "$ev/commands.jsonl"
+PYTHONPATH="$FM_ROOT/evidence/trace" FM_COMMAND_LOG="$ev/commands.jsonl" sh build.sh --board fm1 --mod
+"$JIELI_TOOLCHAIN/common/bin/objdump" -h -t build/dinghy.elf > build/dinghy.map
+cmp build/loader/ota.bin "$FM_ROOT/out/f03d/build/loader/ota.bin"
+node "$src/tests/check-package.mjs" --mod "${1:+--replay}" |tee "$ev/package.json"
+python3 "$src/tests/check_voice_target.py" --mod |tee "$ev/target.log"
+export MPLCONFIGDIR="$FM_ROOT/cache/matplotlib" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 FM_EVIDENCE="$ev"
+flags=(-Wall -Wextra -Wno-unused-function -DDINGHY_HOST -DSWARA_F02 -DSWARA_F03 -DSWARA_F03_COMPACT -DSWARA_F03_PREVIEW -DSWARA_F04 -DFM_VOICE_TEST -Ifirmware/hal -Ifirmware/src -Ifirmware/gen)
+san=(-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
+g++ -std=c++14 "${san[@]}" "${flags[@]}" -c firmware/src/dual.cpp -o build/host/kernel.o
+host_app(){
+    gcc "${san[@]}" "${flags[@]}" -c "$1" -o build/host/"$2".o
+    g++ "${san[@]}" build/host/"$2".o build/host/kernel.o -lm -o build/host/"$2"
+}
+host_app firmware/src/swara.c fm1
+host_app "$src/tests/guard.c" guard
+build/host/guard
+for script in smoke owners voice dual classic motion; do
+    build/host/fm1 build/host/"$script" "$script.events" > "$ev/$script-host.log"
+done
+build/host/fm1 build/host/default > "$ev/default-host.log"
+FM_SMOKE_LOG="$ev/smoke-host.log" python3 "$src/tests/check_smoke.py"
+for take in default smoke owners voice dual classic; do
+    cmp "build/host/$take.wav" "$FM_ROOT/out/f03d/build/host/$take.wav"
+    echo "F03-D $take PCM identical"
+done
+host_app "$src/tests/classic_note53.c" n53
+build/host/n53 build/host/n53.pcm |tee "$ev/n53.log"
+cmp build/host/n53.pcm "$FM_ROOT/out/f03d/build/host/n53-d.pcm"
+host_app "$src/tests/classic_active.c" active
+build/host/active |tee "$ev/active.log"
+host_app "$src/tests/mod_app.c" motion-app
+build/host/motion-app build/host/motion.pcm |tee "$ev/mod-app.log"
+clang++ -O3 -std=c++14 -funsigned-char "${flags[@]}" -c firmware/src/dual.cpp -o build/host/kernel-fast.o
+clang -O3 -funsigned-char "${flags[@]}" -c "$src/tests/mod_app.c" -o build/host/mod-fast.o
+clang++ build/host/mod-fast.o build/host/kernel-fast.o -lm -o build/host/mod-fast
+build/host/mod-fast build/host/motion-fast.pcm > "$ev/mod-fast.log"
+cmp build/host/motion{,-fast}.pcm
+cmp "$ev/mod-app.log" "$ev/mod-fast.log"
+cd "$src"
+bash tools/check-mod.sh "$out" "$ev"
+python3 tools/motion_audio.py "$out/build/host/motion.pcm" "$ev" |tee "$ev/audio.log"

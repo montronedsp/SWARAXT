@@ -1,0 +1,21 @@
+10 keys 128
+100 midi 0x90 60 100
+130 trs 0x90 60 100
+180 keys 0
+250 midi 0xb0 123 0
+410 trs 0x80 60 0
+600 keys 128
+650 midi 0xb0 123 0
+750 btn 1
+790 enc 2 3
+845 keys 0
+1050 midi 0x90 60 100
+1120 midi 0x91 60 100
+1210 midi 0xb0 123 0
+1420 midi 0x81 60 0
+1590 keys 128
+1690 btn 7
+1740 btn 7
+1800 btn 3
+1900 keys 0
+2200 end
