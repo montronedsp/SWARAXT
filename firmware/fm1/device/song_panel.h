@@ -114,7 +114,7 @@ static void begin_name(void){
     letter=overwrite=0;
 }
 static void begin_save(void){
-    kind=nav.page==GLOBAL?2:pattern_page(nav.page) || ((nav.page==LOAD || nav.page==DISCARD) && kind==1);
+    kind=family(nav.page)==B_GLO?2:pattern_page(nav.page) || ((nav.page==LOAD || nav.page==DISCARD) && kind==1);
     begin_name();page_to(SAVE);
 #ifdef SWARA_F09
     if(save_reason()==SAVE_PREPARE)pause_for_save();
@@ -220,8 +220,15 @@ static void song_confirm(void){
         Label name=candidate();
         if(!name.text[0]){status=10;return;}
 #ifdef SWARA_F07
+#ifdef SWARA_F12
+        // Only Sequenced Motion has a factory companion. Leave live
+        // playback, held notes and external clock ownership untouched.
+        int with_seq=!kind && !seq_lock && browse[0]==9 &&
+            !sequence_busy() && !any_midi() && !midi_sustain && !record_mode;
+#else
         int with_seq=!kind && !seq_lock && browse[0] && browse[0]<=FACTORY_COUNT;
         if(with_seq && (clk_run || clk_req || mono.count || any_midi() || fm1_in.notes)){status=11;return;}
+#endif
         if(p==LOAD && with_seq && pattern_dirty){page_to(DISCARD);return;}
 #endif
         if(kind && (clk_run || clk_req || mono.count || any_midi() || fm1_in.notes)){status=11;return;}
@@ -245,6 +252,9 @@ static void song_confirm(void){
 #ifdef SWARA_F06
             pair.motion.tone=bank.tone[u];
 #ifdef SWARA_F08
+#ifdef SWARA_F12
+            if(!fx_lock)
+#endif
             pair.motion.fx=bank.fx[u];
 #endif
 #endif
@@ -261,7 +271,11 @@ static void song_confirm(void){
                 if(with_seq){
                     pattern=(Pattern)INIT_PATTERN;restore_lane((PitchLane){.type=MIDI_PITCH,.play=2});
                     if(i==9){pattern.direction=1;pattern.octaves=2;change_mode(1);}
+#ifdef SWARA_F12
+                    if(cfg.tempo!=120){cfg.tempo=120;clk_tempo=120;dirty=1;}
+#else
                     cfg.tempo=120;cfg.internal=0;
+#endif
                     song_name=seq_rom[i==9?2:0];pattern_dirty=undo_valid=step_cursor=0;
                 }
 #endif
@@ -341,7 +355,9 @@ static void song_edit(int p,int select,const int *d){
             edit_pitch(step_cursor,d[3],1);
         }else if(p==ROUTING){
             if(d[0])cfg.internal=d[0]>0;
+#ifndef SWARA_F12
             if(d[1])seq_lock=d[1]>0;
+#endif
             if(d[2])send_sequence=d[2]>0;
             pattern.mode=vary(pattern.mode,d[3],2);
         }else{
@@ -428,12 +444,20 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         Label name=p==SAVE?draft:candidate();
         center(0,12,240,&FONT_S,p==DISCARD?(kind?"Discard seq edits?":
 #ifdef SWARA_F07
+#ifdef SWARA_F12
+                !seq_lock && browse[0]==9 && !sequence_busy()?"Replace sound + seq?":
+#else
                 !seq_lock && browse[0] && browse[0]<=FACTORY_COUNT?"Replace sound and seq?":
+#endif
 #endif
                 "Discard sound edits?"):
             p==SAVE?(overwrite?"Overwrite slot?":kind==2?"Device settings":"Name / destination"):
 #ifdef SWARA_F07
+#ifdef SWARA_F12
+            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":browse[0]==9?"Sound + Arp":"Sound only",C_WHITE);
+#else
             kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":"Sound + XT sequence",C_WHITE);
+#endif
 #else
             kind?"Sequence library":"Sound / SEQ LOCK",C_WHITE);
 #endif
@@ -501,6 +525,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     }else if(p==ROUTING){
         labels[0]="CLOCK";labels[1]="LOCK";labels[2]="MIDI";labels[3]="KEYS";
         v[0]=cfg.internal?"Int":"Auto";v[1]=seq_lock?"On":"Off";
+#ifdef SWARA_F12
+        labels[1]="--";v[1]="--";
+#endif
         v[2]=!send_sequence?"Off":step_only || arp_enabled || live_pitch.type==1 || live_pitch.type==2?"Armed":"On";
         v[3]=modes[pattern.mode];tip="USB out / Note or Q CV";
 #endif

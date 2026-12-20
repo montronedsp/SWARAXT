@@ -6,8 +6,8 @@ static int board_page(unsigned p){
     return p==FILTER || (p==HOME && filter_patch.on);
 #endif
 }
-static void board_edit(unsigned p,int select,int *d){
-    if(p==FILTER && select){
+static void filter_select(int select){
+    if(select){
         if(!quiet() || fm1_in.notes || any_midi() || midi_sustain
 #ifdef SWARA_F05
            || clk_run || clk_req
@@ -15,6 +15,13 @@ static void board_edit(unsigned p,int select,int *d){
         )status=9;
         else {filter_patch.on=select>0;status=0;}
     }
+}
+static void board_edit(unsigned p,int select,int *d){
+#ifdef SWARA_F12
+    (void)select;
+#else
+    if(p==FILTER)filter_select(select);
+#endif
     if(!board_page(p))return;
     unsigned cut=vary(filter_patch.cut,d[0],254);
 #ifdef SWARA_F06
@@ -62,7 +69,13 @@ static void board_title(void){
         end=number(end+8,100-share);
         *end++='%';*end=0;
         center(0,36,240,&FONT_S,detail,C_WHITE);
-    }else center(0,36,240,&FONT_S,"SELECT  Dry / Classic",C_WHITE);
+    }else center(0,36,240,&FONT_S,
+#ifdef SWARA_F12
+        "GLO K1  Dry / Classic"
+#else
+        "SELECT  Dry / Classic"
+#endif
+        ,C_WHITE);
 }
 static void board_help(void){
     unsigned n=filter_patch.cut*220u/254u;
@@ -75,6 +88,6 @@ static void board_help(void){
         memcpy(end,"/256  < Dry",sizeof "/256  < Dry");
     }
     const char *hint=trip?limit_hint:status==9?"Release first":
-                     filter_patch.on?"IR3109 / Eco 2x":"F02 / turn right";
+                     filter_patch.on?"IR3109 / Eco 2x":"Dry path";
     center(0,22,240,&FONT_S,hint,C_WHITE);
 }

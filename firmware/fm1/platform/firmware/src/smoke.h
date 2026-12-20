@@ -40,7 +40,13 @@ static const char *const pages[]={"HOME",
 #ifdef SWARA_F07
     "RANDOM","PITCH","ROUTING",
 #endif
-    "GLOBAL","PANIC","BROWSE","SAVE","DISCARD","FX"};
+    "GLOBAL",
+#ifdef SWARA_F12
+    "MIDI","CLOCK","SYSTEM",
+#else
+    "PANIC",
+#endif
+    "BROWSE","SAVE","DISCARD","FX"};
 static const char *const messages[]={"","Saved / verified","Busy - try later","Storage protected","Save failed","Loaded in RAM","Clock locked","Released","Channel held"
 #ifdef SWARA_F03
     ,"Release first"
@@ -205,6 +211,9 @@ static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
 #endif
 #endif
 #ifdef SWARA_F05
+#ifdef SWARA_F12
+#include "global_panel.h"
+#endif
 #include "song_panel.h"
 #ifdef SWARA_F06
 #include "splash.h"
@@ -322,6 +331,9 @@ static void controls(uint32_t b){
 #endif
     if(nav.page==HOME)delta[3]=0;
 #endif
+#ifdef SWARA_F12
+    global_edit(nav.page,e,delta);
+#else
     if(nav.page==GLOBAL || nav.page==HOME){
         if(delta[0]){
             if(!quiet() || fm1_in.notes || midi_sustain || any_midi())status=8;
@@ -333,6 +345,7 @@ static void controls(uint32_t b){
         }
         if(delta[3])cfg.click=delta[3]>0;
     }
+#endif
     if(old_oct!=cfg.octave || old_ch!=cfg.ch || old_clk!=cfg.internal || old_t!=cfg.tempo || old_click!=cfg.click){
         dirty=1;last_change=fm1_ms;status=0;
         midi_ch=cfg.ch;clk_tempo=cfg.tempo;click_on=cfg.click;
@@ -368,6 +381,13 @@ static void screen(int force){
     number(bpm,cfg.tempo);number(ch,cfg.ch);
 #ifdef SWARA_F01_D
     bottom=sound_strip_key(p,bottom);
+#ifdef SWARA_F12
+    if(family(p)==B_GLO){
+        bottom|=(unsigned)fx_lock<<21|(unsigned)seq_lock<<22|(unsigned)pc_enabled<<23|
+                (unsigned)pc_factory<<24|(unsigned)send_sequence<<25|(unsigned)filter_patch.on<<26;
+        if(bottom!=oldbottom)oldmid=~0u;
+    }
+#endif
 #endif
 #ifdef SWARA_F02
     /* Compare all displayed patch fields. Keep transport and gating out of
@@ -434,7 +454,7 @@ static void screen(int force){
         oldbottom=bottom;
 #ifdef SWARA_F01_D
 #ifdef SWARA_F04
-        if(p==HOME || p==GLOBAL || dual_page(p) || p==FILTER || motion_page(p)
+        if(p==HOME || (p>=GLOBAL && p<PANIC) || dual_page(p) || p==FILTER || motion_page(p)
 #ifdef SWARA_F08
            || p==FX
 #endif
@@ -467,6 +487,9 @@ static void screen(int force){
             if(board_page(p))board_strip(p,labels,v,buf);
 #ifdef SWARA_F04
             motion_strip(p,labels,v,buf);
+#ifdef SWARA_F12
+            global_strip(p,labels,v);
+#endif
 #ifdef SWARA_F08
 #ifdef SWARA_F09
             if(p==FX && space_page)space_strip(labels,v,buf);
@@ -549,6 +572,10 @@ static void screen(int force){
             cv_begin(240,40,INK);center(0,12,240,&FONT_S,name,C_WHITE);cv_blit(0,30);
         }
         cv_begin(240,58,INK);
+#ifdef SWARA_F12
+        if(family(p)==B_GLO)global_title(p);
+        else
+#endif
         if(p==HOME || p==GLOBAL)center(0,10,240,&FONT_L,note,AMBER);
 #ifdef SWARA_F01_D
 #ifdef SWARA_F02
@@ -590,6 +617,10 @@ static void screen(int force){
         else
 #endif
         if(dual_page(p))dual_help(p);
+        else
+#endif
+#ifdef SWARA_F12
+        if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,p==PANIC?"SEL Panic / SAVE Setup":"ALG Page / SAVE Setup",C_WHITE);
         else
 #endif
         if(status)center(0,12,240,&FONT_S,messages[status],status>=2 && status<=4?RGB(255,96,88):C_WHITE);
@@ -675,7 +706,7 @@ static void app_main(void){
 #endif
         for(k=0;k<27u;k++)fm1_led_key(KEY_LED(k),lit>>k&1u);
         fm1_led_key(BTN_OCT_DOWN,cfg.octave<2);fm1_led_key(BTN_OCT_UP,cfg.octave>2);
-        fm1_led_key(BTN_GLO,nav.page==GLOBAL);fm1_led_key(BTN_PLAY,clk_run);
+        fm1_led_key(BTN_GLO,family(nav.page)==B_GLO);fm1_led_key(BTN_PLAY,clk_run);
 #ifdef SWARA_F05
 #ifdef SWARA_F08
 #ifdef SWARA_F09

@@ -52,8 +52,33 @@ static void envelopes(void){
     press(BTN_ENV);press(BTN_HOME);press(BTN_ENV);assert(nav.page==ENV2);
     puts("PASS AMP first, eight full-range ADSR controls, slow, fast, reversal, backlog, wrap and re-entry");
 }
+static void globals(void){
+    press(BTN_GLO);assert(nav.page==GLOBAL);
+    play(65,110);turn(ENC_KNOB1,-1);assert(status==9 && filter_patch.on);
+    stop(65);turn(ENC_KNOB1,-1);assert(!filter_patch.on);
+    turn(ENC_KNOB2,1);turn(ENC_KNOB3,-1);assert(fx_lock && !seq_lock);
+    pair.motion.fx=(FxPatch){.on=1,.program=3,.x=100,.y=30};
+    fine_select=1;space=(CloudPatch){.on=1,.mix=108,.decay=110,.damp=44};
+    FxPatch f=pair.motion.fx;CloudPatch c=space;unsigned serial=pair.motion.recall;
+    pattern.swing=44;clk_run=1;kind=0;browse[0]=9;sound_dirty=0;
+    page_to(LOAD);press(BTN_SEL);
+    assert(loaded_program==9 && pattern.swing==44 && clk_run && !filter_patch.on);
+    assert(!memcmp(&f,&pair.motion.fx,sizeof f) && !memcmp(&c,&space,sizeof c));
+    assert(fine_select && pair.motion.recall==serial);
+    press(BTN_FX);turn(ENC_KNOB2,-1);assert(pair.motion.fx.x==99);
+    clk_run=0;press(BTN_GLO);turn(ENC_KNOB2,-1);
+    recall_xt(12);assert(!fine_select && !space.on && pair.motion.recall==serial+1);
+    for(int p=GLOBAL;p<=PANIC;p++){
+        assert(nav.page==p);screen(1);press(BTN_GLO);
+    }
+    assert(nav.page==GLOBAL);turn(ENC_ALGORITHM,-1);assert(nav.page==PANIC);
+    turn(ENC_SELECT,1);assert(nav.page==TIMING);
+    press(BTN_GLO);assert(nav.page==GLOBAL);
+    page_to(FILTER);turn(ENC_SELECT,1);assert(!filter_patch.on);
+    puts("PASS Performance, MIDI, Clock, System, guarded Dry, running companion skip, FX lock and live edit");
+}
 int main(void){
     apply();instrument_boot();scan_library();publish();
-    mixer();envelopes();
+    mixer();envelopes();globals();
     return 0;
 }

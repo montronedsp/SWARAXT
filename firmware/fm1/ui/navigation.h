@@ -11,11 +11,15 @@ enum Page {HOME,
 #ifdef SWARA_F07
            RANDOMIZE,PITCHPAGE,ROUTING,
 #endif
-           GLOBAL,PANIC,LOAD,SAVE,DISCARD,FX,PAGES};
+           GLOBAL,
+#ifdef SWARA_F12
+           G_MIDI,G_CLOCK,
+#endif
+           PANIC,LOAD,SAVE,DISCARD,FX,PAGES};
 enum Button {B_HOME,B_EDIT,B_ENV,B_LFO,B_ARP,B_SEQ,B_GLO,B_PLAY,B_REC,B_SAVE,B_DOWN,B_UP,B_SEL,B_FX};
 typedef struct {int page,last[7];} Nav;
 static const int first[]={HOME,1,ENV1,LFO1,ARP,STEPS,GLOBAL};
-static const int count[]={1,6,2,3,1,GLOBAL-STEPS,2};
+static const int count[]={1,6,2,3,1,GLOBAL-STEPS,LOAD-GLOBAL};
 static int family(int p){
     for(int i=1;i<=B_GLO;i++)if(p>=first[i] && p<first[i]+count[i])return i;
     return B_HOME;
@@ -34,6 +38,7 @@ static int turn_page(Nav *n,int delta){
 static int navigate(Nav *n,int b){
     if(b==B_HOME)return HOME;
 #ifdef SWARA_F12
+    if(b==B_GLO && family(n->page)!=B_GLO){n->last[B_GLO]=0;return GLOBAL;}
     if(b==B_ENV && family(n->page)!=B_ENV){
         n->last[B_ENV]=ENV2-first[B_ENV];return ENV2;
     }
