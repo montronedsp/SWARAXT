@@ -5,8 +5,8 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28}
-early=schedule in ('early','stage')
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29}
+early=schedule in ('early','stage','bank')
 traced=early or schedule in ('trace','match')
 if schedule is not None:
     assert clouds and schedule in variants
@@ -43,7 +43,8 @@ if clouds:
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
-            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage'))
+            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank'))
+            assert ('-DSWARA_F12_BANK=1' in row)==(schedule=='bank')
             assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)

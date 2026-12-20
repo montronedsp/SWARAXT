@@ -27,11 +27,13 @@ playback by default. Step mode remains available for keyboard modulation.
 
 With the retained F10 ROM inventory, pinned Linux JieLi toolchain and AC79 SDK,
 set the four environment variables FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN
-and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. From this directory use
-`bash tools/build-f12.sh match` for 91427 or `bash tools/build-f12.sh stage`
-for 91428. Each invocation creates a fresh directory on the build volume.
-Both configurations retain Classic profiling and the correlated trace.
-Do not install either package without separate owner approval.
+and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run
+`bash tools/build-f12.sh bank` for 91429. It uses Stage scheduling and builds
+a 56-sound XT bank in the build directory from the unchanged ROM. See the MIDI
+map for the five renumbered Factory programs. The earlier `match` and `stage`
+options reproduce 91427 and 91428 with the original 57 XT sounds. Each build
+uses a fresh directory, Classic profiling and the correlated trace.
+Installation requires separate owner approval.
 
 ## Development
 

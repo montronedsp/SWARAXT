@@ -12,13 +12,13 @@ enum { SOUNDS=16,SONGS=8 };
 enum { SOUND_ROM=3+FACTORY_COUNT, SEQ_ROM=3 };
 static const Label seq_rom[]={{"INIT"},{"RESTS"},{"SEQ MOTION"}};
 #ifdef SWARA_F07
-// Stable factory IDs and user slot IDs remain the storage/recall authority.
+// Factory IDs follow the compiled ROM. User slots are always relative to SOUND_ROM.
 // Browser positions are Shruthi, Extra, MontroneDSP, INIT, FM-1, User.
 static uint8_t browse[2]={SOUND_ROM+SOUNDS-1,0};
 #ifdef SWARA_F11
-// Keep the factory ROM, INIT and writable slot IDs stable. Only move Follow!
+// Keep INIT and writable slot IDs stable. Move Follow!
 // to the end of the read-only list and override its two FM-1 panel values.
-enum { FLO_BASS=12, FOLLOW=13 };
+enum { FLO_BASS=12, FOLLOW=13, LAST_EXTRA=FACTORY_COUNT-FOLLOW };
 static void recall_xt(unsigned id){
     const Factory *f=&programs[id-1];
     recall(&f->sound);
@@ -35,15 +35,15 @@ static unsigned sound_position(unsigned id){
     if(id==FOLLOW)return SOUND_ROM-1;
     if(id==FLO_BASS)return 0;
     if(id>FACTORY_COUNT)return id-1;
-    if(id>FOLLOW)return id-13;
-    return id?id+44:FACTORY_COUNT-1;
+    if(id>FOLLOW)return id-FOLLOW;
+    return id?id+LAST_EXTRA:FACTORY_COUNT-1;
 }
 static unsigned sound_at(unsigned position){
     if(position>=SOUND_ROM)return position;
     if(position==SOUND_ROM-1)return FOLLOW;
     if(!position)return FLO_BASS;
-    if(position<45)return position+13;
-    if(position<FACTORY_COUNT-1)return position-44;
+    if(position<LAST_EXTRA+1)return position+FOLLOW;
+    if(position<FACTORY_COUNT-1)return position-LAST_EXTRA;
     return position==FACTORY_COUNT-1?0:position+1;
 }
 // The bank counter counts only XT sounds, excluding the three FM-1 entries.
@@ -519,7 +519,11 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         }
 #ifdef SWARA_F06
         else if(xt){
+#ifdef SWARA_F12_BANK
+            char bank_id[]="SWARA XT    00 / 56";
+#else
             char bank_id[]="SWARA XT    00 / 57";
+#endif
 #ifdef SWARA_F07
             unsigned display_id=xt_number(id);
 #else

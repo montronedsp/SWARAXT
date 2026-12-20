@@ -110,14 +110,14 @@ static void fill(void){
         if(x.linked)assert(x.sequence.song.data.swing==127-i);
     }
     for(int i=0;i<64;i++)assert(read_entry(1,i,&y) && y.song.data.swing==i);
-    for(int i=0;i<57;++i){
+    for(int i=0;i<FACTORY_COUNT;++i){
         recall_xt(i+1);assert(save_entry(0,127,(Label){"FACTORY"},1)==1);
         assert(read_entry(0,127,&x));Sound actual;
         capture(&actual,&mono.patch,&pair,&filter_patch,(Label){"FACTORY"});
         assert(!memcmp(&actual,&x.patch,sizeof actual));
         assert(!memcmp(&pair.motion.tone,&x.tone,sizeof(Tone)));
     }
-    puts("PASS 128 sounds, 64 patterns, full readback after rescan, 57 repeated factory saves");
+    printf("PASS 128 sounds, 64 patterns, full readback after rescan, %d repeated factory saves\n",FACTORY_COUNT);
 }
 int main(void){
     apply();instrument_boot();scan_library();filter_patch.on=0;fm1_ms=2000;

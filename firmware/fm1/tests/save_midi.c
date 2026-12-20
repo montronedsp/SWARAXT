@@ -161,7 +161,7 @@ static void save_factory(void){
         assert(same_bytes(&tone,&programs[i].tone,sizeof(Tone)));
     }
     factory_sound(0);
-    puts("PASS all 57 factory sounds through Classic SAVE, overwrite, RAM rescan, oscillator, filter, modulation and tone");
+    printf("PASS all %d factory sounds through Classic SAVE, overwrite, RAM rescan, oscillator, filter, modulation and tone\n",FACTORY_COUNT);
 }
 // Exercise the real 12-byte device header, CRC and write order, including
 // failed writes. All storage is simulated. Never access a physical device.

@@ -165,6 +165,20 @@ def build_loader():
 
 # ---- app
 
+def build_f12_bank():
+    """Compact the FM-1 bank without editing the frozen XT reference."""
+    source = (FW / "src/factory_bank.h").read_bytes()
+    if hashlib.sha256(source).hexdigest() != "ae51087022d0a01157e35b346a4c5963707b0dc3ff086415349f5df6895e3278":
+        raise SystemExit("Unexpected F12 factory reference")
+    lines = source.splitlines(keepends=True)
+    records = [i for i, line in enumerate(lines) if line.startswith(b'{"')]
+    if len(records) != 57 or not lines[records[53]].startswith(b'{"Pong Fun",'):
+        raise SystemExit("Unexpected F12 factory order")
+    del lines[records[53]]
+    GEN.mkdir(parents=True, exist_ok=True)
+    (GEN / "f12_bank.h").write_bytes(b"".join(lines).replace(b"FACTORY_COUNT=57", b"FACTORY_COUNT=56"))
+
+
 def build_app(voice, dual, classic, motion, song, factory, instrument, fx, clouds, schedule):
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", f'-DFELUCCA_ID="{PRODUCT}"',
              f'-DAPP_VER="{VERSION or "0.0"}"']
@@ -175,12 +189,15 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx, cloud
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
     if schedule:
         flags.append("-DSWARA_F11=1")
-        if schedule in ("early", "match", "stage"):
+        if schedule in ("early", "match", "stage", "bank"):
             flags.append("-DSWARA_SCHED_TRACE=1")
             if schedule != "match":
                 flags.extend(["-DSWARA_SCHED_REDRAW=1", "-DSWARA_SCHED_SERVICE=1", "-DSWARA_SCHED_EARLY=1"])
             if schedule != "early":
                 flags.append("-DSWARA_F12=1")
+            if schedule == "bank":
+                build_f12_bank()
+                flags.extend(["-DSWARA_F12_BANK=1", "-Ibuild/gen"])
         elif schedule != "base":
             flags.append("-DSWARA_SCHED_" + schedule.upper() + "=1")
     if dual:
@@ -335,7 +352,7 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry", "early", "match", "stage"),
+    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry", "early", "match", "stage", "bank"),
                     help="isolated FM-1 scheduling experiments, requires --clouds")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
@@ -402,7 +419,7 @@ def main():
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
     if a.schedule:
-        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28}[a.schedule]
+        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28, "bank": 29}[a.schedule]
         PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
         name = f"SWARA-FM-F{12 if number >= 26 else 11}-{a.schedule}.fwsc"
     fm1pkg_make.SDK = a.sdk

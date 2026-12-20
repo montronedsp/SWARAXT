@@ -11,7 +11,7 @@ static void cc(unsigned trs,unsigned ch,unsigned n,unsigned value){
 static void program_tests(void){
     clear_all();clock_set_sync(1);block();filter_patch.on=0;for(int j=0;j<110;j++)block();
     midi_ch=0;
-    assert(!pc_enabled && test_writes==60 && save_idle());
+    assert(!pc_enabled && test_writes==FACTORY_COUNT+3 && save_idle());
     unsigned start=pair.motion.recall;
     cc(0,0,0,1);pc(0,0,10);drain(0);assert(start==pair.motion.recall);
     page_to(G_MIDI);host_enc[ENC_KNOB2]=1;controls(0);assert(pc_enabled);
@@ -33,6 +33,13 @@ static void program_tests(void){
             if(n<SOUND_ROM){
                 assert(browse[0]==n && loaded_program==(n<=FACTORY_COUNT?n:0));
                 if(n==13)assert(filter_patch.res==30 && pair.motion.depth_env==12);
+#ifdef SWARA_F12_BANK
+                if(n==54)assert(!strcmp(patch_name.text,"SPORT SUB"));
+                if(n==55)assert(!strcmp(patch_name.text,"UNWANTED T"));
+                if(n==56)assert(!strcmp(patch_name.text,"VOWEL DRON"));
+                if(n==57)assert(!strcmp(patch_name.text,"AMBER BASS"));
+                if(n==58)assert(!strcmp(patch_name.text,"GLASS FM"));
+#endif
             }
         }
         start=pair.motion.recall;

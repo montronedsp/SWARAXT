@@ -27,7 +27,14 @@ static void library_tests(FILE *dump){
 #ifdef SWARA_F07
     assert(!splash_draw(0) && nav.page==LOAD && browse[0]==12);
     // Walk the actual browser across every group and its wrap in both directions.
-#ifdef SWARA_F11
+#ifdef SWARA_F12_BANK
+    static const unsigned expected[]={12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
+       32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,
+       1,2,3,4,5,6,7,8,9,10,11,0,57,58,13};
+    _Static_assert(sizeof expected/sizeof *expected==SOUND_ROM && SOUND_ROM==59,"compact browser");
+    assert(!strcmp(programs[52].title,"Ibiza Bass") && !strcmp(programs[53].title,"Sport Sub"));
+    assert(!strcmp(programs[54].title,"Unwanted Truths") && !strcmp(programs[55].title,"Vowel drone"));
+#elif defined(SWARA_F11)
     static const unsigned expected[]={12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
        32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,
        1,2,3,4,5,6,7,8,9,10,11,0,58,59,13,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75};
@@ -47,25 +54,25 @@ static void library_tests(FILE *dump){
     turn(ENC_KNOB3,1);assert(browse[0]==52);
     turn(ENC_KNOB3,1);assert(browse[0]==1);
     turn(ENC_KNOB3,1);assert(browse[0]==0);
-    turn(ENC_KNOB3,1);assert(browse[0]==58);
-    turn(ENC_KNOB3,1);assert(browse[0]==60);
+    turn(ENC_KNOB3,1);assert(browse[0]==SOUND_ROM-2);
+    turn(ENC_KNOB3,1);assert(browse[0]==SOUND_ROM);
     turn(ENC_KNOB3,1);assert(browse[0]==12);
 #ifdef SWARA_F11
     turn(ENC_KNOB4,1);assert(browse[0]==23);
 #else
     turn(ENC_KNOB4,1);assert(browse[0]==22);
 #endif
-    turn(ENC_KNOB3,-1);assert(browse[0]==60);
+    turn(ENC_KNOB3,-1);assert(browse[0]==SOUND_ROM);
 #ifdef SWARA_F11
-    turn(ENC_SELECT,-1);assert(browse[0]==13 && xt_number(13)==57 && group_index(13)==0);
-    turn(ENC_KNOB3,-1);assert(browse[0]==58);
+    turn(ENC_SELECT,-1);assert(browse[0]==13 && xt_number(13)==FACTORY_COUNT && group_index(13)==0);
+    turn(ENC_KNOB3,-1);assert(browse[0]==SOUND_ROM-2);
     turn(ENC_SELECT,2);assert(browse[0]==13);
-    turn(ENC_KNOB3,1);assert(browse[0]==60);
+    turn(ENC_KNOB3,1);assert(browse[0]==SOUND_ROM);
     turn(ENC_SELECT,-1);assert(browse[0]==13);
 #else
     turn(ENC_SELECT,-1);assert(browse[0]==59);
 #endif
-    turn(ENC_SELECT,16);assert(browse[0]==75);
+    turn(ENC_SELECT,16);assert(browse[0]==SOUND_ROM+15);
     printf("PASS all %d preset positions, Shruthi first, 6 bank jumps and bidirectional wrap\n",SOUND_ROM+SOUNDS);
 #else
     assert(!splash_draw(0) && nav.page==LOAD && browse[0]==1);
@@ -119,7 +126,7 @@ static void library_tests(FILE *dump){
     assert(pair.motion.tone.track==-9 && sound_dirty);
     page_to(FILTER);turn(ENC_KNOB1,1);
     assert(!pair.motion.tone.fine);
-    puts("PASS 57 ROM loads, held-note continuity, no writes, bank controls, CV preservation, companion arp and dirty edits");
+    printf("PASS %d ROM loads, held-note continuity, no writes, bank controls, CV preservation, companion arp and dirty edits\n",FACTORY_COUNT);
 }
 static void legacy(void){
     // Construct F05's 2056 bytes with the old CRC, then reboot and save
@@ -211,7 +218,7 @@ static void audition(FILE *file){
         printf("XT %02d %-18s peak %d\n",id,programs[id-1].title,peak);
         assert(peak>0);
     }
-    printf("PASS 57 Classic host renders at 44100 Hz, peak %d\n",max);
+    printf("PASS %d Classic host renders at 44100 Hz, peak %d\n",FACTORY_COUNT,max);
 }
 int main(int argc,char **argv){
     assert(argc==3);

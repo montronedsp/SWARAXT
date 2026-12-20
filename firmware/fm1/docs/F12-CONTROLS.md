@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the local 91427 and 91428 diagnostics. No hardware installation, flash write or release has been approved. The two builds have the same musical controls.
+This guide covers the local 91429 diagnostic. It uses the same controls and scheduling as Stage 91428. Installation and physical storage tests require separate owner approval.
 
 ## Get playing
 
@@ -50,7 +50,9 @@ Both oscillators retain 35 shape positions including Off, analog, CZ, linear FM,
 
 MIXER shows the full operator name. K1 steps through Sum, Hard Sync, Ring Mod, XOR, Fuzz, Crush 4, Crush 8, Fold, Bit Mask, Duo, Ping Pong 2, Ping Pong 4, Ping Pong 8 and Source Mask. The mask controls OSC 1, OSC 2, sub and noise with weights 2, 1, 4 and 8. The active sequence can supply the mask through VALUE. Trim spans −18 to 0 dB. Sub shape includes square, triangle or pulse one or two octaves down and Click, Glitch, Blow, Metal or Pop.
 
-AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Destination suffix 1 still means the filter envelope and suffix 2 means amplitude. Turning slowly gives one 0–127 step per detent. A quick sustained turn accelerates from the third single detent. The first opposite detent is precise again. Changing pages clears the speed history.
+AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Destination suffix 1 still means the filter envelope and suffix 2 means amplitude. **Knob speed is automatic.** There is no sensitivity menu. From HOME press ENV once for AMP and again for FILTER. K1, K2, K3 and K4 control attack, decay, sustain and release on both pages. Turn slowly for one step per click. To move quickly, turn continuously in one direction. The first two clicks move one step each. From the third, a quick turn moves three steps and a very fast turn moves seven. Reverse direction for an immediate one-step correction. Changing pages clears the speed history.
+
+Each knob uses its own timing. The panel must read consecutive single clicks 1–24 ms apart for seven steps or 25–50 ms apart for three. Several clicks collected in one read count at their normal value and restart the acceleration count. Playback uses the same rules. The full 0–127 range and envelope curves stay unchanged.
 
 Choose a matrix slot, then source, destination and depth from −63 to +63. Unsupported CV routes imported at zero depth remain inactive. Turn K2 to choose a supported source. Slot 12 is scaled by the modulation wheel. LFO modes are Free, Key, Loop and Once. TIMING also contains real sound controls. Avoid turning K1–4 while reading diagnostics.
 
@@ -76,6 +78,8 @@ Clouds follows the board output. It can also run with the board bypassed. The bo
 - Auto accepts external clock. Start and Continue restart from the top. Stop releases the transport. Clock pulses alone can set tempo. One port owns external transport at a time. Int ignores external realtime commands. A locked tempo cannot be edited.
 
 ## Finding and saving sounds
+
+91429 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 

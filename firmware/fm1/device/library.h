@@ -4,7 +4,12 @@
 #pragma once
 #include "records.h"
 #ifdef SWARA_F06
+#ifdef SWARA_F12_BANK
+#include "f12_bank.h"
+_Static_assert(FACTORY_COUNT==56,"F12 compact factory bank");
+#else
 #include "factory_bank.h"
+#endif
 #ifdef SWARA_F07
 #ifdef SWARA_F08
 enum { BANK_SCHEMA=4, OLD_LENGTH=2056 };

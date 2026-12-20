@@ -1,4 +1,4 @@
-# SWARA XT FM-1 · F12 MIDI program map
+# SWARA XT FM-1 · F12 MIDI program map · 91429
 
 From HOME press GLO twice. Set K1 to Omni or the receive channel and enable PC with K2. K3 selects the default bank for senders without Bank Select. PC is off at boot, matching the earlier behavior of ignoring programs. Changes to the receive channel, PC switch or default bank clear remembered bank choices. Enable PC before sending banks.
 
@@ -7,9 +7,11 @@ Send Bank Select MSB (CC0), then LSB (CC32), then Program Change on the same inp
 | Library | CC0 / CC32 | One-based bank / sub-bank | PC | One-based program |
 |---|---|---|---|---|
 | User | 0 / 0 | 1 / 1 | 0–127 | 1–128 |
-| Factory | 1 / 0 | 2 / 1 | 0–59 | 1–60 |
+| Factory | 1 / 0 | 2 / 1 | 0–58 | 1–59 |
 
-One-based program 42 in User recalls U042. The firmware adds one to the raw PC for the user label, independent of screen order. The factory table uses permanent patch IDs. Flo Bass is first in the browser and remains factory PC 12.
+One-based program 42 in User recalls U042. The firmware adds one to the raw PC for the user label, independent of screen order. Flo Bass is first in the browser and remains factory PC 12.
+
+**Updating from 91427 or 91428.** Pong Fun was removed from the Factory bank. If a sequence selected Sport Sub through Glass FM, subtract one from those Factory program numbers. Old PC 55–59 now use 54–58 (DAW 56–60 now use 55–59). Factory PC 54 now selects Sport Sub. Factory PC 59 and higher are ignored. Factory PC 0–53 and all User numbers stay the same. A copy of a patch saved in a User slot stays in that slot.
 
 A valid PC intentionally replaces the sound in RAM, including unsaved edits. Disable PC while editing if this is undesirable. SAVE and discard confirmation block incoming program changes. The last valid request in a foreground drain wins. During LCD idle, selection is queued without a storage read and note releases continue. A queued selection applies at the main MIDI poll. Notes and sustain keep their owners. Sound recall preserves the filter switch, obeys both locks and does not restart transport. A remote recall never replaces an edited pattern. A companion skipped during playback is not applied on Stop. There is no program-triggered flash write.
 
@@ -69,12 +71,12 @@ A valid PC intentionally replaces the sound in RAM, including unsaved edits. Dis
 | 51 | 52 | U052 | lazrBird |
 | 52 | 53 | U053 | 1996 Sub Bass |
 | 53 | 54 | U054 | Ibiza Bass |
-| 54 | 55 | U055 | Pong Fun |
-| 55 | 56 | U056 | Sport Sub |
-| 56 | 57 | U057 | Unwanted Truths |
-| 57 | 58 | U058 | Vowel drone |
-| 58 | 59 | U059 | Amber Bass |
-| 59 | 60 | U060 | Glass FM |
+| 54 | 55 | U055 | Sport Sub |
+| 55 | 56 | U056 | Unwanted Truths |
+| 56 | 57 | U057 | Vowel drone |
+| 57 | 58 | U058 | Amber Bass |
+| 58 | 59 | U059 | Glass FM |
+| 59 | 60 | U060 | Ignored |
 | 60 | 61 | U061 | Ignored |
 | 61 | 62 | U062 | Ignored |
 | 62 | 63 | U063 | Ignored |

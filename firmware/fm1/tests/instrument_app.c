@@ -38,7 +38,7 @@ static void boot_controls(void){
     assert(!pair.motion.fx.on && !space.on && !fine_select);
     // Keep the 430-block release regression on its original INIT patch.
     // The full Flo bass tail is tested separately in schedule_app.c.
-    turn(ENC_PRESETS,56);assert(browse[0]==0);press(BTN_SEL);
+    turn(ENC_PRESETS,FACTORY_COUNT-1);assert(browse[0]==0);press(BTN_SEL);
     assert(!loaded_program && !strcmp(patch_name.text,"INIT") && filter_patch.on);
 #endif
     unsigned t=mono.patch.timbre;
