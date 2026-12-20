@@ -118,7 +118,9 @@ static void index_sector(const Sector *s){
         if(n<8 && !songs[n].name.text[0])songs[n].name=bank.song[n].name;
     }
 }
-static void scan_pages(void){
+// Do not extend the main loop's permanent frame by a sector, or put
+// erase/readback buffers on the ordinary SEL/Program Change path.
+static __attribute__((noinline)) void scan_pages(void){
     Sector s;
     protected_slots=0;
     memset(pages_index,0,sizeof pages_index);
@@ -166,7 +168,7 @@ static int read_entry(unsigned kind,unsigned index,void *out){
 static SequenceImage freeze_sequence(Label name){
     return (SequenceImage){lane_state(),{name,pattern},cfg.tempo,{0}};
 }
-static unsigned save_entry(unsigned type,unsigned n,Label name,int link){
+static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
     if(!save_idle())return 2;
     if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
     unsigned group=type?n/4:n/8,slot_number=group/2;

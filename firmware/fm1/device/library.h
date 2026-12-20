@@ -171,8 +171,8 @@ static uint32_t bank_crc(const Library *b){return bank_crc_n(b,sizeof(*b)-4);}
 static int valid_lane(const PitchLane *lane){
     if(lane->type>3 || lane->play>2 || lane->tuning>=SCALE_COUNT || lane->ready>3 ||
            ((lane->type&1) && !(lane->ready&1)) || (lane->type==2 && !(lane->ready&2)))return 0;
-        for(int j=0;j<16;j++)
-            if(lane->cv[j]<0 || lane->cv[j]>127*1024 || lane->degree[j]<-512 || lane->degree[j]>512)return 0;
+    for(int j=0;j<16;j++)
+        if(lane->cv[j]<0 || lane->cv[j]>127*1024 || lane->degree[j]<-512 || lane->degree[j]>512)return 0;
     return 1;
 }
 #endif

@@ -9,7 +9,7 @@ static uint8_t step_only,seq_lock=1,send_sequence;
 #ifdef SWARA_F12
 static uint8_t fx_lock;
 static int sequence_busy(void){
-    return clk_run || clk_req || clk_ext_lock || clk_ext() || mono.count || fm1_in.notes;
+    return clk_run || clk_req || clk_ext_lock || clk_ext() || clk_source || mono.count || fm1_in.notes;
 }
 #endif
 static int pitch_transpose;

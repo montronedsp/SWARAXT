@@ -85,9 +85,17 @@ static void board_help(void){
     char limit_hint[24]="Limit ";
     if(trip){
         char *end=number(limit_hint+6,trip-1);
+#ifdef SWARA_F12
+        memcpy(end,"/256  GLO Dry",sizeof "/256  GLO Dry");
+#else
         memcpy(end,"/256  < Dry",sizeof "/256  < Dry");
+#endif
     }
     const char *hint=trip?limit_hint:status==9?"Release first":
+#ifdef SWARA_F12
                      filter_patch.on?"IR3109 / Eco 2x":"Dry path";
+#else
+                     filter_patch.on?"IR3109 / Eco 2x":"F02 / turn right";
+#endif
     center(0,22,240,&FONT_S,hint,C_WHITE);
 }

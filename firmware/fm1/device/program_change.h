@@ -14,3 +14,8 @@ static void program_apply(void);
 #define MIDI_BANK(src,st,key,value) program_message(src,st,key,value)
 #define MIDI_SELECT(src,st,key) program_message(src,st,key,0)
 #define MIDI_APPLY() program_apply()
+static void lost_trs_programs(void){
+    if(pc_port==2)pc_pending=0;
+    memset(pc_bank[1],0,sizeof pc_bank[1]);
+}
+#define MIDI_TRS_LOST() lost_trs_programs()

@@ -37,7 +37,7 @@ static int load_sound(unsigned i,int allow_sequence){
         destination[0]=i-SOUND_ROM;
     }else if(i && i<=FACTORY_COUNT)recall_xt(i);
     else factory_sound(i?i-FACTORY_COUNT:0);
-    if(allow_sequence && !seq_lock && has_sequence(i) && may_replace_sequence()){
+    if(allow_sequence && !seq_lock && (i==9 || (i>=SOUND_ROM && s.linked)) && may_replace_sequence()){
         if(i==9){
             SequenceImage arp=rom_sequence(2);arp.tempo=120;
             install_sequence(&arp);

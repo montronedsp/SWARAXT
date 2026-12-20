@@ -46,6 +46,9 @@ static void program_tests(void){
     midi_ch=16;pc(0,0,13);drain(0);assert(loaded_program==12);
     pc(1,15,12);drain(0);assert(!loaded_program && mono.patch.timbre==12);
     midi_ch=0;program_reset();
+    pc(1,0,66);drain(1);assert(pc_pending);
+    trs_lost=1;drain(1);assert(!pc_pending && !trs_lost);
+    drain(0);assert(mono.patch.timbre==12);
     for(int i=0;i<60;i++)pc(i%2,0,i);
     start=pair.motion.recall;drain(1);
     assert(pc_pending && pair.motion.recall==start && save_reason()==SAVE_MIDI);

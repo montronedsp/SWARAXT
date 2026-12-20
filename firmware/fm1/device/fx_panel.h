@@ -73,6 +73,10 @@ static void fx_help(void){
     if(!p.on)hint="K4 Off / Orig / Fine";
     else if(p.program!=FX_LOOP)hint=fine_select?"44.1k / SELECT Rev":"K4 Fine / SELECT Rev";
 #endif
+#ifdef SWARA_F12
+    if(filter_trip)hint=classic_running?"Panic / GLO K1 Dry":"Release / K4 Off";
+#else
     if(filter_trip)hint=classic_running?"Panic / Filter Dry":"Release / K4 Off";
+#endif
     center(0,12,240,&FONT_S,hint,C_WHITE);
 }

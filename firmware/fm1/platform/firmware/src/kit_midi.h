@@ -127,6 +127,9 @@ static void midi_poll(uint32_t notes_only)
        && mi_r==mi_w
 #endif
     ){
+#ifdef MIDI_TRS_LOST
+        MIDI_TRS_LOST();
+#endif
         clear_owner(0xffff0000u);
         trs_lost=0;
     }
