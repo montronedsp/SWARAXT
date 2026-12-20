@@ -60,7 +60,13 @@ static inline int32_t lerp_q(const int32_t *p,int32_t f,int bits){
  * Reflect into the FM-1's buffer pool once, from the foreground before
  * publishing Classic. No flash-table traffic in the oversampled loop. */
 typedef struct {
+#ifdef SWARA_F12_DLY
+    // Each signed table is exactly odd. Keep the positive knots and the
+    // final guard knot in resident RAM. No extra flash reads in the ISR.
+    int32_t first[6144+2],later[6144+2],feedback[8192+2],vca[6144+2];
+#else
     int32_t first[2*6144+2],later[2*6144+2],feedback[2*8192+2],vca[2*6144+2];
+#endif
     int32_t gain[4082],res[256],amp[256],taps[128];
 } ClassicTables;
 static ClassicTables hot
@@ -69,11 +75,16 @@ static ClassicTables hot
 #endif
     ;
 static void reflect(int32_t *p,const int32_t *lut,int n){
+#ifdef SWARA_F12_DLY
+    for(int i=0;i<=n;++i)p[i]=lut[i];
+    p[n+1]=lut[n];
+#else
     for(int i=0;i<=n;++i){
         p[n+i]=lut[i];
         p[n-i]=-lut[i];
     }
     p[2*n+1]=lut[n];
+#endif
 }
 #ifdef SWARA_F03_PREVIEW
 #include "classic_preview.h"
@@ -97,10 +108,25 @@ static void classic_prepare(void){
  * in the original sign-magnitude interpolation. The extra endpoint makes
  * the second read valid even at the positive rail. */
 static inline int32_t bipolar(const int32_t *zero,int32_t x,int bits){
+#ifdef SWARA_F12_DLY
+    // x is bounded to +/-24 Q23. Rounding the magnitude then restoring
+    // its sign gives exactly the original negative half-tie rule.
+    int32_t mag=x<0?-x:x;
+    const int32_t *p=zero+(mag>>bits);
+    int32_t f=mag&((1<<bits)-1);
+    int32_t y=p[0]+(((p[1]-p[0])*f+(1<<(bits-1)))>>bits);
+    return x<0?-y:y;
+#else
     const int32_t *p=zero+(x>>bits);
     int32_t f=x&((1<<bits)-1);
     return p[0]+(((p[1]-p[0])*f+(1<<(bits-1))+(x>>31))>>bits);
+#endif
 }
+#ifdef SWARA_F12_DLY
+#define CLASSIC_ZERO(table,radius) (table)
+#else
+#define CLASSIC_ZERO(table,radius) ((table)+(radius))
+#endif
 static inline int32_t center_tap(int32_t x){
     // FIR_CENTER = 1 + 3 / 2^23. The two inputs are bounded by 8 Q23.
     return x+((x*(FIR_CENTER-FQ)+(FQ/2))>>23);
@@ -151,16 +177,16 @@ static inline int32_t classic_step(Classic *s,int32_t x,const BoardCv *cv){
             int32_t del=estimate-s->shared.state;
             int32_t top=(del>>16)*AC_SHARED+(((del&65535)*AC_SHARED)>>16);
             int32_t arg=comp-(del-((top+64)>>7));
-            u+=qm(s->resonance,bipolar(hot.feedback+8192,rails(arg,16*FQ),14));
+            u+=qm(s->resonance,bipolar(CLASSIC_ZERO(hot.feedback,8192),rails(arg,16*FQ),14));
         }
-        int32_t wa=qm(g,bipolar(hot.first+6144,rails(u-a,24*FQ),15));
+        int32_t wa=qm(g,bipolar(CLASSIC_ZERO(hot.first,6144),rails(u-a,24*FQ),15));
         u=rails(a+wa,5*FQ);
         // Later stages see a clipped ±5 V buffer and a ±8 V state.
-        int32_t wb=qm(g,bipolar(hot.later+6144,u-b,15));
+        int32_t wb=qm(g,bipolar(CLASSIC_ZERO(hot.later,6144),u-b,15));
         u=rails(b+wb,5*FQ);
-        int32_t wc=qm(g,bipolar(hot.later+6144,u-c,15));
+        int32_t wc=qm(g,bipolar(CLASSIC_ZERO(hot.later,6144),u-c,15));
         u=rails(c+wc,5*FQ);
-        int32_t wd=qm(g,bipolar(hot.later+6144,u-d,15));
+        int32_t wd=qm(g,bipolar(CLASSIC_ZERO(hot.later,6144),u-d,15));
         u=rails(d+wd,5*FQ);
         // A converged preview would otherwise be evaluated again with
         // exactly the same estimate, coefficients and initial states.
@@ -175,7 +201,7 @@ static inline int32_t classic_step(Classic *s,int32_t x,const BoardCv *cv){
         estimate+=qm(RELAX_R,u-estimate);
     }
     int32_t coupled=high(&s->shared,s->last,AC_SHARED);
-    int32_t v=qm(s->amplitude,bipolar(hot.vca+6144,rails(coupled,12*FQ),14));
+    int32_t v=qm(s->amplitude,bipolar(CLASSIC_ZERO(hot.vca,6144),rails(coupled,12*FQ),14));
     int32_t out=high(&s->out,low(&s->iv,v,IV_RC),AC_OUT);
     return rails(qm(low(&s->outLow,out,OUT_RC),OUT_GAIN),8*FQ);
 }

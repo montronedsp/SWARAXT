@@ -11,13 +11,26 @@ static struct {
     __attribute__((section(".pool.preview"),aligned(8)))
 #endif
     ;
+#ifdef SWARA_F12_DLY
+// Reconstruct each signed Q23 knot BEFORE applying the existing Q14
+// rounding. Negating the rounded positive half would change tie cases.
+static int32_t preview_knot(const int32_t *p,int i){
+    return i<0?-p[-i]:p[i];
+}
+#endif
 static void preview_pack(int32_t *t,const int32_t *p,int n,int stride){
     for(int j=0;j<=n;++j){
         // Form differences after quantization so adjacent segments
         // meet monotonically. A unit slope rounds to the same 127
         // substeps when packed as 16383.
+#ifdef SWARA_F12_DLY
+        int idx=(j-n/2)*stride;
+        int32_t value=(preview_knot(p,idx)+256)>>9;
+        int32_t next=j==n?value:(preview_knot(p,idx+stride)+256)>>9;
+#else
         int32_t value=(p[j*stride]+256)>>9;
         int32_t next=j==n?value:(p[(j+1)*stride]+256)>>9;
+#endif
         int32_t slope=(next-value)*128;
         t[j]=value*16384+(slope<16384?slope:16383);
     }
