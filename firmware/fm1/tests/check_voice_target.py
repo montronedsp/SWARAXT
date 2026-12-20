@@ -97,6 +97,16 @@ if fx:
     print('PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
 if clouds:
     expected.add('cloud_render')
+    # Retain the F10 A/B guard inventory. All trial builds keep the three
+    # Classic stage probes. The trace adds one fault-only TIMER4 site here.
+    for symbol in ('peak_ticks','missed','filter_trip','trip_note','cloud_peak','cloud_span',
+                   'cloud_trip','cloud_trip_ticks','cloud_posted','cloud_done','cloud_busy',
+                   'profile_fir','profile_circuit','trip_share'):
+        assert re.search(r'\.bss\s+00000004 '+symbol+r'$',table,re.M),symbol
+    assert irq.count(' = 67588 ')==7+(schedule=='trace')
+    # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
+    assert ' < 375)' in irq and ' = 139320 ' in irq
+    print('PASS Classic probes, ISR guard, overrun and wet telemetry')
     for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
         body=dis.split('\n'+name+':\n',1)[1].split('\n\n',1)[0]
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==edges
@@ -108,6 +118,7 @@ if clouds:
     assert all(n not in table for n in ('cloud_up','cloud_down','cloud_send_taps','cloud_return_taps'))
     assert re.search(r'\.pool\s+00002c16 cloud_low$',table,re.M)
     worker=dis.split('\ncloud_service:\n',1)[1].split('\n\n',1)[0]
+    assert worker.count(' = 67588 ')==3+(schedule=='trace')
     assert all('<'+n+' ' in worker for n in ('cloud_delay','cloud_low','native_pole'))
     assert not re.search(r'<cloud_(?:up|down) ',worker)
     # Conditional PI32 calls print their destination on the closing brace.
