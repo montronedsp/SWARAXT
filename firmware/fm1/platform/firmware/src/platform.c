@@ -44,6 +44,9 @@ enum { ENC_SELECT = 0, ENC_ALGORITHM = 1, ENC_KNOB1 = 2, ENC_KNOB2 = 3, ENC_KNOB
 #define KEY_LED(k) (14u + (k))
 #endif
 
+#ifdef SWARA_F12_STARTUP
+#include "startup_player.h"
+#endif
 #ifdef DINGHY_HOST
 #include "../../tests/host.c"                  /* on a computer: a fake FM-1 (tests/host.c) */
 #else
@@ -388,8 +391,18 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         }
         for (b = 0; b < HALF_FRAMES; b += 32u)
             UAC_ONLY(uac_tap(o + 2u * b, 32u));   /* the computer records what the speaker plays */
+#ifdef SWARA_F12_STARTUP
+        // Speaker-only boot sound: USB has consumed ordinary audio above.
+        if (!startup_audio.done)
+            startup_render(o, HALF_FRAMES, master_q12, fm1_startup_speaker(),
+                           fm1_in.notes || fm1_in.buttons);
+#endif
         for (i = 0; i < HALF_WORDS; i++)
+#ifdef SWARA_F12_STARTUP
+            o[i] *= 128;                          /* defined for negative PCM */
+#else
             o[i] <<= 7;
+#endif
         fm1_audio_ack_half();
 #ifdef SWARA_F01_D
         /* Whole C half-buffer body incl. MASTER and USB. No display or I/O here.
@@ -427,6 +440,9 @@ static void platform_poll(void)
 #endif
     ota_service();
     if (usb.ota_req) {
+#ifdef SWARA_F12_STARTUP
+        startup_cancel();
+#endif
         usb.ota_req = 0;
         if (flash_ok)
             ota_session();                      /* returns only if nothing was committed */

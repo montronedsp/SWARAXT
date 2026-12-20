@@ -6,6 +6,9 @@
 static int splash_active=1;
 static int splash_moved;
 static uint32_t splash_start;
+#ifdef SWARA_F12_STARTUP
+static int splash_sync_pending;
+#endif
 #ifdef SWARA_F07
 // Base strip and independent delta, addressed by time rather than frame count.
 // The audio interrupt never touches the canvas or consults the animation ROM.
@@ -73,8 +76,14 @@ static int splash_draw(unsigned force){
     if(!splash_active)return 0;
     if(splash_moved || fm1_in.notes || mono.count || clk_run || clk_req ||
        clk_ext() || fm1_ms-splash_start>=1900u){
+#ifdef SWARA_F12_STARTUP
+        startup_cancel();
+#endif
         splash_active=0;return 0;
     }
+#ifdef SWARA_F12_STARTUP
+    startup_fill();
+#endif
 #ifndef SWARA_F07
     if(force){
         const uint8_t *p=boot_rows;
@@ -92,6 +101,9 @@ static int splash_draw(unsigned force){
 #else
     static unsigned shown;
     unsigned frame=(fm1_ms-splash_start)/40;
+#ifdef SWARA_F12_STARTUP
+    if(splash_sync_pending)frame=0;
+#endif
     if(frame>36)frame=36;
     if(force || shown!=frame){
         // The first transfer already has the correct sun position. Never flash
@@ -105,6 +117,17 @@ static int splash_draw(unsigned force){
         if(force){section_rows(0,202,240,38);cv_blit(0,202);}
         if(frame>=8 && (force || shown<34))glint(frame);
         shown=frame;
+    }
+#endif
+#ifdef SWARA_F12_STARTUP
+    // Draw frame zero while the jack switch settles, without blocking
+    // transport or MIDI. At most 200 ms; a plugged/unknown jack stays silent.
+    if(splash_sync_pending &&
+       (startup_audio.done || startup_audio.jack==JACK_BLOCKED ||
+        startup_audio.jack==JACK_READY || fm1_ms-splash_start>=200u)){
+        splash_start=fm1_ms;
+        splash_sync_pending=0;
+        startup_begin();
     }
 #endif
     return 1;

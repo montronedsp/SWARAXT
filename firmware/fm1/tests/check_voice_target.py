@@ -5,8 +5,8 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32}
-early=schedule in ('early','stage','bank','live','dly','modes')
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32,"startup":33}
+early=schedule in ('early','stage','bank','live','dly','modes','startup')
 traced=early or schedule in ('trace','match')
 if schedule is not None:
     assert clouds and schedule in variants
@@ -43,11 +43,12 @@ if clouds:
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
-            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live','dly','modes'))
-            assert ('-DSWARA_F12_BANK=1' in row)==(schedule in ('bank','live','dly','modes'))
-            assert ('-DSWARA_F12_LIVE=1' in row)==(schedule in ('live','dly','modes'))
-            assert ('-DSWARA_F12_MODES=1' in row)==(schedule=='modes')
-            assert ('-DSWARA_F12_DLY=1' in row)==(schedule in ('dly','modes'))
+            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live','dly','modes','startup'))
+            assert ('-DSWARA_F12_BANK=1' in row)==(schedule in ('bank','live','dly','modes','startup'))
+            assert ('-DSWARA_F12_LIVE=1' in row)==(schedule in ('live','dly','modes','startup'))
+            assert ('-DSWARA_F12_STARTUP=1' in row)==(schedule=='startup')
+            assert ('-DSWARA_F12_MODES=1' in row)==(schedule in ('modes','startup'))
+            assert ('-DSWARA_F12_DLY=1' in row)==(schedule in ('dly','modes','startup'))
             assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
@@ -83,14 +84,14 @@ if song:
     print(f'PASS integer sequencer pulse, {pulse_frame} B frame, 74+32 B step latch, random read and control assignment')
     assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',seq)
 if fx:
-    if schedule in ('live','dly','modes'):
+    if schedule in ('live','dly','modes','startup'):
         # The ramp and reset inline into the IRQ. Only Fine owns delay memory.
         expected.update(['fx_boundary','fine_output'])
         kernels=[('fx_boundary',{'memcpy'}),('fine_output',set())]
         assert not re.search(r' (?:fx_native|fx_code|fx_dac|fine_select|fine_request|fine_slots|fine_live|envelope_turns)$',table,re.M)
         assert re.search(r'\.data\s+0000005c fx$',table,re.M)
-        if schedule in ('dly','modes'):
-            if schedule=='modes':
+        if schedule in ('dly','modes','startup'):
+            if schedule in ('modes','startup'):
                 for symbol,size in [('delay_legacy',1),('delay_slots',2),('delay_request',1)]:
                     assert re.search(r'\.bss\s+%08x %s$'%(size,symbol),table,re.M),symbol
             expected.add('fine_begin')
@@ -130,7 +131,7 @@ if fx:
         assert body and not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',body)
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==allowed,func
     assert 'fx_fold' in table and 'fx_tap_delay_duration' in table and 'fx_pitch_ratio' in table
-    print('PASS PI32v2 Fine-only FX, 92 B control state and no Orig delay' if schedule in ('live','dly','modes') else
+    print('PASS PI32v2 Fine-only FX, 92 B control state and no Orig delay' if schedule in ('live','dly','modes','startup') else
           'PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
 if clouds:
     expected.add('cloud_render')
@@ -140,11 +141,11 @@ if clouds:
                    'cloud_trip','cloud_trip_ticks','cloud_posted','cloud_done','cloud_busy',
                    'profile_fir','profile_circuit','trip_share'):
         assert re.search(r'\.bss\s+00000004 '+symbol+r'$',table,re.M),symbol
-    if schedule in ('dly','modes'):
+    if schedule in ('dly','modes','startup'):
         # The compiler reuses r4 on entry and rematerializes the TIMER4
         # address in r12 on converging paths. Check the actual reads too.
         # 91432 has one fewer address materialization, still eight reads.
-        assert irq.count(' = 67588 ')==(8 if schedule=='modes' else 9)
+        assert irq.count(' = 67588 ')==(8 if schedule in ('modes','startup') else 9)
         assert irq.count(' = [r3+0]')==1
         assert irq.count(' = [r4+0]')==2 and irq.count(' = [r12+0]')==5
         assert 'r3 = 67588 ' in irq and 'r3 = [r3+0]' in irq
@@ -180,6 +181,16 @@ if clouds:
     assert '<cloud_service ' in dis.split('\nlcd_sync:\n',1)[1].split('\n\n',1)[0]
     assert not re.search(r'<cloud_(?:service|lfo_step|delay|low) ',irq)
     print('PASS 44.1 kHz Clouds, 22572 words plus four-bit residuals, no SRC, integer-only return')
+if schedule=='startup':
+    expected.add('startup_render')
+    body=dis.split('\nstartup_render:\n',1)[1].split('\n\n',1)[0]
+    assert not re.search(r'\b(?:call|icall|fadd|fsub|fdiv|fmul)\b',body)
+    assert 'startup_rom' not in body and 'startup_rom' not in irq
+    assert re.search(r'\.bss\s+00001024 startup_audio$',table,re.M)
+    assert re.search(r'\.text\s+0001819c startup_rom$',table,re.M)
+    assert irq.index('<uac_tap ')<irq.index('<startup_render ')<irq.rindex(' <<= 7')
+    assert irq.count(' = 327748 ')==1 # PB5 input, direction, digital enable (read-only)
+    print('PASS startup 98,716-byte ROM, 2,048 samples in resident FIFO, DAC only after USB tap')
 assert calls==expected,calls
 # Only reviewed native signed MACs and unsigned phase products are
 # allowed. Match the linked symbols by address, including local labels.
@@ -198,8 +209,8 @@ if clouds:
         pairs[name,op[2]]+=1
     inventory={('classic_step','s'):17,('fine_output','s'):9,
                    ('cloud_service','s'):23,('cloud_render','s'):2,
-                   ('fm1_alnk0_irq','s'):13 if schedule in ('live','dly','modes') else 14,('fm1_alnk0_irq','u'):2 if schedule in ('dly','modes') else 3}
-    if schedule not in ('live','dly','modes'):inventory['fx_native','s']=9
+                   ('fm1_alnk0_irq','s'):13 if schedule in ('live','dly','modes','startup') else 14,('fm1_alnk0_irq','u'):2 if schedule in ('dly','modes','startup') else 3}
+    if schedule not in ('live','dly','modes','startup'):inventory['fx_native','s']=9
     assert pairs==inventory,pairs
     print('PASS native signed MAC and unsigned phase multiply inventory',dict(pairs))
 else:
@@ -207,7 +218,7 @@ else:
 assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',irq)
 if second:
     match=re.search(r'^([0-9a-f]+) .*\.pool\s+([0-9a-f]+) hot$',table,re.M)
-    assert match and int(match[2],16)==(125416 if schedule in ("dly","modes") else 231912) and 0x1c20000<=int(match[1],16)
+    assert match and int(match[2],16)==(125416 if schedule in ("dly","modes","startup") else 231912) and 0x1c20000<=int(match[1],16)
     assert int(match[1],16)+int(match[2],16)<=0x1c74000
     assert int(re.search(r'^([0-9a-f]+) .* _pool_end$',table,re.M)[1],16)<=0x1c74000
     kernels=[('classic_step',{'advance_cv'}),('advance_cv',set()),('fractional',set())]
@@ -237,7 +248,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=204 if schedule in ("dly","modes") else 212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=204 if schedule in ("dly","modes","startup") else 212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")

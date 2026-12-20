@@ -221,7 +221,14 @@ static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
 #endif
 static void controls(uint32_t b){
 #ifdef SWARA_F06
+#ifdef SWARA_F12_STARTUP
+    if(b){
+        splash_moved=1;
+        if(splash_active)startup_cancel();
+    }
+#else
     if(b)splash_moved=1;
+#endif
 #endif
     int e,delta[4],i;
     static const uint8_t buttons[]={BTN_HOME,BTN_EDIT,BTN_ENV,BTN_LFO,BTN_ARP,BTN_SEQ,BTN_GLO};
@@ -254,14 +261,28 @@ static void controls(uint32_t b){
     else if(b&(1u<<BTN_SEL))confirmed();
     e=fm1_enc_take(ENC_ALGORITHM);
 #ifdef SWARA_F06
+#ifdef SWARA_F12_STARTUP
+    if(e){
+        splash_moved=1;
+        if(splash_active)startup_cancel();
+    }
+#else
     if(e)splash_moved=1;
+#endif
 #endif
     if(e){int d=e<0?-1:1;page_to(turn_page(&nav,d));e-=d;
         if(family(nav.page))e%=count[family(nav.page)];else e=0;
         while(e){page_to(turn_page(&nav,d));e-=d;}}
     e=fm1_enc_take(ENC_PRESETS);
 #ifdef SWARA_F06
+#ifdef SWARA_F12_STARTUP
+    if(e){
+        splash_moved=1;
+        if(splash_active)startup_cancel();
+    }
+#else
     if(e)splash_moved=1;
+#endif
 #endif
 #ifdef SWARA_F05
 #ifdef SWARA_F12
@@ -273,7 +294,14 @@ static void controls(uint32_t b){
 #endif
     e=fm1_enc_take(ENC_SELECT);
 #ifdef SWARA_F06
+#ifdef SWARA_F12_STARTUP
+    if(e){
+        splash_moved=1;
+        if(splash_active)startup_cancel();
+    }
+#else
     if(e)splash_moved=1;
+#endif
 #endif
     if(e && nav.page==HOME){
         if(clk_ext())status=6;
@@ -300,7 +328,14 @@ static void controls(uint32_t b){
 #ifdef SWARA_F05
     Sound before,after;
 #ifdef SWARA_F06
+#ifdef SWARA_F12_STARTUP
+    if(delta[0] || delta[1] || delta[2] || delta[3]){
+        splash_moved=1;
+        if(splash_active)startup_cancel();
+    }
+#else
     if(delta[0] || delta[1] || delta[2] || delta[3])splash_moved=1;
+#endif
     Tone before_tone=pair.motion.tone;
 #ifdef SWARA_F08
     FxPatch before_fx=pair.motion.fx;
@@ -667,6 +702,9 @@ static void app_main(void){
     scan_library();publish();
 #ifdef SWARA_F06
     splash_start=fm1_ms;
+#ifdef SWARA_F12_STARTUP
+    splash_sync_pending=1;
+#endif
 #endif
 #endif
     for(;;){

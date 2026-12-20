@@ -74,6 +74,17 @@ FM1_INLINE void fm1_audio_init(int32_t *buf, uint32_t half_words, void (*isr)(vo
     fm1__pc_out(6, 1);
 }
 
+#ifdef SWARA_F12_STARTUP
+// PB5 is the existing jack-switch input. The bootloader configures it.
+// Fail silent if the input configuration is unknown. No GPIO writes.
+FM1_INLINE int fm1_startup_speaker(void)
+{
+    const uint32_t mask = 1u << 5;
+    return (FM1_PR(FM1_PB, FM1_DIR) & mask) &&
+           (FM1_PR(FM1_PB, FM1_DIE) & mask) &&
+           (FM1_PR(FM1_PB, FM1_IN) & mask);
+}
+#endif
 FM1_INLINE uint8_t fm1_audio_pending(void) { return FM1_ALNK_CON2; }
 FM1_INLINE void fm1_audio_ack_aux(uint8_t p)   /* the other three pendings */
 {

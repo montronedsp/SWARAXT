@@ -1,6 +1,10 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the local 91432 diagnostic. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers 91432 and the 91433 startup sound candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+
+## Startup sound in 91433
+
+The short startup sound plays through the internal speaker when the jack switch confirms an empty audio socket. MASTER controls its level. The startup animation may hold its initial frame for up to 200 ms while the jack switch settles, and then runs for 1.900 seconds. A connected jack, uncertain detection, a note, transport activity or panel interaction cancels the startup sound. It is omitted from USB capture. Physical jack detection and display/audio timing remain to be verified on the instrument.
 
 ## Get playing
 
