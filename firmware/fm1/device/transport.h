@@ -7,6 +7,9 @@
 static PitchLane live_pitch,undo_pitch;
 static uint8_t step_only,seq_lock=1,send_sequence;
 static int pitch_transpose;
+#ifdef SWARA_F11
+static void factory_boot(void);
+#endif
 static void instrument_boot(void){
 #if defined(DINGHY_HOST) && defined(FM_MATCH_F06)
     // A separate regression executable starts at the old Dry + Free settings.
@@ -14,6 +17,9 @@ static void instrument_boot(void){
 #else
     // PLAY must generate the programmed melody after a cold start (F06 behavior).
     filter_patch.on=1;step_only=0;
+#ifdef SWARA_F11
+    factory_boot();
+#endif
 #endif
 }
 #else

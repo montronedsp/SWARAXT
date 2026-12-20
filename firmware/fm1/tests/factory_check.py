@@ -9,7 +9,9 @@ import sys
 import wave
 import numpy as np
 
-out,ev=map(Path,sys.argv[1:])
+fm1=sys.argv[3:]==['--fm1']
+assert len(sys.argv)==3 or fm1
+out,ev=map(Path,sys.argv[1:3])
 host=out/'build/host'
 data=json.loads((out/'factory.json').read_text())
 raw=(host/'recall.bin').read_bytes()
@@ -22,7 +24,12 @@ for i,(name,p) in enumerate(data):
     detune,op,bal,sub,noise,subshape,mask,trim,cut,res=record[17:27]
     assert (op,detune)==(p['osc1.option'],p['osc2.option'])
     assert (bal,sub,noise,subshape)==tuple(p['mix.'+k] for k in ('balance','sub','noise','subShape'))
-    assert mask==15 and trim==0 and res==int(63*p['filter_resonance']+.5)
+    resonance=int(63*p['filter_resonance']+.5)
+    if fm1 and i==12:
+        assert name=='Follow!' and resonance==51 and p['filter.shruthi_env']==32
+        resonance=30
+        p={**p,'filter.shruthi_env':12}
+    assert mask==15 and trim==0 and res==resonance
     for j in range(2):
         def match(values,prefix,suffixes):
             assert tuple(values)==tuple(p[prefix+'.'+s] for s in suffixes.split()),(name,prefix)

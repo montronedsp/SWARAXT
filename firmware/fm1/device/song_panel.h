@@ -10,6 +10,45 @@ static const Label seq_rom[]={{"INIT"},{"RESTS"},{"SEQ MOTION"}};
 // Stable factory IDs and user slot IDs remain the storage/recall authority.
 // Browser positions are Shruthi, Extra, MontroneDSP, INIT, FM-1, User.
 static uint8_t browse[2]={SOUND_ROM+15,0};
+#ifdef SWARA_F11
+// Keep the factory ROM, INIT and writable slot IDs stable. Only move Follow!
+// to the end of the read-only list and override its two FM-1 panel values.
+enum { FLO_BASS=12, FOLLOW=13 };
+static void recall_xt(unsigned id){
+    const Factory *f=&programs[id-1];
+    recall(&f->sound);
+    pair.motion.tone=f->tone;
+    if(id==FOLLOW){filter_patch.res=30;pair.motion.depth_env=12;}
+    loaded_program=id;
+}
+static void factory_boot(void){
+    recall_xt(FLO_BASS);
+    browse[0]=FLO_BASS;
+}
+static unsigned sound_position(unsigned id){
+    if(id>=SOUND_ROM)return id;
+    if(id==FOLLOW)return SOUND_ROM-1;
+    if(id==FLO_BASS)return 0;
+    if(id>FACTORY_COUNT)return id-1;
+    if(id>FOLLOW)return id-13;
+    return id?id+44:FACTORY_COUNT-1;
+}
+static unsigned sound_at(unsigned position){
+    if(position>=SOUND_ROM)return position;
+    if(position==SOUND_ROM-1)return FOLLOW;
+    if(!position)return FLO_BASS;
+    if(position<45)return position+13;
+    if(position<FACTORY_COUNT-1)return position-44;
+    return position==FACTORY_COUNT-1?0:position+1;
+}
+// The bank counter counts only XT sounds, excluding the three FM-1 entries.
+static unsigned xt_number(unsigned id){
+    return id==FOLLOW?FACTORY_COUNT:sound_position(id)+1;
+}
+static unsigned group_index(unsigned id){
+    return id==0?3:id<=11?2:id<=51?0:id<=FACTORY_COUNT?1:id<SOUND_ROM?4:5;
+}
+#else
 static unsigned sound_position(unsigned id){
     if(id>=12 && id<=FACTORY_COUNT)return id-12;
     if(id>=1 && id<=11)return id+45;
@@ -24,9 +63,15 @@ static unsigned group_index(unsigned i){
     unsigned position=sound_position(i);
     return position<40?0:position<46?1:position<57?2:position==57?3:position<SOUND_ROM?4:5;
 }
+static unsigned xt_number(unsigned id){return sound_position(id)+1;}
+#endif
 static void group_jump(int delta){
     static const uint8_t first[]={12,52,1,0,1+FACTORY_COUNT,SOUND_ROM};
     int g=(int)group_index(browse[0])+delta;
+#ifdef SWARA_F11
+    // Follow! keeps its Shruthi credit but sits between FM-1 and User.
+    if(browse[0]==FOLLOW && delta)g=(delta>0?4:5)+delta;
+#endif
     browse[0]=first[(g%6+6)%6];
 }
 #else
@@ -206,8 +251,12 @@ static void song_confirm(void){
         }else{
 #ifdef SWARA_F06
             if(i && i<=FACTORY_COUNT){
+#ifdef SWARA_F11
+                recall_xt(i);
+#else
                 const Factory *f=&programs[i-1];
                 recall(&f->sound);pair.motion.tone=f->tone;loaded_program=i;
+#endif
 #ifdef SWARA_F07
                 if(with_seq){
                     pattern=(Pattern)INIT_PATTERN;restore_lane((PitchLane){.type=MIDI_PITCH,.play=2});
@@ -403,9 +452,10 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #ifdef SWARA_F06
         else if(xt){
             char bank_id[]="SWARA XT    00 / 57";
-            unsigned display_id=sound_position(id)+1;
-#ifndef SWARA_F07
-            display_id=id;
+#ifdef SWARA_F07
+            unsigned display_id=xt_number(id);
+#else
+            unsigned display_id=id;
 #endif
             bank_id[12]+=display_id/10;bank_id[13]+=display_id%10;
             center(0,32,240,&FONT_S,bank_id,C_WHITE);
@@ -473,7 +523,7 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
                     if(id && id<=FACTORY_COUNT){
                         labels[1]="FACT";
 #ifdef SWARA_F07
-                        number(buf[1],sound_position(id)+1);
+                        number(buf[1],xt_number(id));
 #else
                         number(buf[1],id);
 #endif

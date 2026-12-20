@@ -41,7 +41,9 @@ static void test_storage(void){
     filter_patch.on=1;assert(write_record(0,0,name)==2);filter_patch.on=0;
     clk_ext_quarter=22050;assert(write_record(0,0,name)==2);clk_ext_quarter=0;
     // The first browser detent is real, loading is explicit, cancellation is lossless.
-#ifdef SWARA_F07
+#ifdef SWARA_F11
+    turn(ENC_PRESETS,SOUND_ROM-2); // Amber Bass before Glass FM and Follow!
+#elif defined(SWARA_F07)
     turn(ENC_PRESETS,SOUND_ROM-1);
 #else
     turn(ENC_PRESETS,SOUND_ROM-2);

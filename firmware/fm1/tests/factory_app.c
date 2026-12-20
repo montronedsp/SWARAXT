@@ -27,9 +27,15 @@ static void library_tests(FILE *dump){
 #ifdef SWARA_F07
     assert(!splash_draw(0) && nav.page==LOAD && browse[0]==12);
     // Walk the actual browser across every group and its wrap in both directions.
+#ifdef SWARA_F11
+    static const unsigned expected[]={12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
+       32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,
+       1,2,3,4,5,6,7,8,9,10,11,0,58,59,13,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75};
+#else
     static const unsigned expected[]={12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
        32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,
        1,2,3,4,5,6,7,8,9,10,11,0,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75};
+#endif
     for(unsigned position=0;position<SOUND_ROM+16;position++){
         assert(browse[0]==expected[position] && sound_position(browse[0])==position);
         turn(ENC_SELECT,1);
@@ -44,9 +50,21 @@ static void library_tests(FILE *dump){
     turn(ENC_KNOB3,1);assert(browse[0]==58);
     turn(ENC_KNOB3,1);assert(browse[0]==60);
     turn(ENC_KNOB3,1);assert(browse[0]==12);
+#ifdef SWARA_F11
+    turn(ENC_KNOB4,1);assert(browse[0]==23);
+#else
     turn(ENC_KNOB4,1);assert(browse[0]==22);
+#endif
     turn(ENC_KNOB3,-1);assert(browse[0]==60);
+#ifdef SWARA_F11
+    turn(ENC_SELECT,-1);assert(browse[0]==13 && xt_number(13)==57 && group_index(13)==0);
+    turn(ENC_KNOB3,-1);assert(browse[0]==58);
+    turn(ENC_SELECT,2);assert(browse[0]==13);
+    turn(ENC_KNOB3,1);assert(browse[0]==60);
+    turn(ENC_SELECT,-1);assert(browse[0]==13);
+#else
     turn(ENC_SELECT,-1);assert(browse[0]==59);
+#endif
     turn(ENC_SELECT,16);assert(browse[0]==75);
     puts("PASS all 76 preset positions, Shruthi first, 6 bank jumps and bidirectional wrap");
 #else
@@ -68,7 +86,14 @@ static void library_tests(FILE *dump){
         assert(strlen(f->title)<=16 && text_w(&FONT_S,f->title)<=176);
         select_sound(id);
         Sound actual;capture(&actual,&mono.patch,&pair,&filter_patch,patch_name);
-        assert(loaded_program==id && !memcmp(&actual,&f->sound,sizeof actual));
+        Sound expected_sound=f->sound;
+#ifdef SWARA_F11
+        if(id==13){
+            assert(!strcmp(f->title,"Follow!") && f->sound.res==51 && f->sound.depth_env==32);
+            expected_sound.res=30;expected_sound.depth_env=12;
+        }
+#endif
+        assert(loaded_program==id && !memcmp(&actual,&expected_sound,sizeof actual));
         assert(!memcmp(&pair.motion.tone,&f->tone,sizeof f->tone));
         assert(fwrite(&actual,sizeof actual,1,dump)==1);
         assert(fwrite(&pair.motion.tone,sizeof(Tone),1,dump)==1);

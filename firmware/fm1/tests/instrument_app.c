@@ -28,6 +28,18 @@ static void boot_controls(void){
     assert(pattern.mode==TRANSPORT_FREE);
     assert(cfg.tempo==120 && pattern.division==7 && pattern.gate==50 && !pattern.swing);
     assert(!pattern.direction && pattern.octaves==1 && pattern.rhythm==1 && seq_lock);
+#ifdef SWARA_F11
+    Sound boot;
+    capture(&boot,&mono.patch,&pair,&filter_patch,patch_name);
+    assert(browse[0]==12 && loaded_program==12 && !strcmp(boot.name.text,"FLO BASS"));
+    assert(!memcmp(&boot,&programs[11].sound,sizeof boot) && !sound_dirty && !pattern_dirty);
+    assert(!memcmp(&pair.motion.tone,&programs[11].tone,sizeof(Tone)));
+    assert(!pair.motion.fx.on && !space.on && !fine_select);
+    // Keep the 430-block release regression on its original INIT patch.
+    // The full Flo bass tail is tested separately in schedule_app.c.
+    turn(ENC_PRESETS,56);assert(browse[0]==0);press(BTN_SEL);
+    assert(!loaded_program && !strcmp(patch_name.text,"INIT") && filter_patch.on);
+#endif
     unsigned t=mono.patch.timbre;
     turn(ENC_KNOB4,20);assert(pair.motion.depth_lfo==20 && !dirty && !cfg.click && t==mono.patch.timbre);
     play(53,110);block();
@@ -116,7 +128,13 @@ static void routes(void){
     page_to(ROUTING);turn(ENC_KNOB3,-1);play(63,80);block();assert(!seq_owned);
     stop(63);drain();
     turn(ENC_KNOB2,-1);assert(!seq_lock);
-    press(BTN_HOME);turn(ENC_PRESETS,55);press(BTN_SEL);assert(nav.page==DISCARD);
+    press(BTN_HOME);
+#ifdef SWARA_F11
+    turn(ENC_PRESETS,-3); // INIT back to the same companion program.
+#else
+    turn(ENC_PRESETS,55);
+#endif
+    press(BTN_SEL);assert(nav.page==DISCARD);
     press(BTN_SEL);assert(arp_enabled && pattern.octaves==2 && pattern.direction==1 && loaded_program==9);
     assert(!pattern_dirty && !live_pitch.ready && !live_pitch.type && !undo_valid);
     // Arp exit restores melodic playback, and INIT recall enables Free Seq.

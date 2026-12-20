@@ -466,7 +466,7 @@ static void screen(int force){
                     memcpy(title,filter_patch.on?"CLS 00  ":"DRY 00  ",8);
                     unsigned display_id=loaded_program;
 #ifdef SWARA_F07
-                    display_id=sound_position(loaded_program)+1;
+                    display_id=xt_number(loaded_program);
 #endif
                     title[4]+=display_id/10;title[5]+=display_id%10;
                     const char *label=programs[loaded_program-1].title;

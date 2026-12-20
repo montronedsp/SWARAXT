@@ -7,6 +7,9 @@ const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
 const clouds=process.argv.includes("--clouds");
+const variants={base:'91421'};
+const schedule=process.argv.includes('--schedule')?process.argv[process.argv.indexOf('--schedule')+1]:null;
+if(schedule!==null)assert.ok(clouds && Object.hasOwn(variants,schedule));
 const fx=clouds || process.argv.includes("--fx");
 const instrument=fx || process.argv.includes("--instrument");
 const factory=instrument || process.argv.includes("--factory");
@@ -17,11 +20,11 @@ const third=fourth || process.argv.includes('--classic-c');
 const second=third || process.argv.includes('--classic-b');
 const classic=second || process.argv.includes('--classic');
 const dual=classic || process.argv.includes('--dual');
-const dualBuild=clouds?'f10':fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
-const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
+const dualBuild=schedule?schedule:clouds?'f10':fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
+const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',schedule?variants[schedule]:clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
 for(const [folder,base,id] of jobs){
  const where=root+'/out/'+folder+'/build/';
- const file=base?where+(clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
+ const file=base?where+(schedule?'SWARA-FM-F11-'+schedule:clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
  const raw=fs.readFileSync(file);
  function inspect(buf){
    const pkg=m.parsePackage(buf);
@@ -74,6 +77,18 @@ for(const [folder,base,id] of jobs){
      }
      assert.ok(changed.length>0 && changed.length<=143);
      if(clouds){
+       if(schedule){
+         const f10=fs.readFileSync(root+'/F10-review/SWARA-FM-MIDI-F10.fwsc');
+         assert.equal(digest(f10),'32045902bb9d8603265faa2cb6d486fba77d0e953783b8bdda1b1ea7a86e2d2c');
+         const oldPkg=m.parsePackage(f10),oldImage=m.packageFlash(oldPkg);
+         assert.deepEqual(oldPkg.files['ota.bin'].data,d.files['ota.bin'].data);
+         assert.deepEqual(oldImage.slice(0,m.BOOT_AREA),b.slice(0,m.BOOT_AREA));
+         result.changedFromCleanF10=[];
+         for(let i=m.BOOT_AREA;i<b.length;i+=m.SECTOR)
+           if(!Buffer.from(oldImage.slice(i,i+m.SECTOR)).equals(b.slice(i,i+m.SECTOR)))
+             result.changedFromCleanF10.push(i/m.SECTOR);
+         assert.ok(result.changedFromCleanF10.length);
+       }
        const prior=fs.readFileSync(root+'/F08-review/SWARA-FM-FX-F08.fwsc');
        assert.equal(digest(prior),'25002d485262f8983798c0b2fe31de9020f0a34c84112c65d80664721d8d7f30');
        const trial=m.parsePackage(prior),image=m.packageFlash(trial);

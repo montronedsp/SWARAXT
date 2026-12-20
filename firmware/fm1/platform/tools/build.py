@@ -165,7 +165,7 @@ def build_loader():
 
 # ---- app
 
-def build_app(voice, dual, classic, motion, song, factory, instrument, fx, clouds):
+def build_app(voice, dual, classic, motion, song, factory, instrument, fx, clouds, schedule):
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", f'-DFELUCCA_ID="{PRODUCT}"',
              f'-DAPP_VER="{VERSION or "0.0"}"']
     if BOARD == "smk37":
@@ -173,6 +173,10 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx, cloud
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")
         flags.append(f'-DDATA_FAMILY="{DATA_FAMILY}"')
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
+    if schedule:
+        flags.append("-DSWARA_F11=1")
+        if schedule != "base":
+            flags.append("-DSWARA_SCHED_" + schedule.upper() + "=1")
     if dual:
         flags.append("-DSWARA_F02=1")
     if clouds:
@@ -325,6 +329,8 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
+    ap.add_argument("--schedule", choices=("base",),
+                    help="isolated FM-1 scheduling experiments, requires --clouds")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
     modes.add_argument("--fx", action="store_true", help="F08 SWARA XT effects, FM-1 only")
@@ -336,6 +342,8 @@ def main():
     modes.add_argument("--dual", action="store_true", help="F02 dual generator, FM-1 only")
     modes.add_argument("--voice", action="store_true", help="F01-D only, FM-1")
     a = ap.parse_args()
+    if a.schedule and not a.clouds:
+        ap.error("--schedule requires --clouds")
     BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
     if BOARD not in BOARD_PREFIX:
         raise SystemExit(f"BOARD={BOARD}: use fm1 or smk37")
@@ -387,13 +395,17 @@ def main():
     if a.clouds:
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
+    if a.schedule:
+        number = {"base": 21}[a.schedule]
+        PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
+        name = f"SWARA-FM-F11-{a.schedule}.fwsc"
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             raise SystemExit(f"SDK {rel} differs from AC79NN_SDK_V1.2.1; the package will not match the reference")
     OUT.mkdir(parents=True, exist_ok=True)
     ota = build_loader()
-    img, syms, dis, rt = build_app(a.voice or a.dual or a.classic, a.dual or a.classic, a.classic, a.mod, a.song, a.factory, a.instrument, a.fx, a.clouds)
+    img, syms, dis, rt = build_app(a.voice or a.dual or a.classic, a.dual or a.classic, a.classic, a.mod, a.song, a.factory, a.instrument, a.fx, a.clouds, a.schedule)
     errors, notes = check(img, syms, dis, rt)
     hal_err = mmio_check()
     errors += hal_err
