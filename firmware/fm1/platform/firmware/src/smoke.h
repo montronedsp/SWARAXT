@@ -56,6 +56,15 @@ static inline void display_yield(void){
     if(idle_ok && cloud_posted!=cloud_done)cloud_service();
 }
 #endif
+#ifdef SWARA_SCHED_EARLY
+// Single foreground only. Service a finished ISR's job on either side
+// of the coherent score / controls publication, never half way through.
+static __attribute__((noinline)) void yield_wet(void){
+    if(cloud_posted!=cloud_done)cloud_service();
+}
+#else
+#define yield_wet() ((void)0)
+#endif
 static void app_idle(void){
     if(!idle_ok)return;
 #ifdef SWARA_SCHED_TRACE
@@ -71,8 +80,10 @@ static void app_idle(void){
     seq_output();
 #endif
 #ifdef SWARA_F01_D
+    yield_wet();
     SCHED_STAGE(ST_SNAPSHOT);
     publish();
+    yield_wet();
 #endif
 #ifdef SWARA_SCHED_TRACE
     SCHED_STAGE(prior);
@@ -624,8 +635,10 @@ static void app_main(void){
 #endif
         base=KEY0+12u*cfg.octave-24u;
 #ifdef SWARA_F01_D
+        yield_wet();
         SCHED_STAGE(ST_SNAPSHOT);
         publish();
+        yield_wet();
         SCHED_STAGE(ST_LED);
         for(k=0;k<mono.count;++k){
             uint32_t pitch=mono.order[k];

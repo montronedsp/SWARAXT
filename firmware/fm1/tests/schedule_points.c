@@ -105,17 +105,32 @@ static void service(void){
     post(800,100);cv_blit(0,30);
     assert(cloud_done==cloud_posted && cloud_bus.core.age==3*256);
     assert(current==revision && mq_r==reads);
-    idle_ok=0;space.on=0;cloud_cancel();
+    idle_ok=0;
+#ifdef SWARA_SCHED_EARLY
+    post(1200,100);yield_wet();yield_wet();
+    assert(cloud_done==cloud_posted && cloud_bus.core.age==4*256);
+    assert(current==revision && mq_r==reads);
+#endif
+    space.on=0;cloud_cancel();
     puts("PASS worker on clear, text and transfer, disabled outside draw, no MIDI drain or snapshot publication");
 }
 #endif
-int main(void){
+int main(int argc,char **argv){
+    (void)argc;(void)argv;
     apply();instrument_boot();scan_library();publish();
     strips();
 #ifdef SWARA_SCHED_TRACE
+#ifdef SWARA_SCHED_SERVICE
+    // Fault injection latches the load guard. Exercise yield points in
+    // a separate cold process, without clearing a live fault in the test.
+    if(argc==2 && !strcmp(argv[1],"service")){
+        service();
+        return 0;
+    }
+#endif
     correlation();
 #endif
-#ifdef SWARA_SCHED_SERVICE
+#if defined(SWARA_SCHED_SERVICE) && !defined(SWARA_SCHED_TRACE)
     service();
 #endif
     return 0;

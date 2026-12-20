@@ -5,7 +5,9 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25}
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28}
+early=schedule in ('early','stage')
+traced=early or schedule in ('trace','match')
 if schedule is not None:
     assert clouds and schedule in variants
 fx=clouds or "--fx" in sys.argv
@@ -26,7 +28,7 @@ dis=(build/'dinghy.dis').read_text()
 assert 'ELF32-pi32v2' in table
 if clouds:
     image=(build/'dinghy.bin').read_bytes()
-    assert ('trace_peak' in table)==(schedule=='trace')
+    assert ('trace_peak' in table)==(traced)
     if schedule:
         assert f'FM-1_914{variants[schedule]}'.encode() in image
         # APP_VER is consumed only by the optional backup kit. Verify it in
@@ -41,7 +43,8 @@ if clouds:
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
-            assert flags==([] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
+            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage'))
+            assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
 if dual:
@@ -103,7 +106,7 @@ if clouds:
                    'cloud_trip','cloud_trip_ticks','cloud_posted','cloud_done','cloud_busy',
                    'profile_fir','profile_circuit','trip_share'):
         assert re.search(r'\.bss\s+00000004 '+symbol+r'$',table,re.M),symbol
-    assert irq.count(' = 67588 ')==7+(schedule=='trace')
+    assert irq.count(' = 67588 ')==7+(traced)
     # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
     assert ' < 375)' in irq and ' = 139320 ' in irq
     print('PASS Classic probes, ISR guard, overrun and wet telemetry')
@@ -118,16 +121,18 @@ if clouds:
     assert all(n not in table for n in ('cloud_up','cloud_down','cloud_send_taps','cloud_return_taps'))
     assert re.search(r'\.pool\s+00002c16 cloud_low$',table,re.M)
     worker=dis.split('\ncloud_service:\n',1)[1].split('\n\n',1)[0]
-    assert worker.count(' = 67588 ')==3+(schedule=='trace')
+    assert worker.count(' = 67588 ')==3+(traced)
     assert all('<'+n+' ' in worker for n in ('cloud_delay','cloud_low','native_pole'))
     assert not re.search(r'<cloud_(?:up|down) ',worker)
     # Conditional PI32 calls print their destination on the closing brace.
     # Verify the exact additional foreground sites for each isolated trial.
     sites={"service":("cv_begin","cv_text","cv_blit"),"retry":("usb_start",)}.get(schedule,())
+    if early:
+        sites=("cv_begin","cv_text","cv_blit","yield_wet")
     for site in sites:
         assert dis.split('\n'+site+':\n',1)[1].split('\n\n',1)[0].count('<cloud_service ')==1
-    assert len(re.findall(r'\bcall [^\n<]*<cloud_service ',dis))==2+(schedule=='service')
-    assert len(re.findall(r'\bcall -?\d+\n\s*} <cloud_service ',dis))==2+len(sites)-(schedule=='service')
+    assert len(re.findall(r'\bcall [^\n<]*<cloud_service ',dis))==2+(schedule=='service' or early)
+    assert len(re.findall(r'\bcall -?\d+\n\s*} <cloud_service ',dis))==2+len(sites)-(schedule=='service' or early)
     assert dis.count('<cloud_service ')==4+len(sites)
     assert '<cloud_service ' in dis.split('\nlcd_sync:\n',1)[1].split('\n\n',1)[0]
     assert not re.search(r'<cloud_(?:service|lfo_step|delay|low) ',irq)
@@ -187,7 +192,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=212 if schedule=='trace' else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")
@@ -195,6 +200,6 @@ for name,expected in [('_ustack_lo',0x1c74100),('_ustack_top',0x1c7a000),('_ssta
                       ('_sstack_top',0x1c7c000),('_guard0',0x1c74000),('_guard1',0x1c7a000)]:
     assert int(re.search(r'^(\w+) .* '+name+r'$',table,re.M)[1],16)==expected
 print('User/interrupt stack reserves 24320/7936 bytes with two 256-byte guard bands. Hardware high-water unknown.')
-for file in ['dinghy.bin','loader/ota.bin',f'SWARA-FM-F11-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
+for file in ['dinghy.bin','loader/ota.bin',f'SWARA-FM-F{12 if early or schedule=="match" else 11}-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
     data=(build/file).read_bytes()
     print(file,len(data),hashlib.sha256(data).hexdigest())

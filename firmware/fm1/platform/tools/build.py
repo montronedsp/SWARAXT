@@ -175,7 +175,13 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx, cloud
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
     if schedule:
         flags.append("-DSWARA_F11=1")
-        if schedule != "base":
+        if schedule in ("early", "match", "stage"):
+            flags.append("-DSWARA_SCHED_TRACE=1")
+            if schedule != "match":
+                flags.extend(["-DSWARA_SCHED_REDRAW=1", "-DSWARA_SCHED_SERVICE=1", "-DSWARA_SCHED_EARLY=1"])
+            if schedule != "early":
+                flags.append("-DSWARA_F12=1")
+        elif schedule != "base":
             flags.append("-DSWARA_SCHED_" + schedule.upper() + "=1")
     if dual:
         flags.append("-DSWARA_F02=1")
@@ -329,7 +335,7 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry"),
+    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry", "early", "match", "stage"),
                     help="isolated FM-1 scheduling experiments, requires --clouds")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
@@ -396,9 +402,9 @@ def main():
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
     if a.schedule:
-        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25}[a.schedule]
+        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28}[a.schedule]
         PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
-        name = f"SWARA-FM-F11-{a.schedule}.fwsc"
+        name = f"SWARA-FM-F{12 if number >= 26 else 11}-{a.schedule}.fwsc"
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
