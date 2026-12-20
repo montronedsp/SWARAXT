@@ -30,7 +30,12 @@ static const char *const profile[]={"Sine / Silent click","Sine / Beat click"};
 #define IDLE_LABEL "Test sine"
 #define PLAN_LABEL "Sine only / planned page"
 #endif
-static const char *const pages[]={"HOME","OSC 1","OSC 2","MIX","FILTER","VOICE","MATRIX","ENV 1","ENV 2",
+static const char *const pages[]={"HOME",
+#ifdef SWARA_F12
+    "MIXER","OSC 1","OSC 2","FILTER","DETAIL","MATRIX","ENV 1","ENV 2",
+#else
+    "OSC 1","OSC 2","MIX","FILTER","VOICE","MATRIX","ENV 1","ENV 2",
+#endif
     "LFO 1","LFO 2","TIMING","ARP","STEPS","CLOCK","PLAY MODE",
 #ifdef SWARA_F07
     "RANDOM","PITCH","ROUTING",
@@ -151,6 +156,12 @@ static void page_to(int p){
 static void trace_turn(void);
 #endif
 static void confirmed(void){
+#ifdef SWARA_F12
+    if(nav.page==MIX || nav.page==VOICE){
+        int next=nav.page==MIX?VOICE:MIX;
+        nav.last[B_EDIT]=next-first[B_EDIT];page_to(next);return;
+    }
+#endif
 #ifdef SWARA_SCHED_TRACE
     if(nav.page==TIMING){trace_turn();++panel_revision;return;}
 #endif

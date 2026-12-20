@@ -40,16 +40,32 @@ static void dual_edit(int p,int select,const int *d){
             *r=(int8_t)limit(limit(*r,-span,span)+d[2],-span,span);
         }
         if(i)pair.detune=vary(pair.detune,d[3],127);
+#ifdef SWARA_F12
+        else pair.balance=vary(pair.balance,d[3],127);
+#else
         else pair.op=vary(pair.op,d[3],13);
+#endif
         pair.balance=vary(pair.balance,select,127);
     }else if(p==MIX){
+#ifdef SWARA_F12
+        pair.op=vary(pair.op,d[0],13);
+        pair.balance=vary(pair.balance,d[1],127);
+        pair.sub=vary(pair.sub,d[2],127);
+        pair.noise=vary(pair.noise,d[3],127);
+        pair.trim=vary(pair.trim,-select,180);
+#else
         pair.balance=vary(pair.balance,d[0],127);
         pair.sub=vary(pair.sub,d[1],127);
         pair.noise=vary(pair.noise,d[2],127);
         pair.subshape=vary(pair.subshape,d[3],10);
         if(pair.op==13)pair.mask=vary(pair.mask,select,15);
         else pair.trim=vary(pair.trim,-select,180);
+#endif
     }else if(p==VOICE){
+#ifdef SWARA_F12
+        pair.subshape=vary(pair.subshape,d[2],10);
+        pair.mask=vary(pair.mask,d[3],15);
+#endif
         pair.trim=vary(pair.trim,-d[0],180);
 #ifdef SWARA_F06
         pair.motion.tone.track=limit(pair.motion.tone.track+d[1],-50,50);
@@ -76,16 +92,32 @@ static void dual_strip(int page,const char **labels,const char **values,char buf
             number(buf[2]+1,range<0?-range:range);
             values[2]=buf[2];
         }
+#ifdef SWARA_F12
+        labels[3]=i?"FINE":"BAL";
+        number(buf[3],i?pair.detune:pair.balance);values[3]=buf[3];
+#else
         number(buf[3],pair.detune);
         values[3]=i?buf[3]:operators[pair.op];
+#endif
     }else if(page==MIX){
+#ifdef SWARA_F12
+        labels[0]="OP";labels[1]="BAL";labels[2]="SUB";labels[3]="NOISE";
+        values[0]=operators[pair.op];
+        number(buf[1],pair.balance);number(buf[2],pair.sub);number(buf[3],pair.noise);
+        for(unsigned j=1;j<4;j++)values[j]=buf[j];
+#else
         labels[0]="BAL";labels[1]="SUB";labels[2]="NOISE";labels[3]="SHAPE";
         number(buf[0],pair.balance);number(buf[1],pair.sub);number(buf[2],pair.noise);
         values[0]=buf[0];values[1]=buf[1];values[2]=buf[2];values[3]=subs[pair.subshape];
+#endif
     }else{
         labels[0]="dB";values[0]=trim_text(buf[0]);
         for(int j=1;j<4;j++){labels[j]="--";values[j]="--";}
 #ifdef SWARA_F06
+#ifdef SWARA_F12
+        labels[2]="SHAPE";values[2]=subs[pair.subshape];
+        labels[3]="MASK";number(buf[3],pair.mask);values[3]=buf[3];
+#endif
         labels[1]="KEY%";number(buf[1],50+pair.motion.tone.track);values[1]=buf[1];
 #endif
     }
@@ -96,16 +128,24 @@ static void dual_title(int page){
     int big=text_w(&FONT_L,name)<=232;
     center(0,big?0:8,240,big?&FONT_L:&FONT_S,name,AMBER);
     char text[8];
+#ifdef SWARA_F12
+    int seq=page==VOICE && pair.op==13;
+#else
     int seq=page==MIX && pair.op==13;
+#endif
     if(osc)number(text,pair.balance);
     else if(seq)number(text,pair.mask);
     else trim_text(text);
-    cv_text(10,36,&FONT_S,osc?"SELECT Balance":seq?"SELECT Mask":page==VOICE?"K1  Trim dB":"SELECT Trim dB",C_WHITE);
+    cv_text(10,36,&FONT_S,osc?"SELECT Balance":seq?(page==VOICE?"K4  Mask":"SELECT Mask"):page==VOICE?"K1  Trim dB":"SELECT Trim dB",C_WHITE);
     cv_text(230-text_w(&FONT_S,text),36,&FONT_S,text,AMBER);
 }
 static void dual_help(int page){
     int osc=page==OSC1 || page==OSC2;
+#ifdef SWARA_F12
+    int mask=page==VOICE && pair.op==13;
+#else
     int mask=page==MIX && pair.op==13;
+#endif
     unsigned width=osc?pair.balance*220u/127u:(180u-pair.trim)*220u/180u;
     if(mask){
         const char *const source[]={"O1","O2","SUB","NOI"};
@@ -116,7 +156,11 @@ static void dual_help(int page){
         if(osc)cv_rect(119,1,2,10,C_WHITE);
     }
 #ifdef SWARA_F05
+#ifdef SWARA_F12
+    center(0,22,240,&FONT_S,osc?"ALG Page   PRE Sound":page==MIX?"SEL  Shape / Mask":"SEL  Mixer",C_WHITE);
+#else
     center(0,22,240,&FONT_S,"ALG Page   PRE Sound",C_WHITE);
+#endif
 #else
     center(0,22,240,&FONT_S,"ALG Page   PRE Click",C_WHITE);
 #endif
