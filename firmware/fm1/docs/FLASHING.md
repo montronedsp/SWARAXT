@@ -15,6 +15,12 @@ Use the **Model** and **Flash Chip** fields in M-Flasher to identify your unit. 
 
 This guide covers the M-VAVE FM-1. Qualification has not been established for the SMK-37, Fame MiniFM or other models. Wait for the release notes to confirm your configuration. Installing alternative firmware can leave the unit unable to start or make existing presets unreadable. Keep a complete backup from your own FM-1 before making any change.
 
+## Candidate identity
+
+SWARA XT FM-1 by MontroneDSP, version 1.0.0-rc.1, is a release candidate awaiting physical qualification. The firmware-only package is named SWARA-XT-FM1-1.0.0-rc.1.fwsc. M-Flasher displays the transport-compatible FM-1_91434 identifier inside that package. Verify the SHA-256 supplied with the candidate before installation.
+
+The user library initialization operation is separate from installing firmware. Verify a complete full-flash backup before confirming initialization. See the [control guide](F12-CONTROLS.md) for the exact GLOBAL → SYSTEM procedure.
+
 ## Connect and back up
 
 1. Download and install **M-Flasher** for your computer. The upstream guide includes screenshots of the device screen, flash map and recovery controls. [Download M-Flasher](https://jvitkauskas.github.io/m-apps/flasher/) · [Illustrated guide](https://jvitkauskas.github.io/m-apps/flasher/guide/) · [M-Flasher source](https://github.com/jvitkauskas/m-flasher)

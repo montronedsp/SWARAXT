@@ -114,7 +114,18 @@ static int splash_draw(unsigned force){
             }
         }
         sunrise(frame,force);
+#ifdef SWARA_F12_RC
+        if(force){
+            section_rows(0,202,240,38);
+            // Product and release candidate sit under the approved artwork.
+            cv_text(16,12,&FONT_S,"FM-1",AMBER);
+            const char *version="1.0.0-rc.1";
+            cv_text(224-text_w(&FONT_S,version),12,&FONT_S,version,AMBER);
+            cv_blit(0,202);
+        }
+#else
         if(force){section_rows(0,202,240,38);cv_blit(0,202);}
+#endif
         if(frame>=8 && (force || shown<34))glint(frame);
         shown=frame;
     }

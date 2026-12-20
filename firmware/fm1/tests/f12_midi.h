@@ -21,6 +21,9 @@ static void program_tests(void){
         assert(save_entry(0,n,(Label){"PROGRAM"},1)==1);
     }
     unsigned writes=test_writes;
+#ifdef SWARA_F12_RC
+    scan_library();
+#endif
     for(unsigned trs=0;trs<2;trs++){
         for(unsigned n=0;n<128;n++){
             pc(trs,0,n);drain(0);assert(!loaded_program && mono.patch.timbre==n && browse[0]==SOUND_ROM+n);

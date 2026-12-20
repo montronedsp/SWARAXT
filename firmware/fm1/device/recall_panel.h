@@ -48,6 +48,9 @@ static int load_sound(unsigned i,int allow_sequence){
 }
 static void program_message(unsigned src,unsigned st,unsigned key,unsigned value){
     if(!pc_enabled || src<1 || src>2 || key>=128 || value>=128)return;
+#ifdef SWARA_F12_RC
+    if((st&240)==0xc0 && library_ui_state)library_ui_close();
+#endif
     ProgramBank *b=&pc_bank[src-1][st&15];
     if((st&240)==0xb0){
         if(!key)b->msb=value+1;
@@ -73,11 +76,17 @@ static void seek_empty(int delta){
     if(kind==2 || sequence_prompt || !delta)return;
     int count=kind?SONGS:SOUNDS;
     const Entry *list=kind?songs:users;
+#ifndef SWARA_F12_RC
     unsigned stride=kind?8:16;
+#endif
     status=0;overwrite=0;++panel_revision;
     for(int j=1;j<=count;j++){
         unsigned n=wrap_index(destination[kind]+(delta<0?-j:j),count);
+#ifdef SWARA_F12_RC
+        if(!list[n].name.text[0] && !group_needs_init(kind,n)){
+#else
         if(!list[n].name.text[0] && !(protected_slots&(1u<<(n/stride)))){
+#endif
             destination[kind]=n;return;
         }
     }

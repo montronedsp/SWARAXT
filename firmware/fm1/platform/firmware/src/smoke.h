@@ -47,11 +47,20 @@ static const char *const pages[]={"HOME",
     "PANIC",
 #endif
     "BROWSE","SAVE","DISCARD","FX"};
-static const char *const messages[]={"","Saved / verified","Busy - try later","Storage protected","Save failed","Loaded in RAM","Clock locked","Released","Channel held"
+static const char *const messages[]={"","Saved / verified","Busy - try later",
+#ifdef SWARA_F12_RC
+    "Init library first",
+#else
+    "Storage protected",
+#endif
+    "Save failed","Loaded in RAM","Clock locked","Released","Channel held"
 #ifdef SWARA_F03
     ,"Release first"
 #ifdef SWARA_F05
-    ,"Empty slot","Stop and release","No free slot"
+    , "Empty slot","Stop and release","No free slot"
+#ifdef SWARA_F12_RC
+    ,"Library ready"
+#endif
 #endif
 #endif
 };
@@ -149,7 +158,17 @@ static unsigned trace_page;
 #ifdef SWARA_F12
 #include "envelope_knobs.h"
 #endif
+#ifdef SWARA_F12_RC
+static unsigned library_ui_state,library_ui_yes,library_ui_next;
+static void library_ui_close(void);
+static void library_ui_edit(int select,const int *d);
+static void library_ui_confirm(void);
+static void library_ui_title(void);
+#endif
 static void page_to(int p){
+#ifdef SWARA_F12_RC
+    if(p!=PANIC)library_ui_close();
+#endif
 #if defined(SWARA_F12) && !defined(SWARA_F12_LIVE)
     if(p!=nav.page)memset(envelope_turns,0,sizeof envelope_turns);
 #endif
@@ -168,6 +187,9 @@ static void page_to(int p){
 static void trace_turn(void);
 #endif
 static void confirmed(void){
+#ifdef SWARA_F12_RC
+    if(nav.page==PANIC && library_ui_state){library_ui_confirm();return;}
+#endif
 #ifdef SWARA_F12
     if(nav.page==MIX || nav.page==VOICE){
         int next=nav.page==MIX?VOICE:MIX;
@@ -215,6 +237,9 @@ static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
 #include "global_panel.h"
 #endif
 #include "song_panel.h"
+#ifdef SWARA_F12_RC
+#include "library_init_ui.h"
+#endif
 #ifdef SWARA_F06
 #include "splash.h"
 #endif
@@ -422,6 +447,12 @@ static void screen(int force){
 #endif
     uint32_t bottom=p | (uint32_t)cfg.ch<<5 | (uint32_t)cfg.internal<<10 | (uint32_t)cfg.tempo<<11 |
                     (uint32_t)cfg.click<<19 | ext<<20;
+#ifdef SWARA_F12_RC
+    if(p==PANIC){
+        mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16;
+        bottom=mid | library_pending()<<24;
+    }
+#endif
     char bpm[10],ch[5],oct[8]="OCT +0",note[9]="Ready";
     static const char *const keys[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
     number(bpm,cfg.tempo);number(ch,cfg.ch);
@@ -556,9 +587,17 @@ static void screen(int force){
             }
         }else{
             cv_begin(240,64,TILE);
+#ifdef SWARA_F12_RC
+            if(p==PANIC)library_ui_bottom();
+            else{
+#endif
             center(0,10,240,&FONT_S,p==LOAD?"SEL  Load click setup":p==DISCARD?"SEL  Replace click":p==SAVE?"SEL / SAVE  Confirm":
                 p==PANIC?"SEL  All notes off":PLAN_LABEL,AMBER);
-            center(0,35,240,&FONT_S,"HOME  Return",C_WHITE);cv_blit(0,176);
+            center(0,35,240,&FONT_S,"HOME  Return",C_WHITE);
+#ifdef SWARA_F12_RC
+            }
+#endif
+            cv_blit(0,176);
         }
     }
     if(force || top!=oldtop){
@@ -590,7 +629,11 @@ static void screen(int force){
         if(force){
             const char *name=APP_NAME;
 #ifdef SWARA_F03
+            #ifdef SWARA_F12_RC
+            name=filter_trip?"LOAD LIMIT / FILTER":filter_patch.on?APP_NAME:"SWARA XT FM-1 / Dry";
+#else
             name=filter_trip?"LOAD LIMIT / FILTER":filter_patch.on?APP_NAME:"SWARA FM  /  DRY";
+#endif
 #endif
 #ifdef SWARA_F05
 #ifdef SWARA_F12
@@ -668,6 +711,10 @@ static void screen(int force){
         else
 #endif
 #ifdef SWARA_F12
+#ifdef SWARA_F12_RC
+        if(!status && p==PANIC)center(0,12,240,&FONT_S,library_ui_state==1?"Backup before confirm":library_ui_state==2?"Do not power off":"128 Sounds / 64 Seq",C_WHITE);
+        else
+#endif
         if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,p==PANIC?"SEL Panic / SAVE Setup":"ALG Page / SAVE Setup",C_WHITE);
         else
 #endif
@@ -776,6 +823,9 @@ static void app_main(void){
 #ifdef SWARA_F09
         // Also cover IRQs during controls and MIDI, before drawing.
         if(cloud_posted!=cloud_done)cloud_service();
+#endif
+#ifdef SWARA_F12_RC
+        library_ui_tick();
 #endif
         SCHED_STAGE(ST_DRAW);
         idle_ok=1;

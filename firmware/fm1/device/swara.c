@@ -6,7 +6,11 @@
 #ifdef SWARA_F02
 #ifdef SWARA_F03
 #ifdef SWARA_F07
+#ifdef SWARA_F12_RC
+#define APP_NAME "SWARA XT FM-1"
+#else
 #define APP_NAME "SWARA XT  /  FM-1"
+#endif
 #elif defined(SWARA_F06)
 #define APP_NAME "SWARA FM  /  FACTORY"
 #elif defined(SWARA_F05)

@@ -1,45 +1,16 @@
-# SWARA XT for FM-1
+# SWARA XT FM-1
 
-In the local 91430 diagnostic, press ENV and turn SELECT to choose a fixed
-1×, 2×, 4× or 8× step for both envelopes. Power-up selects 4×. On the FX
-board K4 switches between Off and Fine. Active sounds saved on earlier
-builds now use Fine. Their stored program, X/Y and power remain intact.
+MontroneDSP · Version 1.0.0-rc.1. Physical qualification is pending.
 
-See the [performance and control guide](docs/F12-CONTROLS.md)
-and [MIDI program map](docs/F12-MIDI.md). Hardware qualification is pending.
-The notes below describe the earlier F10 baseline.
+SWARA XT FM-1 provides the SWARA XT 1.4.2 dual oscillator engine, Classic IR3109 filter, modulation matrix, arpeggiator, sequencer, sixteen board effects and independent Clouds-derived stereo reverb. The 56 XT factory sounds and three onboard sounds are followed by 128 user sounds and 64 user sequences.
 
-Experimental firmware source for the M-VAVE FM-1 based on SWARA XT 1.4.2.
-F10 includes the dual oscillator engine, Classic IR3109 filter, modulation
-matrix, preset library, arpeggiator and sequencer, plus sixteen board effects
-and a stereo Clouds reverb at 44.1 kHz. On FX, K1 selects the board effect,
-K2 and K3 adjust it, and K4 selects Off, Orig or Fine. Turn SELECT right for
-Clouds. K1–K3 adjust Mix, Decay and Damping, and K4 switches reverb on or off.
+Press ENV and turn SELECT to choose 1×, 2×, 4× or 8× envelope steps. On FX, K1 selects the program and K4 switches the board off or on. SEL switches ordinary delays between clean HD and Legacy. Turn SELECT right for Clouds.
 
-SAVE prepares idle Classic audio for a verified write. Stop transport and
-external clock, release notes and pedal, and follow the message on screen.
-The board effect program and controls are stored in the sound. Clouds and
-Fine are live controls. Older banks remain readable.
+The supply of user slots can be reclaimed within the SWARA library by the confirmed Initialize User Library operation in GLOBAL → SYSTEM. Save and verify a full-flash backup before confirming. The initialized library retains the existing SWARA presets and legacy banks. See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
 
-In Auto, the sequencer follows MIDI Start, clock and Stop over USB or TRS.
-Continue restarts at the top. One input owns external transport at a time.
-Clock alone supplies tempo. Int ignores external realtime commands.
-Factory browse order begins with the original Shruthi programs,
-then Extra, MontroneDSP, INIT, FM-1 and user slots. PLAY starts melodic sequence
-playback by default. Step mode remains available for keyboard modulation.
+## Local build
 
-## F12 local build
-
-With the retained F10 ROM inventory, pinned Linux JieLi toolchain and AC79 SDK,
-set the four environment variables FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN
-and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run
-`bash tools/build-f12.sh live` for 91430. It uses Stage scheduling and builds
-a 56-sound XT bank in the build directory from the unchanged ROM. See the MIDI
-map for the five renumbered Factory programs. The `bank` option builds 91429
-with the earlier envelope response and FX modes. The `match` and `stage`
-options reproduce 91427 and 91428 with the original 57 XT sounds. Each build
-uses a fresh directory, Classic profiling and the correlated trace.
-Installation requires separate owner approval.
+Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` to build SWARA-XT-FM1-1.0.0-rc.1.fwsc. The retained internal device identifier is FM-1_91434. Historical build profiles remain available for reproducing prior checkpoints.
 
 ## Development
 

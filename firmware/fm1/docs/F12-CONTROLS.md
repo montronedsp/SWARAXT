@@ -1,10 +1,22 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers 91432 and the 91433 startup sound candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers SWARA XT FM-1 1.0.0-rc.1. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
-## Startup sound in 91433
+## Startup sound
 
 The short startup sound plays through the internal speaker when the jack switch confirms an empty audio socket. MASTER controls its level. The startup animation may hold its initial frame for up to 200 ms while the jack switch settles, and then runs for 1.900 seconds. A connected jack, uncertain detection, a note, transport activity or panel interaction cancels the startup sound. It is omitted from USB capture. Physical jack detection and display/audio timing remain to be verified on the instrument.
+
+## Initialize the User Library
+
+The release candidate provides 128 sound and 64 sequence slots. A fresh or previously used FM-1 may have incompatible data in the 128 KiB SWARA user library region, 0x97000–0xB6FFF. Before reclaiming that region, save a verified 1 MiB full-flash backup of your own FM-1 and keep a private copy.
+
+1. Stop transport and external clock. Release notes and sustain.
+2. From HOME press GLO, then turn ALGORITHM one click left to SYSTEM. Turn K4 right to open **Initialize User Library**.
+3. Verify that your backup is complete. Turn K1 right to select **Backup verified: YES** and press the physical SEL button.
+4. Wait for **Library ready**. The operation progresses through sixteen groups, preserving each group's newest valid SWARA records. Initialization can be repeated after an interruption without rewriting completed groups. HOME cancels the remaining work.
+5. SAVE can now use every sound and sequence slot. Subsequent saves alternate verified journal pages, so a failed inactive write can be retried.
+
+Existing version-five SWARA pages and legacy banks remain readable. The new ownership-aware journal uses version six and the same sound/sequence record sizes. An earlier firmware may not recognize newly written version-six pages. Retain the pre-initialization backup for rollback, and save a new private backup after qualification.
 
 ## Get playing
 
@@ -98,15 +110,15 @@ Clouds follows the board output. It can also run with the board bypassed. The bo
 
 ## Finding and saving sounds
 
-91432 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
+The Factory bank has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 
-1. SAVE starts on Sound from sound pages, Seq from sequence or arp pages and Setup from GLOBAL. K1 can change the type. K2 or SELECT chooses the destination. Turn PRESETS to seek an empty, unprotected slot forward or backward. K3 selects one of ten character positions and K4 changes the letter.
+1. SAVE starts on Sound from sound pages, Seq from sequence or arp pages and Setup from GLOBAL. K1 can change the type. K2 or SELECT chooses the destination. Turn PRESETS to seek an available empty slot forward or backward. K3 selects one of ten character positions and K4 changes the letter.
 2. Stop the transport and external clock. Release notes and the pedal. Bypass an active looper. Allow the sound to settle. Follow the displayed reason if SAVE pauses to silence a tail. This pause does not change the stored patch. HOME cancels.
 3. For Sound, press SAVE or SEL to reach **SAVE WITH SEQUENCE?**. Choose explicitly with K1 or SELECT. Left means NO, right means YES. Repeated presses without a choice cannot write a sound. YES embeds an independent copy. NO removes any prior attachment when the replacement is confirmed.
 4. Press SEL or SAVE to proceed. An occupied slot requires a further explicit confirmation. Removing an attached sequence has its own warning. Check the destination and old name before confirming. HOME abandons the write. A saved sound with a sequence does not replace the standalone sequence slot or clear its separate dirty indicator.
-5. Wait for verified readback. A protected storage message means that the firmware refused a write. Do not erase other firmware data to make room.
+5. Wait for verified readback. A message requesting library initialization identifies a pair containing unrecognized data. Follow the confirmed initialization procedure below.
 
 **FX LOCK** preserves board power, program, X/Y, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Clouds switches off and its knob positions remain live.
 

@@ -30,7 +30,14 @@ _Static_assert(NSLOT==8 && SLOT_SECT==4 && SLOTS_AT==0x97000u &&
     SLOTS_AT+GROUPS*2*sizeof(Sector)==0xB7000u,"FM-1 slot window");
 static Entry users[SOUNDS],songs[SONGS];
 static PageIndex pages_index[GROUPS];
+#ifdef SWARA_F12_RC
+// A verified version-six page establishes SWARA's ownership of its journal
+// pair. Version-five records remain readable with exactly the same payload.
+enum { OWNED_PAGE_VERSION=6 };
+static unsigned protected_groups,owned_groups;
+#else
 static unsigned protected_slots;
+#endif
 static int uniform(const void *src,unsigned n,uint8_t byte){
     const uint8_t *p=src;
     while(n--)if(*p++!=byte)return 0;
@@ -51,7 +58,11 @@ static int image_valid(const SoundImage *s){
 }
 static int sector_valid(const Sector *s,unsigned i){
     const StorePage *p=&s->page;
-    if(s->magic!=PAGE_MAGIC || s->size!=sizeof *p || p->version!=5 ||
+    if(s->magic!=PAGE_MAGIC || s->size!=sizeof *p || (
+#ifdef SWARA_F12_RC
+       p->version!=OWNED_PAGE_VERSION &&
+#endif
+       p->version!=5) ||
        p->group!=i/2 || p->side!=i%2 || !p->generation ||
        (p->generation&1u)==p->side || bank_crc_n(p,sizeof *p)!=s->crc ||
        !uniform(p->reserved,sizeof p->reserved,0))return 0;
@@ -65,10 +76,16 @@ static int sector_valid(const Sector *s,unsigned i){
 // Same erase / payload / commit order as area_save. All faults are RAM only.
 static uint8_t test_store[32][4096];
 static unsigned test_initialized,test_failure,test_writes;
+#ifdef SWARA_F12_RC
+static unsigned test_read_failure; // One-based sector number; zero = none.
+#endif
 #endif
 static int store_read(unsigned sector,unsigned offset,void *dst,unsigned n){
     if(sector>=32 || offset>=4096 || n>4096-offset)return 0;
 #ifdef DINGHY_HOST
+#ifdef SWARA_F12_RC
+    if(test_read_failure==sector+1)return 0;
+#endif
     if(!test_initialized){memset(test_store,255,sizeof test_store);test_initialized=1;}
     memcpy(dst,test_store[sector]+offset,n);
 #else
@@ -96,6 +113,9 @@ static int store_commit(unsigned i,const Sector *s){
     if(test_failure==2)return 0;
     memcpy(raw,s,test_failure==3?6:12);
     if(test_failure==4)raw[41]^=1;
+#ifdef SWARA_F12_RC
+    if(test_failure==5)return 0; // A complete commit whose acknowledgement was lost.
+#endif
     return test_failure!=3;
 #else
     return !area_save(SLOTS_AT+4096u*i,1,PAGE_MAGIC,&s->page,sizeof s->page);
@@ -118,6 +138,80 @@ static void index_sector(const Sector *s){
         if(n<8 && !songs[n].name.text[0])songs[n].name=bank.song[n].name;
     }
 }
+#ifdef SWARA_F12_RC
+static int generation_newer(uint32_t a,uint32_t b){
+    return a && (!b || (a!=b && (uint32_t)(a-b)<0x80000000u));
+}
+static uint32_t next_generation(uint32_t old){
+    // Generation zero is reserved. The next valid number after odd UINT32_MAX
+    // must be even so the commit targets the other sector.
+    return old==UINT32_MAX?2u:old+1u;
+}
+static int swara_torn(const Sector *s,unsigned sector){
+    // A cut write may lack its final header. The payload's complete
+    // group/side/version/generation prefix is sufficient to recognize it.
+    const StorePage *p=&s->page;
+    return s->magic==PAGE_MAGIC ||
+        ((p->version==5 || p->version==OWNED_PAGE_VERSION) &&
+         p->group==sector/2 && p->side==sector%2 && p->generation &&
+         (p->generation&1u)!=p->side);
+}
+static void index_group(unsigned g,const Sector *latest,unsigned foreign,int readable){
+    unsigned bit=1u<<g;
+    if(latest->page.generation)index_sector(latest);
+    else{
+        pages_index[g]=(PageIndex){0,0};
+        memset(users+8*g,0,8*sizeof *users);
+        memset(songs+4*g,0,4*sizeof *songs);
+        if(g<2){
+            for(unsigned j=0;j<8;j++)users[8*g+j].name=bank.patch[8*g+j].name;
+            for(unsigned j=0;j<4;j++)songs[4*g+j].name=bank.song[4*g+j].name;
+        }
+    }
+    if(latest->page.generation && latest->page.version==OWNED_PAGE_VERSION)owned_groups|=bit;
+    else owned_groups&=~bit;
+    if(!readable || (foreign && !(owned_groups&bit)))protected_groups|=bit;
+    else protected_groups&=~bit;
+}
+static int read_group(unsigned g,Sector *latest,Sector *scratch){
+    unsigned foreign=0;
+    int readable=1;
+    memset(latest,0,sizeof *latest);
+    for(unsigned i=2*g;i<2*g+2;i++){
+#ifndef DINGHY_HOST
+        fm1_wdt_feed();
+#endif
+        if(!store_read(i,0,scratch,sizeof *scratch)){readable=0;continue;}
+        if(sector_valid(scratch,i)){
+            if(generation_newer(scratch->page.generation,latest->page.generation))
+                *latest=*scratch;
+        }else if(!uniform(scratch,sizeof *scratch,255) && !swara_torn(scratch,i))
+            foreign=1;
+    }
+    // A read failure cannot authorize an erase or hide a previously indexed
+    // sound during an ordinary save. A subsequent complete read re-admits it.
+    if(readable || latest->page.generation)index_group(g,latest,foreign,readable);
+    else protected_groups|=1u<<g;
+    return readable;
+}
+static __attribute__((noinline)) void scan_pages(void){
+    Sector latest,scratch;
+    protected_groups=owned_groups=0;
+    memset(pages_index,0,sizeof pages_index);
+    memset(users,0,sizeof users);memset(songs,0,sizeof songs);
+    for(unsigned j=0;j<16;j++)users[j].name=bank.patch[j].name;
+    for(unsigned j=0;j<8;j++)songs[j].name=bank.song[j].name;
+    for(unsigned g=0;g<GROUPS;g++)read_group(g,&latest,&scratch);
+}
+static int group_needs_init(unsigned type,unsigned n){
+    return !!(protected_groups&(1u<<(type?n/4:n/8)));
+}
+static unsigned library_pending(void){
+    unsigned n=0;
+    for(unsigned g=0;g<GROUPS;g++)if(!(owned_groups&(1u<<g)) || (protected_groups&(1u<<g)))++n;
+    return n;
+}
+#else
 // Do not extend the main loop's permanent frame by a sector, or put
 // erase/readback buffers on the ordinary SEL/Program Change path.
 static __attribute__((noinline)) void scan_pages(void){
@@ -138,6 +232,7 @@ static __attribute__((noinline)) void scan_pages(void){
         }
     }
 }
+#endif
 static int read_entry(unsigned kind,unsigned index,void *out){
     if(kind>1 || index>=(kind?SONGS:SOUNDS))return 0;
     const Entry *entry=kind?songs+index:users+index;
@@ -168,6 +263,60 @@ static int read_entry(unsigned kind,unsigned index,void *out){
 static SequenceImage freeze_sequence(Label name){
     return (SequenceImage){lane_state(),{name,pattern},cfg.tempo,{0}};
 }
+#ifdef SWARA_F12_RC
+static unsigned commit_group(unsigned group,Sector *fresh,Sector *check){
+    StorePage *p=&fresh->page;
+    p->generation=next_generation(p->generation);
+    p->version=OWNED_PAGE_VERSION;
+    p->group=group;p->side=(p->generation-1u)&1u;
+    unsigned dst=2*group+p->side;
+    fresh->magic=PAGE_MAGIC;fresh->size=sizeof *p;
+    fresh->crc=bank_crc_n(p,sizeof *p);
+    if(!save_idle())return 2;
+    if(!store_commit(dst,fresh) || !store_read(dst,0,check,sizeof *check) ||
+       !sector_valid(check,dst) || !same_bytes(fresh,check,sizeof *check)){
+        // The inactive copy may be torn, or the write may have succeeded
+        // despite a lost acknowledgement. Reconcile from flash before retry.
+        read_group(group,fresh,check);
+        return 4;
+    }
+    index_group(group,check,0,1);
+    return 1;
+}
+static __attribute__((noinline)) unsigned initialize_group(unsigned group){
+    if(group>=GROUPS)return 4;
+    if(!save_idle())return 2;
+    Sector fresh,check;
+    if(!read_group(group,&fresh,&check))return 4;
+    if((owned_groups&(1u<<group)) && !(protected_groups&(1u<<group)))return 1;
+    // Confirmed reclamation writes an identical copy of the active valid
+    // records (or an empty anchor). The active sector is never erased.
+    return commit_group(group,&fresh,&check);
+}
+static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
+    if(!save_idle())return 2;
+    if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
+    unsigned group=type?n/4:n/8;
+    Sector fresh,check;
+    if(!read_group(group,&fresh,&check))return 4;
+    if(group_needs_init(type,n))return 3;
+    StorePage *p=&fresh.page;
+    if(type)p->songs[n%4]=freeze_sequence(name);
+    else{
+        SoundImage *x=p->sounds+n%8;
+        memset(x,0,sizeof *x);
+        capture(&x->patch,&mono.patch,&pair,&filter_patch,name);
+        x->tone=pair.motion.tone;x->fx=pair.motion.fx;
+        if(link){x->linked=1;x->sequence=freeze_sequence(song_name);}
+    }
+    unsigned result=commit_group(group,&fresh,&check);
+    if(result==1){
+        if(type){song_name=name;pattern_dirty=0;}
+        else{patch_name=name;sound_dirty=0;loaded_program=0;}
+    }
+    return result;
+}
+#else
 static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
     if(!save_idle())return 2;
     if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
@@ -213,3 +362,4 @@ static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,La
     else{patch_name=name;sound_dirty=0;loaded_program=0;}
     return 1;
 }
+#endif

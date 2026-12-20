@@ -23,7 +23,11 @@ static void global_edit(unsigned p,int select,const int *d){
             else cfg.tempo=limit((int)cfg.tempo+d[1],40,240);
         }
         if(d[2])cfg.click=d[2]>0;
+#ifdef SWARA_F12_RC
+    }else if(p==PANIC)library_ui_edit(select,d);
+#else
     }else if(p==PANIC && select)page_to(TIMING);
+#endif
 }
 static void global_strip(unsigned p,const char **labels,const char **v){
     if(p==GLOBAL){
@@ -38,6 +42,9 @@ static void global_strip(unsigned p,const char **labels,const char **v){
     }
 }
 static void global_title(unsigned p){
+#ifdef SWARA_F12_RC
+    if(p==PANIC){library_ui_title();return;}
+#endif
     center(0,6,240,&FONT_S,p==GLOBAL?"PERFORMANCE":p==G_MIDI?"MIDI":p==G_CLOCK?"CLOCK":"SYSTEM",AMBER);
     center(0,32,240,&FONT_S,p==GLOBAL?(filter_patch.on?"CLASSIC / FX + SEQ LOCK":"DRY / FX + SEQ LOCK"):
            p==G_MIDI?"PC bank / Seq USB out":p==G_CLOCK?"Auto follows MIDI":"SELECT  Timing",C_WHITE);

@@ -665,7 +665,11 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #endif
 #ifdef SWARA_F12
     if(p==SAVE && kind<2 && !reason)help="PRESETS  Next empty";
+#ifdef SWARA_F12_RC
+    if(p==SAVE && kind<2 && group_needs_init(kind,destination[kind]))help="SYSTEM: Init Library";
+#else
     if(p==SAVE && kind<2 && (protected_slots&(1u<<(destination[kind]/(kind?8:16)))))help="Storage protected";
+#endif
     if(p==SAVE && sequence_prompt && !reason)help=sequence_answer==2?"Store a pattern copy":
         sequence_answer==1?"Sound only":"K1  NO / YES";
 #endif

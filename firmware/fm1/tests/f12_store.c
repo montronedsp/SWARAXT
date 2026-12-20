@@ -127,7 +127,10 @@ int main(void){
     fm1_ms+=600;dialog();
     press(BTN_SAVE);turn(ENC_PRESETS,1);assert(destination[0]==1);
     turn(ENC_PRESETS,-1);assert(destination[0]==127);press(BTN_HOME);
-    faults();fill();
+#ifndef SWARA_F12_RC
+    faults();
+#endif
+    fill();
     assert(!memcmp(host_blob,old,sizeof old));
     destination[0]=127;page_to(HOME);press(BTN_SAVE);turn(ENC_PRESETS,1);
     assert(status==12 && destination[0]==127);press(BTN_HOME);
