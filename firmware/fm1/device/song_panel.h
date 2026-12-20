@@ -3,13 +3,18 @@
 #include "library.h"
 static uint8_t kind,destination[2],letter,overwrite;
 static Label draft;
+#ifdef SWARA_F12
+static uint8_t sequence_prompt,sequence_answer,confirm_sequence;
+#else
+enum { SOUNDS=16,SONGS=8 };
+#endif
 #ifdef SWARA_F06
 enum { SOUND_ROM=3+FACTORY_COUNT, SEQ_ROM=3 };
 static const Label seq_rom[]={{"INIT"},{"RESTS"},{"SEQ MOTION"}};
 #ifdef SWARA_F07
 // Stable factory IDs and user slot IDs remain the storage/recall authority.
 // Browser positions are Shruthi, Extra, MontroneDSP, INIT, FM-1, User.
-static uint8_t browse[2]={SOUND_ROM+15,0};
+static uint8_t browse[2]={SOUND_ROM+SOUNDS-1,0};
 #ifdef SWARA_F11
 // Keep the factory ROM, INIT and writable slot IDs stable. Only move Follow!
 // to the end of the read-only list and override its two FM-1 panel values.
@@ -96,12 +101,21 @@ static int song_page(int p){return (p>=ARP && p<GLOBAL) || (p>=LOAD && p<=DISCAR
 static int pattern_page(int p){return p>=ARP && p<GLOBAL;}
 static Label user_label(void){
     if(kind==2)return (Label){"SETUP"};
+#ifdef SWARA_F12
+    return kind?songs[destination[1]].name:users[destination[0]].name;
+#else
     return kind?bank.song[destination[1]].name:bank.patch[destination[0]].name;
+#endif
 }
 static Label candidate(void){
     int i=browse[kind];
+#ifdef SWARA_F12
+    if(kind)return i<SEQ_ROM?seq_rom[i]:songs[i-SEQ_ROM].name;
+    if(i>=SOUND_ROM)return users[i-SOUND_ROM].name;
+#else
     if(kind)return i<SEQ_ROM?seq_rom[i]:bank.song[i-SEQ_ROM].name;
     if(i>=SOUND_ROM)return bank.patch[i-SOUND_ROM].name;
+#endif
 #ifdef SWARA_F06
     if(i && i<=FACTORY_COUNT)return programs[i-1].sound.name;
     if(i)i-=FACTORY_COUNT;
@@ -112,6 +126,9 @@ static void begin_name(void){
     draft=kind?song_name:patch_name;
     for(int i=0;i<10;i++)if(!draft.text[i])draft.text[i]=' ';
     letter=overwrite=0;
+#ifdef SWARA_F12
+    sequence_prompt=sequence_answer=0;
+#endif
 }
 static void begin_save(void){
     kind=family(nav.page)==B_GLO?2:pattern_page(nav.page) || ((nav.page==LOAD || nav.page==DISCARD) && kind==1);
@@ -126,10 +143,10 @@ static void browse_move(int delta){
         page_to(LOAD);
     }
 #ifdef SWARA_F07
-    if(!kind)browse[0]=sound_at(wrap_index((int)sound_position(browse[0])+delta,SOUND_ROM+16));
+    if(!kind)browse[0]=sound_at(wrap_index((int)sound_position(browse[0])+delta,SOUND_ROM+SOUNDS));
     else
 #endif
-    browse[kind]=wrap_index(browse[kind]+delta,kind?SEQ_ROM+8:SOUND_ROM+16);
+    browse[kind]=wrap_index(browse[kind]+delta,kind?SEQ_ROM+SONGS:SOUND_ROM+SOUNDS);
     status=0;++panel_revision;
 }
 #ifdef SWARA_F07
@@ -172,6 +189,9 @@ static void pitch_value(char *s,int j){
     else number(s,pattern.cell[j].note);
 }
 #endif
+#ifdef SWARA_F12
+#include "recall_panel.h"
+#endif
 static void song_confirm(void){
     int p=nav.page;
     status=0;++panel_revision;
@@ -208,9 +228,17 @@ static void song_confirm(void){
             overwrite=0;status=2;++panel_revision;return;
         }
 #endif
+#ifdef SWARA_F12
+        if(!kind && !sequence_prompt){sequence_prompt=1;return;}
+        if(!kind && !sequence_answer)return;
+#endif
         if(!overwrite && kind!=2 && user_label().text[0]){overwrite=1;++panel_revision;return;}
         unsigned result=2;
+#ifdef SWARA_F12
+        if(save_idle())result=kind==2?store_setup():save_entry(kind,destination[kind],draft,sequence_answer==2);
+#else
         if(save_idle())result=kind==2?store_setup():write_record(kind,destination[kind],draft);
+#endif
         if(result==1){
             if(kind<2)browse[kind]=destination[kind]+(kind?SEQ_ROM:SOUND_ROM);
             page_to(HOME);
@@ -219,16 +247,22 @@ static void song_confirm(void){
     }else if(p==LOAD || p==DISCARD){
         Label name=candidate();
         if(!name.text[0]){status=10;return;}
-#ifdef SWARA_F07
 #ifdef SWARA_F12
-        // Only Sequenced Motion has a factory companion. Leave live
-        // playback, held notes and external clock ownership untouched.
-        int with_seq=!kind && !seq_lock && browse[0]==9 &&
-            !sequence_busy() && !any_midi() && !midi_sustain && !record_mode;
+        unsigned id=browse[kind];
+        int companion=!kind && !seq_lock && has_sequence(id) && may_replace_sequence();
+        if(kind && !may_replace_sequence()){status=11;return;}
+        if(p==LOAD){
+            confirm_sequence=companion;
+            if((kind?pattern_dirty:sound_dirty) || (companion && pattern_dirty)){
+                page_to(DISCARD);return;
+            }
+        }
+        int result=kind?load_sequence(id):load_sound(id,confirm_sequence);
+        if(result!=5){status=result;return;}
 #else
+#ifdef SWARA_F07
         int with_seq=!kind && !seq_lock && browse[0] && browse[0]<=FACTORY_COUNT;
         if(with_seq && (clk_run || clk_req || mono.count || any_midi() || fm1_in.notes)){status=11;return;}
-#endif
         if(p==LOAD && with_seq && pattern_dirty){page_to(DISCARD);return;}
 #endif
         if(kind && (clk_run || clk_req || mono.count || any_midi() || fm1_in.notes)){status=11;return;}
@@ -252,9 +286,6 @@ static void song_confirm(void){
 #ifdef SWARA_F06
             pair.motion.tone=bank.tone[u];
 #ifdef SWARA_F08
-#ifdef SWARA_F12
-            if(!fx_lock)
-#endif
             pair.motion.fx=bank.fx[u];
 #endif
 #endif
@@ -271,11 +302,7 @@ static void song_confirm(void){
                 if(with_seq){
                     pattern=(Pattern)INIT_PATTERN;restore_lane((PitchLane){.type=MIDI_PITCH,.play=2});
                     if(i==9){pattern.direction=1;pattern.octaves=2;change_mode(1);}
-#ifdef SWARA_F12
-                    if(cfg.tempo!=120){cfg.tempo=120;clk_tempo=120;dirty=1;}
-#else
                     cfg.tempo=120;cfg.internal=0;
-#endif
                     song_name=seq_rom[i==9?2:0];pattern_dirty=undo_valid=step_cursor=0;
                 }
 #endif
@@ -284,6 +311,7 @@ static void song_confirm(void){
             factory_sound(i);
 #endif
         }
+#endif
         page_to(HOME);status=5;
     }
 }
@@ -306,9 +334,16 @@ static void song_edit(int p,int select,const int *d){
 #endif
     }else if(p==SAVE){
         overwrite=0;
+#ifdef SWARA_F12
+        if(sequence_prompt){
+            int choice=select?select:d[0];
+            if(choice)sequence_answer=choice>0?2:1;
+            return;
+        }
+#endif
         if(d[0]){kind=vary(kind,d[0],2);begin_name();}
         if(kind==2)return;
-        destination[kind]=wrap_index(destination[kind]+select+d[1],kind?8:16);
+        destination[kind]=wrap_index(destination[kind]+select+d[1],kind?SONGS:SOUNDS);
         letter=wrap_index(letter+d[2],10);
         if(d[3])draft.text[letter]=alphabet[wrap_index((int)name_glyph(draft.text[letter])+d[3],sizeof alphabet-1)];
     }else if(pattern_page(p)){
@@ -445,16 +480,21 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         center(0,12,240,&FONT_S,p==DISCARD?(kind?"Discard seq edits?":
 #ifdef SWARA_F07
 #ifdef SWARA_F12
-                !seq_lock && browse[0]==9 && !sequence_busy()?"Replace sound + seq?":
+                confirm_sequence?"Replace sound + seq?":
 #else
                 !seq_lock && browse[0] && browse[0]<=FACTORY_COUNT?"Replace sound and seq?":
 #endif
 #endif
                 "Discard sound edits?"):
+#ifdef SWARA_F12
+            p==SAVE && sequence_prompt?(overwrite?
+                (sequence_answer==1 && users[destination[0]].linked?"Replace + REMOVE seq?":"Overwrite sound?"):
+                "SAVE WITH SEQUENCE?"):
+#endif
             p==SAVE?(overwrite?"Overwrite slot?":kind==2?"Device settings":"Name / destination"):
 #ifdef SWARA_F07
 #ifdef SWARA_F12
-            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":browse[0]==9?"Sound + Arp":"Sound only",C_WHITE);
+            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":has_sequence(browse[0])?(may_replace_sequence()?"Sound + sequence":"Sound / keep playing"):"Sound only",C_WHITE);
 #else
             kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":"Sound + XT sequence",C_WHITE);
 #endif
@@ -569,6 +609,13 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         }
         tip=p==SAVE?"SAVE OK / HOME Back":p==LOAD?"SEL Load / HOME Back":"SEL Yes / HOME Back";
     }
+#ifdef SWARA_F12
+    if(p==SAVE && sequence_prompt){
+        labels[0]="SEQ";v[0]=sequence_answer==2?"YES":sequence_answer==1?"NO":"?";
+        labels[2]=labels[3]=v[2]=v[3]="--";
+        tip=overwrite?"SEL Yes / HOME Cancel":sequence_answer?"SEL OK / HOME Cancel":"SELECT left NO right YES";
+    }
+#endif
     cv_begin(240,48,INK);
     const char *line=record_mode || step_keys?tip:status?messages[status]:tip;
 #ifdef SWARA_F09
@@ -593,6 +640,10 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #endif
 #ifdef SWARA_F09
     if(p==SAVE)help=reason?"HOME cancels":kind==2?"Global settings only":"SELECT Destination";
+#endif
+#ifdef SWARA_F12
+    if(p==SAVE && sequence_prompt && !reason)help=sequence_answer==2?"Store a pattern copy":
+        sequence_answer==1?"Sound only":"K1  NO / YES";
 #endif
     center(0,25,240,&FONT_S,help,C_WHITE);cv_blit(0,128);
     for(int i=0;i<4;i++){

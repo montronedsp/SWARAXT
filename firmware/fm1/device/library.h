@@ -153,7 +153,7 @@ static int valid_song(const Song *s){
     }
     return 1;
 }
-static uint32_t bank_crc_n(const Library *b,unsigned n){
+static uint32_t bank_crc_n(const void *b,unsigned n){
     const uint8_t *p=(const uint8_t *)b;
 #ifdef DINGHY_HOST
     uint32_t v=~0u;
@@ -167,6 +167,15 @@ static uint32_t bank_crc_n(const Library *b,unsigned n){
 #endif
 }
 static uint32_t bank_crc(const Library *b){return bank_crc_n(b,sizeof(*b)-4);}
+#ifdef SWARA_F07
+static int valid_lane(const PitchLane *lane){
+    if(lane->type>3 || lane->play>2 || lane->tuning>=SCALE_COUNT || lane->ready>3 ||
+           ((lane->type&1) && !(lane->ready&1)) || (lane->type==2 && !(lane->ready&2)))return 0;
+        for(int j=0;j<16;j++)
+            if(lane->cv[j]<0 || lane->cv[j]>127*1024 || lane->degree[j]<-512 || lane->degree[j]>512)return 0;
+    return 1;
+}
+#endif
 static int bank_valid(const Library *b){
     static const Sound zero;
     if(b->magic!=0x35464d53u || b->schema!=BANK_SCHEMA || !b->generation || bank_crc(b)!=b->checksum)return 0;
@@ -185,10 +194,7 @@ static int bank_valid(const Library *b){
 #ifdef SWARA_F07
     for(unsigned i=0;i<8;i++){
         const PitchLane *lane=&b->pitch[i];
-        if(lane->type>3 || lane->play>2 || lane->tuning>=SCALE_COUNT || lane->ready>3 ||
-           ((lane->type&1) && !(lane->ready&1)) || (lane->type==2 && !(lane->ready&2)))return 0;
-        for(int j=0;j<16;j++)
-            if(lane->cv[j]<0 || lane->cv[j]>127*1024 || lane->degree[j]<-512 || lane->degree[j]>512)return 0;
+        if(!valid_lane(lane))return 0;
     }
 #endif
     for(unsigned i=0;i<8;i++)
@@ -234,6 +240,9 @@ static int read_copy(unsigned i,Library *b){
 #endif
     return 0;
 }
+#ifdef SWARA_F12
+#include "user_store.h"
+#endif
 static void scan_library(void){
     static const Library empty={0};
     bank=empty;active_copy=1;
@@ -242,6 +251,9 @@ static void scan_library(void){
             bank=next_bank;active_copy=i;
         }
     }
+#ifdef SWARA_F12
+    scan_pages();
+#endif
 }
 #ifdef SWARA_F09
 static unsigned save_reason(void){
@@ -273,6 +285,7 @@ static int save_idle(void){
         !filter_patch.on && !midi_sustain && !click_left && !fm1_in.notes && fm1_ms-last_change>=500u && fm1_ms-last_entry>=500u;
 }
 #endif
+#ifndef SWARA_F12
 static unsigned write_record(unsigned kind,unsigned index,Label name){
     unsigned dst=1-active_copy;
     if(!save_idle())return 2;
@@ -314,3 +327,4 @@ static unsigned write_record(unsigned kind,unsigned index,Label name){
     }
     return 1;
 }
+#endif
