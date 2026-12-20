@@ -3,6 +3,7 @@
 // not evidence about the cause of the owner's hardware reading.
 #define main simulator_main
 #include "swara.c"
+#include "filter_control.h"
 #undef main
 #include <assert.h>
 #include <stdio.h>
@@ -15,8 +16,8 @@ static void render(void){
     app_audio(pcm,256);
 }
 int main(void){
-    page_to(FILTER);
-    host_enc[ENC_SELECT]=1;
+    page_to(MODE_PAGE);
+    host_enc[MODE_ENCODER]=1;
     controls(0);
     render();
     assert(classic_running && !filter_trip && voice.remaining && !mono.patch.gate);

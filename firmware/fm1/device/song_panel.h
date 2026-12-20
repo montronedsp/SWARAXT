@@ -330,7 +330,11 @@ static void song_edit(int p,int select,const int *d){
         kind=vary(kind,d[0],1);browse_move(select+d[1]);
 #ifdef SWARA_F06
         if(!kind && d[2])group_jump(d[2]);
+#ifdef SWARA_F12
+        if(d[3])browse_move((kind?8:browse[0]>=SOUND_ROM?16:10)*d[3]);
+#else
         if(!kind && d[3])browse_move(10*d[3]);
+#endif
 #endif
     }else if(p==SAVE){
         overwrite=0;
@@ -601,6 +605,14 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
                     labels[3]="JUMP";v[3]="+-10";
                 }
 #endif
+#ifdef SWARA_F12
+                if(index>=0){
+                    user_number(buf[1],kind,index+1);v[1]=buf[1];
+                    labels[1]=(kind?songs[index]:users[index]).name.text[0]?"USED":"EMPTY";
+                    if(p==LOAD && !kind)v[3]="+-16";
+                }
+                if(kind && p==LOAD){labels[3]="JUMP";v[3]="+-8";}
+#endif
                 if(p==SAVE){
                     labels[2]="POS";number(buf[2],letter+1);v[2]=buf[2];
                     labels[3]="CHAR";buf[3][0]=draft.text[letter];v[3]=buf[3][0]==' '?"Space":buf[3];
@@ -642,6 +654,8 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     if(p==SAVE)help=reason?"HOME cancels":kind==2?"Global settings only":"SELECT Destination";
 #endif
 #ifdef SWARA_F12
+    if(p==SAVE && kind<2 && !reason)help="PRESETS  Next empty";
+    if(p==SAVE && kind<2 && (protected_slots&(1u<<(destination[kind]/(kind?8:16)))))help="Storage protected";
     if(p==SAVE && sequence_prompt && !reason)help=sequence_answer==2?"Store a pattern copy":
         sequence_answer==1?"Sound only":"K1  NO / YES";
 #endif

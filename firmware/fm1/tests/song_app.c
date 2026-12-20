@@ -25,6 +25,27 @@ static void silent(void){
 }
 static void press(unsigned k){controls(1u<<k);}
 static void turn(unsigned k,int n){host_enc[k]=n;controls(0);}
+#ifdef SWARA_F12
+// Full migration, corruption and power-cut tests are in f12_store.c.
+static void test_storage(void){
+    scan_library();fm1_ms=1000;
+    turn(ENC_PRESETS,SOUND_ROM-2);press(BTN_SEL);assert(pair.sub==64);
+    page_to(OSC1);turn(ENC_KNOB2,5);turn(ENC_PRESETS,1);press(BTN_SEL);assert(nav.page==DISCARD);
+    press(BTN_HOME);assert(mono.patch.timbre==50 && !test_writes);
+    press(BTN_SAVE);turn(ENC_KNOB3,1);turn(ENC_KNOB4,1);
+    assert(letter==1 && draft.text[1]=='N');
+    press(BTN_SAVE);assert(status==2 && !test_writes);fm1_ms+=501;
+    press(BTN_SAVE);turn(ENC_SELECT,-1);press(BTN_SEL);assert(status==1 && test_writes==1);
+    pattern.rotation=1;pattern.length=2;
+    assert(save_entry(1,1,(Label){"BEAT"},0)==1);
+    // Keep an occupied next destination for the running-transport
+    // refusal in test_play. Empty has a different, earlier refusal.
+    assert(save_entry(1,2,(Label){"NEXT"},0)==1);
+    pattern=(Pattern)INIT_PATTERN;factory_sound(0);
+    page_to(STEPS);turn(ENC_PRESETS,1);turn(ENC_KNOB1,1);turn(ENC_SELECT,SEQ_ROM+1);press(BTN_SEL);
+    assert(nav.page==HOME && pattern.length==2 && pattern.rotation==1);
+}
+#else
 static void test_storage(void){
     scan_library();assert(!bank.generation && !host_blob[0][0]);
     fm1_ms=1000;
@@ -109,6 +130,7 @@ static void test_storage(void){
     assert(nav.page==HOME && pattern.length==2 && pattern.rotation==1);
     printf("PASS sound/sequence isolation, 16+8 slots, readback, dirty/overwrite guards, foreign data, %zu damaged copies and malformed records\n",sizeof good);
 }
+#endif
 static void test_rec(void){
     pattern=(Pattern)INIT_PATTERN;pattern_dirty=0;
     press(BTN_REC);assert(nav.page==STEPS && !record_mode && !step_keys);

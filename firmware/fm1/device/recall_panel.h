@@ -46,3 +46,43 @@ static int load_sound(unsigned i,int allow_sequence){
     ++panel_revision;
     return 5;
 }
+static void program_message(unsigned src,unsigned st,unsigned key,unsigned value){
+    if(!pc_enabled || src<1 || src>2 || key>=128 || value>=128)return;
+    ProgramBank *b=&pc_bank[src-1][st&15];
+    if((st&240)==0xb0){
+        if(!key)b->msb=value+1;
+        if(key==32)b->lsb=value;
+        return;
+    }
+    if(nav.page==SAVE || nav.page==DISCARD || b->lsb || b->msb>2)return;
+    unsigned factory=b->msb?b->msb-1:pc_factory;
+    if(factory?key>=SOUND_ROM:!users[key].name.text[0])return;
+    pc_pending=1;pc_id=factory?key:SOUND_ROM+key;pc_port=src;
+}
+static void program_apply(void){
+    if(!pc_pending)return;
+    pc_pending=0;
+    if(!pc_enabled || nav.page==SAVE || nav.page==DISCARD || (pc_port==2 && trs_lost))return;
+    // At most one read per foreground drain. A dirty sequence is never
+    // silently replaced by remote control. A PC intentionally selects sound.
+    int result=load_sound(pc_id,!pattern_dirty);
+    if(result==5 && nav.page!=LOAD)browse[0]=pc_id;
+    status=result;
+}
+static void seek_empty(int delta){
+    if(kind==2 || sequence_prompt || !delta)return;
+    int count=kind?SONGS:SOUNDS;
+    const Entry *list=kind?songs:users;
+    unsigned stride=kind?8:16;
+    status=0;overwrite=0;++panel_revision;
+    for(int j=1;j<=count;j++){
+        unsigned n=wrap_index(destination[kind]+(delta<0?-j:j),count);
+        if(!list[n].name.text[0] && !(protected_slots&(1u<<(n/stride)))){
+            destination[kind]=n;return;
+        }
+    }
+    status=12;
+}
+static void user_number(char *s,unsigned type,unsigned index){
+    s[0]=type?'S':'U';s[1]='0'+index/100;s[2]='0'+index/10%10;s[3]='0'+index%10;s[4]=0;
+}

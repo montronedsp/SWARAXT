@@ -98,6 +98,10 @@ static void midi_poll(uint32_t notes_only)
 #endif
         else if (ty == 0xE0u) midi_bend = (int32_t)(d1 | d2 << 7) - 8192;
         else if (ty == 0xB0u) {
+#ifdef MIDI_BANK
+            if (d1==0 || d1==32) MIDI_BANK(src,st,d1,d2);
+            else
+#endif
             if (d1 == 1u) midi_mod = d2;
             else if (d1 == 7u) midi_vol = d2;
             else if (d1 == 64u) incoming_pedal(channel_bit((uint32_t)src,st),d2 >= 64u);
@@ -110,8 +114,13 @@ static void midi_poll(uint32_t notes_only)
         }
 #ifdef MIDI_PROGRAM
         else if (ty == 0xC0u) MIDI_PROGRAM(d1);
+#elif defined(MIDI_SELECT)
+        else if (ty == 0xC0u) MIDI_SELECT(src,st,d1);
 #endif
     }
+#ifdef MIDI_APPLY
+    if(!notes_only)MIDI_APPLY();
+#endif
 #ifdef MIDI_RT_PORT
     if(trs_lost
 #ifndef DINGHY_HOST

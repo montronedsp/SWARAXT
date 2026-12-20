@@ -58,14 +58,23 @@ static void storage(void){
     scan_library();assert(bank.generation==50 && !bank.fx[0].on && bank.fx[0].x==64);
     assert(bank.pitch[1].play==1 && bank.pitch[1].cv[5]==67482);
     fm1_ms+=1000;
+#ifdef SWARA_F12
+    assert(save_entry(0,8,(Label){"LOOP"},0)==1);
+    factory_sound(0);assert(!pair.motion.fx.on);
+    scan_library();assert(bank.generation==50 && pages_index[1].generation==1 && !memcmp(&b.pitch[1],&bank.pitch[1],sizeof(PitchLane)));
+#else
     assert(write_record(0,8,(Label){"LOOP"})==1);
     factory_sound(0);assert(!pair.motion.fx.on);
     scan_library();assert(bank.generation==51 && !memcmp(&b.pitch[1],&bank.pitch[1],sizeof(PitchLane)));
+#endif
     kind=0;browse[0]=SOUND_ROM+8;page_to(LOAD);press(BTN_SEL);
     assert(pair.motion.fx.program==FX_LOOP && pair.motion.fx.x==64 && pair.motion.fx.on);
     assert(pair.motion.mod[0].destination==13);
     for(int i=0;i<5;i++){
         b=bank;
+#ifdef SWARA_F12
+        SoundImage x;assert(read_entry(0,8,&x));b.patch[8]=x.patch;b.fx[8]=x.fx;
+#endif
         ((uint8_t*)&b.fx[8])[i%4]=(uint8_t[]){17,128,64,2,0}[i];
         b.checksum=bank_crc(&b);assert(!bank_valid(&b));
     }
@@ -90,7 +99,12 @@ static void loop(void){
     assert(loop_status==LOOP_PLAYING && resumed>100);
     turn(ENC_KNOB3,-1);render(NULL);assert(!fx.unit.hold);
     turn(ENC_KNOB3,1);render(NULL);assert(fx.unit.recorded);
-    recall(&bank.patch[8]);pair.motion.fx=bank.fx[8];turn(ENC_KNOB3,1);
+#ifdef SWARA_F12
+    assert(load_sound(SOUND_ROM+8,0)==5);
+#else
+    recall(&bank.patch[8]);pair.motion.fx=bank.fx[8];
+#endif
+    turn(ENC_KNOB3,1);
     render(NULL);assert(!render(NULL));assert(loop_status==LOOP_EMPTY && !fx.unit.recorded);
     puts("PASS empty loop mute, capture and replay, panic hold, resume, same-program recall clears transient audio");
 }

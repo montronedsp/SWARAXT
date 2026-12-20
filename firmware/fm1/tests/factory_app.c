@@ -11,7 +11,7 @@ static void turn(unsigned k,int n){host_enc[k]=n;controls(0);}
 static void accept(void){controls(1u<<BTN_SEL);}
 static void select_sound(unsigned id){
     page_to(HOME);
-    turn(ENC_PRESETS,id==browse[0]?SOUND_ROM+16:(int)sound_position(id)-(int)sound_position(browse[0]));
+    turn(ENC_PRESETS,id==browse[0]?SOUND_ROM+SOUNDS:(int)sound_position(id)-(int)sound_position(browse[0]));
     assert(nav.page==LOAD && !kind && browse[0]==id);
     accept();
     assert(nav.page==HOME && !sound_dirty);
@@ -36,13 +36,13 @@ static void library_tests(FILE *dump){
        32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,
        1,2,3,4,5,6,7,8,9,10,11,0,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75};
 #endif
-    for(unsigned position=0;position<SOUND_ROM+16;position++){
-        assert(browse[0]==expected[position] && sound_position(browse[0])==position);
+    for(unsigned position=0;position<SOUND_ROM+SOUNDS;position++){
+        assert(browse[0]==(position>=SOUND_ROM?position:expected[position]) && sound_position(browse[0])==position);
         turn(ENC_SELECT,1);
     }
     assert(browse[0]==12);
-    for(int position=SOUND_ROM+15;position>=0;position--){
-        turn(ENC_KNOB2,-1);assert(browse[0]==expected[position]);
+    for(int position=SOUND_ROM+SOUNDS-1;position>=0;position--){
+        turn(ENC_KNOB2,-1);assert(browse[0]==(position>=SOUND_ROM?position:expected[position]));
     }
     turn(ENC_KNOB3,1);assert(browse[0]==52);
     turn(ENC_KNOB3,1);assert(browse[0]==1);
@@ -66,7 +66,7 @@ static void library_tests(FILE *dump){
     turn(ENC_SELECT,-1);assert(browse[0]==59);
 #endif
     turn(ENC_SELECT,16);assert(browse[0]==75);
-    puts("PASS all 76 preset positions, Shruthi first, 6 bank jumps and bidirectional wrap");
+    printf("PASS all %d preset positions, Shruthi first, 6 bank jumps and bidirectional wrap\n",SOUND_ROM+SOUNDS);
 #else
     assert(!splash_draw(0) && nav.page==LOAD && browse[0]==1);
     turn(ENC_KNOB3,1);assert(browse[0]==12);
@@ -137,18 +137,34 @@ static void legacy(void){
     memcpy(original,host_blob[0],sizeof original);
     host_blob[0][2059]^=1;scan_library();assert(!bank.generation);
     host_blob[0][2059]^=1;host_blob[0][2061]=1;scan_library();
+#ifdef SWARA_F12
+    assert(!bank.generation && !test_writes && !users[3].name.text[0]);
+#else
     assert(!bank.generation && write_record(0,0,(Label){"BLOCK"})==3);
+#endif
     host_blob[0][2061]=0;scan_library();assert(bank.generation==42);
     select_sound(SOUND_ROM+3);
     assert(!strcmp(patch_name.text,"F05") && !pair.motion.tone.track && !pair.motion.tone.fine);
     select_sound(1);
+#ifdef SWARA_F12
+    assert(save_entry(0,0,(Label){"NEW BASS"},0)==1 && !loaded_program);
+    scan_library();assert(!memcmp(original,host_blob[0],sizeof original));
+    assert(!active_copy && bank.generation==42 && pages_index[0].generation==1);
+#else
     assert(write_record(0,0,(Label){"NEW BASS"})==1 && !loaded_program);
     assert(!memcmp(original,host_blob[0],sizeof original));
     scan_library();assert(active_copy==1 && bank.generation==43);
+#endif
     select_sound(3);select_sound(SOUND_ROM);
     assert(!strcmp(patch_name.text,"NEW BASS") && pair.motion.tone.track==-10 && pair.motion.tone.fine==150);
+#ifdef SWARA_F12
+    assert(save_entry(1,1,(Label){"SECOND"},0)==1);
+    scan_library();SoundImage x;
+    assert(bank.generation==42 && pages_index[0].generation==2 && read_entry(0,0,&x) && x.tone.fine==150);
+#else
     assert(write_record(1,1,(Label){"SECOND"})==1);
     scan_library();assert(bank.generation==44 && bank.tone[0].fine==150);
+#endif
     assert(!strcmp(bank.song[4].name.text,"LEGACY") && !strcmp(bank.patch[3].name.text,"F05"));
     Library bad=bank;
     bad.tone[0].track=51;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));

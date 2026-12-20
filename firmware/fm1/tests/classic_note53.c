@@ -3,6 +3,7 @@
 // the same real application with clock injection disabled. No device timing.
 #define main simulator_main
 #include "swara.c"
+#include "filter_control.h"
 #undef main
 #include <assert.h>
 #include <stdio.h>
@@ -20,7 +21,7 @@ int main(int argc,char **argv){
     format_peak(peakline,4132*24);
     assert(!strcmp(peakline,"ISR max 4132 us 71%"));
     assert(filter_patch.cut==222 && filter_patch.res==9 && !filter_patch.on);
-    page_to(FILTER);host_enc[ENC_SELECT]=1;controls(0);
+    page_to(MODE_PAGE);host_enc[MODE_ENCODER]=1;controls(0);
     for(int i=0;i<870;++i){render();assert(classic_running && !filter_trip && !board.excited && !first_note);}
     play(53,110);
     FILE *f=fopen(argv[1],"wb");assert(f);
@@ -54,7 +55,7 @@ int main(int argc,char **argv){
     simulated_cost=0;render();
     for(int j=0;j<512;++j)assert(!pcm[j]);
     clear_all();render();assert(filter_trip);
-    host_enc[ENC_SELECT]=-1;controls(0);render();
+    page_to(MODE_PAGE);host_enc[MODE_ENCODER]=-1;controls(0);render();
     assert(!filter_trip && !classic_running);
     puts("PASS simulated N53 19/81 trip at 240, ramp and Dry recovery. Display checks only.");
 }

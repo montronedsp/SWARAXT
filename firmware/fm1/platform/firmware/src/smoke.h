@@ -51,7 +51,7 @@ static const char *const messages[]={"","Saved / verified","Busy - try later","S
 #ifdef SWARA_F03
     ,"Release first"
 #ifdef SWARA_F05
-    ,"Empty slot","Stop and release"
+    ,"Empty slot","Stop and release","No free slot"
 #endif
 #endif
 };
@@ -264,6 +264,9 @@ static void controls(uint32_t b){
     if(e)splash_moved=1;
 #endif
 #ifdef SWARA_F05
+#ifdef SWARA_F12
+    if(e && nav.page==SAVE)seek_empty(e);
+#endif
     if(e && nav.page!=SAVE && nav.page!=DISCARD)browse_move(e);
 #else
     if(e && nav.page!=SAVE && nav.page!=DISCARD){page_to(LOAD);cursor^=(uint32_t)e&1u;}
@@ -627,7 +630,11 @@ static void screen(int force){
         else{
             cv_text(8,12,&FONT_S,oct,C_WHITE);
 #ifdef SWARA_F05
+#ifdef SWARA_F12
+            if(p==HOME && last_note==255)center(74,12,160,&FONT_S,"< MIX    OSC >",C_WHITE);
+#else
             if(p==HOME && last_note==255)center(74,12,160,&FONT_S,ext?"BPM locked":"SELECT BPM",C_WHITE);
+#endif
             else
 #endif
             center(74,12,160,&FONT_S,p==LOAD?"No auto-load":last_note==255?IDLE_LABEL:midi_src==1?"Last / USB":midi_src==2?"Last / TRS":"Last / keys",C_WHITE);

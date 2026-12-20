@@ -99,6 +99,9 @@ static void motion_cc(uint32_t n,uint32_t value){
 }
 #define MIDI_CC(n,v) motion_cc(n,v)
 #endif
+#ifdef SWARA_F12
+#include "program_change.h"
+#endif
 #include "kit_midi.h"
 static void midi_release(uint32_t note) {
     if(note<128 && !panel_note[note] && !incoming[note]) stop(note);
@@ -151,6 +154,9 @@ static unsigned save_inputs(void){
     if(clk_run || clk_req || clk_ext_lock)return SAVE_STOP;
     if(clk_ext() || clk_source)return SAVE_CLOCK;
     if(midi_sustain)return SAVE_PEDAL;
+#ifdef SWARA_F12
+    if(pc_pending)return SAVE_MIDI;
+#endif
     if(mono.patch.gate || mono.count || fm1_in.notes || any_midi())return SAVE_KEYS;
 #ifdef DINGHY_HOST
     if(mq_r!=mq_w)return SAVE_MIDI;

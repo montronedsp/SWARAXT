@@ -124,7 +124,15 @@ int main(void){
     assert(save_idle());legacy();
     uint8_t old[sizeof host_blob];memcpy(old,host_blob,sizeof old);
     play(55,80);assert(save_entry(0,0,(Label){"KEY"},1)==2);stop(55);
-    fm1_ms+=600;dialog();faults();fill();
+    fm1_ms+=600;dialog();
+    press(BTN_SAVE);turn(ENC_PRESETS,1);assert(destination[0]==1);
+    turn(ENC_PRESETS,-1);assert(destination[0]==127);press(BTN_HOME);
+    faults();fill();
     assert(!memcmp(host_blob,old,sizeof old));
+    destination[0]=127;page_to(HOME);press(BTN_SAVE);turn(ENC_PRESETS,1);
+    assert(status==12 && destination[0]==127);press(BTN_HOME);
+    char id[5];user_number(id,0,128);assert(!strcmp(id,"U128"));
+    user_number(id,0,1);assert(!strcmp(id,"U001"));
+    user_number(id,1,64);assert(!strcmp(id,"S064"));
     puts("PASS rollback banks unchanged");
 }

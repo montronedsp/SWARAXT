@@ -1,6 +1,7 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only */
 #define main simulator_main
 #include "swara.c"
+#include "filter_control.h"
 #undef main
 #include <assert.h>
 #include <stdio.h>
@@ -62,10 +63,10 @@ static void panel(void){
         edit(LFO1+i,ENC_KNOB2,-2);assert(l->division==4);
         edit(LFO1+i,ENC_KNOB3,123);assert(l->attack==123);
     }
-    edit(FILTER,ENC_SELECT,1);edit(FILTER,ENC_KNOB4,110);edit(HOME,ENC_KNOB3,10);
+    edit(MODE_PAGE,MODE_ENCODER,1);edit(FILTER,ENC_KNOB4,110);edit(HOME,ENC_KNOB3,10);
     assert(filter_patch.on && pair.motion.depth_env==10 && pair.motion.depth_lfo==63);
     assert(cfg.tempo==120 && !dirty);
-    edit(FILTER,ENC_SELECT,-1);
+    edit(MODE_PAGE,MODE_ENCODER,-1);
     mono.patch=(SwControls)SW_DEFAULTS;pair=(DualPatch)DUAL_INIT;
     puts("PASS Amber slot travel, source and destination labels, 2 ADSRs, 2 LFOs, sync divisions, filter, HOME and setup isolation");
 }
@@ -110,7 +111,7 @@ static void performance(void){
 }
 static void stress(void){
     pair=(DualPatch)DUAL_INIT;mono.patch=(SwControls)SW_DEFAULTS;
-    edit(FILTER,ENC_SELECT,1);
+    edit(MODE_PAGE,MODE_ENCODER,1);
     unsigned start=0x9e3779b9u;
     peak=hash=0;
     for(int i=0;i<4096;i++){
@@ -139,7 +140,7 @@ static void stress(void){
     simulated_cost=96000;
     assert(!trial_sample(&slots[current],0,0,0,pcm) && filter_trip);
     simulated_cost=0;click_on=0;clear_all();render();silent();
-    edit(FILTER,ENC_SELECT,-1);render();silent();assert(!filter_trip && !classic_running);
+    edit(MODE_PAGE,MODE_ENCODER,-1);render();silent();assert(!filter_trip && !classic_running);
 }
 static void audition(FILE *f,int classic,int routes){
     pair=(DualPatch)DUAL_INIT;mono.patch=(SwControls)SW_DEFAULTS;

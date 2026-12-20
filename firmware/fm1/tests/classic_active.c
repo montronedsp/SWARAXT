@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only
 #define main host_main
 #include "swara.c"
+#include "filter_control.h"
 #undef main
 #include <assert.h>
 #include <stdlib.h>
@@ -23,7 +24,7 @@ static void silent(void){
     for(int j=0;j<512;j++)assert(!pcm[j]);
 }
 static void mode(int on){
-    page_to(FILTER);host_enc[ENC_SELECT]=on?1:-1;controls(0);
+    page_to(MODE_PAGE);host_enc[MODE_ENCODER]=on?1:-1;controls(0);
 }
 static uint64_t stamp(void){
     struct timespec t;

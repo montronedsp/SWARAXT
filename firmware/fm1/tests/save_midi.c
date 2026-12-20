@@ -75,21 +75,32 @@ static void ports(void){
     clear_all();clock_set_sync(0);
     puts("PASS USB and TRS parser, channel 16/Omni, ownership, zero velocity, note zero, running status, interleaved F8, malformed packets, SysEx boundary, LCD release, sustain, CC, pressure, bend and ring overflow");
 }
+#ifdef SWARA_F12
+#include "f12_midi.h"
+static unsigned generation(void){return pages_index[0].generation;}
+static void answer_no(void){
+    press(BTN_SEL);assert(sequence_prompt && !sequence_answer);
+    host_enc[ENC_SELECT]=-1;controls(0);press(BTN_SEL);
+}
+#else
+static unsigned generation(void){return bank.generation;}
+static void answer_no(void){press(BTN_SEL);}
+#endif
 static void storage(void){
-    block();assert(classic_running && !bank.generation);
+    block();assert(classic_running && !generation());
     press(BTN_SAVE);assert(save_pause && !save_idle());
-    press(BTN_SEL);assert(status==2 && !bank.generation);
+    press(BTN_SEL);assert(status==2 && !generation());
     block();assert(!classic_running && filter_patch.on && save_idle());
-    press(BTN_SEL);assert(status==1 && bank.generation==1 && !save_pause);
+    answer_no();assert(status==1 && generation()==1 && !save_pause);
     block();assert(classic_running);
-    press(BTN_SAVE);block();press(BTN_SEL);assert(overwrite);
-    press(BTN_HOME);block();assert(bank.generation==1 && !save_pause && classic_running);
+    press(BTN_SAVE);block();answer_no();assert(overwrite);
+    press(BTN_HOME);block();assert(generation()==1 && !save_pause && classic_running);
     press(BTN_SAVE);block();
     mq[mq_w%64][0]=0x90;mq[mq_w%64][1]=61;mq[mq_w%64][2]=82;mq[mq_w++%64][3]=1;
     assert(save_reason()==SAVE_MIDI);press(BTN_SEL);assert(!overwrite);
     drain(1);block();assert(!save_pause && save_reason()==SAVE_KEYS && classic_running);
     packet(0xb0,64,127);packet(0x80,61,0);drain(0);
-    assert(save_reason()==SAVE_PEDAL);press(BTN_SAVE);assert(bank.generation==1);
+    assert(save_reason()==SAVE_PEDAL);press(BTN_SAVE);assert(generation()==1);
     packet(0xb0,64,0);drain(0);press(BTN_HOME);
     packet(0xf8,0,0);assert(save_reason()==SAVE_CLOCK);
     packet(0xfa,0,0);assert(save_reason()==SAVE_STOP);
@@ -101,20 +112,27 @@ static void storage(void){
     for(int i=0;i<18;i++)block();
     stop(53);block();assert(cloud_busy && fx_busy);
     press(BTN_SAVE);assert(save_reason()==SAVE_TAIL && !save_pause);
-    press(BTN_SEL);assert(save_pause && bank.generation==1 && !overwrite);
+    press(BTN_SEL);assert(save_pause && generation()==1 && !overwrite);
     block();assert(save_idle() && !cloud_busy && !fx_busy && !classic_running);
     assert(!slots[current].pair.motion.fx.on && space.on && pair.motion.fx.on && fine_select);
-    press(BTN_SEL);assert(overwrite && bank.generation==1);
-    press(BTN_SEL);assert(status==1 && bank.generation==2);
+    answer_no();assert(overwrite && generation()==1);
+    press(BTN_SEL);assert(status==1 && generation()==2);
     block();assert(classic_running && space.on && cloud_busy && fine_select);
-    scan_library();assert(bank.generation==2 && bank.patch[0].cut==172);
+    scan_library();
+#ifdef SWARA_F12
+    SoundImage image;assert(read_entry(0,0,&image));
+    assert(generation()==2 && image.patch.cut==172);
+    assert(image.fx.program==8 && image.fx.on && image.fx.x==47 && image.fx.y==35);
+#else
+    assert(generation()==2 && bank.patch[0].cut==172);
     assert(bank.fx[0].program==8 && bank.fx[0].on && bank.fx[0].x==47 && bank.fx[0].y==35);
+#endif
     page_to(LOAD);kind=0;browse[0]=SOUND_ROM;press(BTN_SEL);
     assert(!space.on && !fine_select && filter_patch.on && pair.motion.fx.on);
     pair.motion.fx.on=0;clear_all();block();page_to(STEPS);press(BTN_SAVE);
-    block();press(BTN_SEL);assert(status==1 && bank.generation==3);
+    block();press(BTN_SEL);assert(status==1 && generation()==3);
     page_to(GLOBAL);press(BTN_SAVE);block();assert(kind==2);
-    press(BTN_SEL);assert(status==1 && host_set[0] && bank.generation==3);
+    press(BTN_SEL);assert(status==1 && host_set[0] && generation()==3);
     puts("PASS Classic SAVE acknowledgment, cancel, overwrite, pending input, pedal, clock, held loop, wet trip, explicit tail stop, FX settings, sound/sequence/setup readback in RAM");
 }
 static void save_factory(void){
@@ -122,19 +140,25 @@ static void save_factory(void){
         page_to(LOAD);kind=0;browse[0]=i+1;press(BTN_SEL);
         assert(nav.page==HOME && loaded_program==i+1);
         block();press(BTN_SAVE);block();
-        assert(save_idle());unsigned gen=bank.generation;
-        press(BTN_SEL);assert(overwrite && bank.generation==gen);
+        assert(save_idle());unsigned gen=generation();
+        answer_no();assert(overwrite && generation()==gen);
         press(BTN_SEL);assert(status==1);
         scan_library();
-        assert(bank.generation==gen+1 && bank_valid(&bank));
-        Sound stored=bank.patch[0];
+#ifdef SWARA_F12
+        SoundImage image;assert(read_entry(0,0,&image));
+        assert(generation()==gen+1 && image_valid(&image));
+        Sound stored=image.patch;Tone tone=image.tone;
+#else
+        assert(generation()==gen+1 && bank_valid(&bank));
+        Sound stored=bank.patch[0];Tone tone=bank.tone[0];
+#endif
         stored.name=programs[i].sound.name; // editor pads short names
         Sound expected=programs[i].sound;
 #ifdef SWARA_F11
         if(i==12){expected.res=30;expected.depth_env=12;}
 #endif
         assert(same_bytes(&stored,&expected,sizeof stored));
-        assert(same_bytes(&bank.tone[0],&programs[i].tone,sizeof(Tone)));
+        assert(same_bytes(&tone,&programs[i].tone,sizeof(Tone)));
     }
     factory_sound(0);
     puts("PASS all 57 factory sounds through Classic SAVE, overwrite, RAM rescan, oscillator, filter, modulation and tone");
@@ -259,5 +283,12 @@ static void timing(void){
 }
 int main(void){
     apply();instrument_boot();scan_library();
-    ports();storage();save_factory();sectors_test();timing();
+    ports();storage();save_factory();
+#ifdef SWARA_F12
+    program_tests();
+    // The F12 writer never touches the rollback library. Supply this
+    // old-sector driver test with its own complete schema-4 RAM record.
+    bank.magic=0x35464d53u;bank.schema=4;bank.generation=1;bank.checksum=bank_crc(&bank);
+#endif
+    sectors_test();timing();
 }

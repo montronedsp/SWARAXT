@@ -1,16 +1,18 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
-static uint8_t pc_enabled,pc_factory;
+
 static void global_edit(unsigned p,int select,const int *d){
     if(p==GLOBAL){
         if(d[0])filter_select(d[0]);
         if(d[1])fx_lock=d[1]>0;
         if(d[2])seq_lock=d[2]>0;
     }else if(p==G_MIDI){
+        uint8_t previous=cfg.ch;
         if(d[0]){
             if(!quiet() || fm1_in.notes || midi_sustain || any_midi() || seq_owned)status=8;
             else cfg.ch=vary(cfg.ch,d[0],16);
         }
+        if(previous!=cfg.ch || d[1] || d[2])program_reset();
         if(d[1])pc_enabled=d[1]>0;
         if(d[2])pc_factory=d[2]>0;
         if(d[3])send_sequence=d[3]>0;

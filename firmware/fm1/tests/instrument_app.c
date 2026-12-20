@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only
 #define main simulator_main
 #include "swara.c"
+#include "filter_control.h"
 #undef main
 #include <assert.h>
 #include <stdio.h>
@@ -44,7 +45,7 @@ static void boot_controls(void){
     turn(ENC_KNOB4,20);assert(pair.motion.depth_lfo==20 && !dirty && !cfg.click && t==mono.patch.timbre);
     play(53,110);block();
     assert(!splash_draw(1) && !clk_run && first_note==53 && voice.gate);
-    page_to(FILTER);turn(ENC_SELECT,-1);assert(status==9 && filter_patch.on);
+    page_to(MODE_PAGE);turn(MODE_ENCODER,-1);assert(status==9 && filter_patch.on);
     for(int j=0;j<120;j++){block();assert(!clk_run && voice.gate);}
     stop(53);drain();
     // Regression: a cold boot followed by PLAY with no keys held used
@@ -69,13 +70,13 @@ static void boot_controls(void){
     for(int j=0;j<120;j++){block();assert(generated.patch.note==53 && generated.patch.gate);}
     assert(generated.pair.mask==pattern.cell[playhead].cc);
     stop(53);drain();
-    page_to(FILTER);
-    turn(ENC_SELECT,-1);block();assert(!filter_patch.on && !classic_running);
+    page_to(MODE_PAGE);
+    turn(MODE_ENCODER,-1);block();assert(!filter_patch.on && !classic_running);
     press(BTN_HOME);turn(ENC_KNOB4,127);
     assert(pair.motion.depth_lfo==63 && !dirty && mono.patch.timbre==t);
     turn(ENC_KNOB4,-127);turn(ENC_SELECT,1);
     assert(!filter_patch.on && !pair.motion.depth_lfo && cfg.tempo==121);
-    turn(ENC_SELECT,-1);page_to(FILTER);turn(ENC_SELECT,1);block();assert(classic_running);
+    turn(ENC_SELECT,-1);page_to(MODE_PAGE);turn(MODE_ENCODER,1);block();assert(classic_running);
     puts("PASS filter-only bypass, HOME LFO2 in both states, immediate skip, Step modulation with held N53 and silent stop");
 }
 static void edits(void){
@@ -127,7 +128,11 @@ static void routes(void){
     }
     page_to(ROUTING);turn(ENC_KNOB3,-1);play(63,80);block();assert(!seq_owned);
     stop(63);drain();
+#ifdef SWARA_F12
+    press(BTN_GLO);turn(ENC_KNOB3,-1);assert(!seq_lock);
+#else
     turn(ENC_KNOB2,-1);assert(!seq_lock);
+#endif
     press(BTN_HOME);
 #ifdef SWARA_F11
     turn(ENC_PRESETS,-3); // INIT back to the same companion program.
@@ -146,7 +151,7 @@ static void routes(void){
     puts("PASS Legacy and quantized USB ownership and release, Linear/Scale silence, trigger transpose, unlocked factory recall with explicit discard");
 }
 static void storage(void){
-    page_to(FILTER);turn(ENC_SELECT,-1);block();
+    page_to(MODE_PAGE);turn(MODE_ENCODER,-1);block();
     assert(!filter_patch.on);
     Library legacy={0};
     legacy.magic=0x35464d53u;legacy.schema=2;legacy.generation=3;
@@ -158,11 +163,22 @@ static void storage(void){
     change_mode(2);choose_pitch(&live_pitch,&pattern,2);live_pitch.degree[3]=-512;
     choose_pitch(&live_pitch,&pattern,3);live_pitch.cv[12]=130048;live_pitch.tuning=36;
     PitchLane expected=lane_state();
-    fm1_ms+=510;assert(write_record(1,2,(Label){"F07"})==1);
+    fm1_ms+=510;
+#ifdef SWARA_F12
+    assert(save_entry(1,2,(Label){"F07"},0)==1);
+    scan_library();SequenceImage copy;
+    assert(bank.generation==3 && pages_index[0].generation==1 && read_entry(1,2,&copy));
+    assert(!memcmp(&copy.pitch,&expected,sizeof expected));
+#else
+    assert(write_record(1,2,(Label){"F07"})==1);
     scan_library();assert(bank.generation==4 && !memcmp(&bank.pitch[2],&expected,sizeof expected));
+#endif
     restore_lane((PitchLane){.type=0});kind=1;browse[1]=SEQ_ROM+2;page_to(LOAD);press(BTN_SEL);
     assert(!memcmp(&live_pitch,&expected,sizeof expected) && !step_only && !arp_enabled);
     Library bad=bank;
+#ifdef SWARA_F12
+    bank.pitch[2]=copy.pitch;bad=bank;
+#endif
     bad.pitch[2].cv[12]++;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
     bad=bank;bad.pitch[2].degree[3]--;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
     bad=bank;bad.pitch[2].tuning=37;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
