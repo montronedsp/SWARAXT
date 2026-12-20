@@ -75,6 +75,10 @@ static void fx_configure(FxUnit *s,unsigned x,unsigned y,unsigned bpm){
             s->gain=fx_tap_delay_filter_gain[k];
             duration=fx_tap_delay_duration[k];
         }
+#ifdef SWARA_F12_DLY
+        if(!s->raw)s->duration=duration;
+        else
+#endif
         s->read=(s->write+1280u-duration)%1280u;
     }else if(p==FX_LOOP){
         if(y<128){

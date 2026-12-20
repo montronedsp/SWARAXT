@@ -10,9 +10,23 @@
 // as all board parameters. Only the ISR may touch fine_bus and fine_live.
 static uint8_t fine_select,fine_slots[2],fine_request,fine_live;
 #endif
-static FxFine fine_bus;
+static FxFine fine_bus
+#if defined(SWARA_F12_DLY) && !defined(DINGHY_HOST)
+    __attribute__((section(".pool.fine"),aligned(8)))
+#endif
+    ;
 static void fine_begin(unsigned p){
-#ifdef SWARA_F12_LIVE
+#ifdef SWARA_F12_DLY
+    if(p){
+        // Never clear the long ring in real time. An age of zero makes
+        // every old sample invalid until overwritten. Other effects only
+        // address the original 1280 words, cleared as on 91430.
+        memset(&fine_bus.delay,0,sizeof fine_bus.delay);
+        fine_bus.clock=fine_bus.period=fine_bus.phase_step=0;
+        fine_bus.lp=0;
+        if(!delay_program(p))memset(fine_bus.line,0,FINE_LINE*sizeof(int16_t));
+    }
+#elif defined(SWARA_F12_LIVE)
     if(p)memset(&fine_bus,0,sizeof fine_bus);
 #else
     fine_live=p && fine_request;

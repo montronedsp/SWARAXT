@@ -5,8 +5,8 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30}
-early=schedule in ('early','stage','bank','live')
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31}
+early=schedule in ('early','stage','bank','live','dly')
 traced=early or schedule in ('trace','match')
 if schedule is not None:
     assert clouds and schedule in variants
@@ -43,9 +43,10 @@ if clouds:
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
-            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live'))
-            assert ('-DSWARA_F12_BANK=1' in row)==(schedule in ('bank','live'))
-            assert ('-DSWARA_F12_LIVE=1' in row)==(schedule=='live')
+            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live','dly'))
+            assert ('-DSWARA_F12_BANK=1' in row)==(schedule in ('bank','live','dly'))
+            assert ('-DSWARA_F12_LIVE=1' in row)==(schedule in ('live','dly'))
+            assert ('-DSWARA_F12_DLY=1' in row)==(schedule=='dly')
             assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
@@ -81,13 +82,31 @@ if song:
     print(f'PASS integer sequencer pulse, {pulse_frame} B frame, 74+32 B step latch, random read and control assignment')
     assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',seq)
 if fx:
-    if schedule=='live':
+    if schedule in ('live','dly'):
         # The ramp and reset inline into the IRQ. Only Fine owns delay memory.
         expected.update(['fx_boundary','fine_output'])
         kernels=[('fx_boundary',{'memcpy'}),('fine_output',set())]
         assert not re.search(r' (?:fx_native|fx_code|fx_dac|fine_select|fine_request|fine_slots|fine_live|envelope_turns)$',table,re.M)
         assert re.search(r'\.data\s+0000005c fx$',table,re.M)
-        assert re.search(r'\.bss\s+00000a10 fine_bus$',table,re.M)
+        if schedule=='dly':
+            expected.add('fine_begin')
+            kernels=[('fx_boundary',{'memcpy','fine_begin'}),('fine_output',{'memcpy'}),('fine_begin',set())]
+            # One ring for mutually exclusive Fine programs. Prove the pool
+            # allocations are disjoint, including the LCD and live Clouds.
+            blocks=[]
+            for name,size in [('fine_bus',99404),('hot',125416),('preview',65548),
+                              ('cloud_low',11286),('cv_px',30720)]:
+                m=re.search(r'^([0-9a-f]+) .+ \.pool\s+([0-9a-f]+) '+name+'$',table,re.M)
+                assert m and int(m[2],16)==size,name
+                lo=int(m[1],16)
+                assert 0x1c20000<=lo and lo+size<=0x1c74000
+                assert all(hi<=lo or start>=lo+size for start,hi in blocks),name
+                blocks.append((lo,lo+size))
+            start=dis.split('\nfine_begin:\n',1)[1].split('\n\n',1)[0]
+            assert ' != 60)' in start and ' = 2620 ' in start and ' = 31168 ' in start
+            print('PASS 49664 delay words, disjoint pool, 60-byte reset and bounded legacy clear')
+        else:
+            assert re.search(r'\.bss\s+00000a10 fine_bus$',table,re.M)
     else:
         expected.update(['fx_reset','fx_boundary','fx_native'])
         boundary={'fx_reset','memcpy'}
@@ -107,7 +126,7 @@ if fx:
         assert body and not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',body)
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==allowed,func
     assert 'fx_fold' in table and 'fx_tap_delay_duration' in table and 'fx_pitch_ratio' in table
-    print('PASS PI32v2 Fine-only FX, 92 B control state and no Orig delay' if schedule=='live' else
+    print('PASS PI32v2 Fine-only FX, 92 B control state and no Orig delay' if schedule in ('live','dly') else
           'PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
 if clouds:
     expected.add('cloud_render')
@@ -117,7 +136,14 @@ if clouds:
                    'cloud_trip','cloud_trip_ticks','cloud_posted','cloud_done','cloud_busy',
                    'profile_fir','profile_circuit','trip_share'):
         assert re.search(r'\.bss\s+00000004 '+symbol+r'$',table,re.M),symbol
-    assert irq.count(' = 67588 ')==7+(traced)
+    if schedule=='dly':
+        # The compiler reuses r4 on entry and rematerializes the TIMER4
+        # address in r12 on converging paths. Check the actual reads too.
+        assert irq.count(' = 67588 ')==9
+        assert irq.count(' = [r4+0]')==2 and irq.count(' = [r12+0]')==5
+        assert 'r3 = 67588 ' in irq and 'r3 = [r3+0]' in irq
+    else:
+        assert irq.count(' = 67588 ')==7+(traced)
     # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
     assert ' < 375)' in irq and ' = 139320 ' in irq
     print('PASS Classic probes, ISR guard, overrun and wet telemetry')
@@ -166,8 +192,8 @@ if clouds:
         pairs[name,op[2]]+=1
     inventory={('classic_step','s'):17,('fine_output','s'):9,
                    ('cloud_service','s'):23,('cloud_render','s'):2,
-                   ('fm1_alnk0_irq','s'):13 if schedule=='live' else 14,('fm1_alnk0_irq','u'):3}
-    if schedule!='live':inventory['fx_native','s']=9
+                   ('fm1_alnk0_irq','s'):13 if schedule in ('live','dly') else 14,('fm1_alnk0_irq','u'):2 if schedule=='dly' else 3}
+    if schedule not in ('live','dly'):inventory['fx_native','s']=9
     assert pairs==inventory,pairs
     print('PASS native signed MAC and unsigned phase multiply inventory',dict(pairs))
 else:
@@ -175,7 +201,7 @@ else:
 assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',irq)
 if second:
     match=re.search(r'^([0-9a-f]+) .*\.pool\s+([0-9a-f]+) hot$',table,re.M)
-    assert match and int(match[2],16)==231912 and 0x1c20000<=int(match[1],16)
+    assert match and int(match[2],16)==(125416 if schedule=="dly" else 231912) and 0x1c20000<=int(match[1],16)
     assert int(match[1],16)+int(match[2],16)<=0x1c74000
     assert int(re.search(r'^([0-9a-f]+) .* _pool_end$',table,re.M)[1],16)<=0x1c74000
     kernels=[('classic_step',{'advance_cv'}),('advance_cv',set()),('fractional',set())]
@@ -205,7 +231,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=204 if schedule=="dly" else 212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")

@@ -8,8 +8,16 @@
 #include "effects.h"
 
 enum { FINE_RATE=22491, FINE_BOARD=20000, FINE_LINE=1280, FINE_PITCH=1152 };
+#ifdef SWARA_F12_DLY
+#include "fine_delay.h"
+#endif
 typedef struct {
+#ifdef SWARA_F12_DLY
+    FineDelay delay;
+    int16_t line[DLY_WORDS]; // one active board program, mutually exclusive
+#else
     int16_t line[FINE_LINE];
+#endif
     unsigned clock,period,phase_step;
     int lp;
 } FxFine;
@@ -57,6 +65,12 @@ static inline int fine_due(FxFine *f){
 }
 static inline void fine_configure(FxFine *f,FxUnit *s){
     unsigned p=s->program;
+#ifdef SWARA_F12_DLY
+    if(delay_program(p)){
+        delay_configure(&f->delay,s);
+        return;
+    }
+#endif
     if(p==FX_COMB_PLUS || p==FX_COMB_MINUS){
         unsigned delay=(fx_comb_delays[s->x]*FINE_RATE+10000u)/FINE_BOARD;
         s->read=fine_wrap(s->write+FINE_LINE-delay);
@@ -112,8 +126,12 @@ static inline int fine_code(FxFine *f,FxUnit *s,int n){
         int sine=a*256+(b-a)*(int)((s->phase>>12)&255);
         return fine_lerp(n,fm_trunc(n*sine,16),y);
     }
-    case FX_DELAY:case FX_FB:case FX_DUB:case FX_RAW_FB:case FX_RAW_DUB:
+    case FX_DELAY:case FX_FB:case FX_DUB:
     case FX_16:case FX_12:case FX_8:case FX_3_16:
+#ifdef SWARA_F12_DLY
+        return delay_tick(&f->delay,f->line,s,n);
+#endif
+    case FX_RAW_FB:case FX_RAW_DUB:
         if(!s->raw)s->input=fine_follow(n,s->input,f->lp);
         if(fine_due(f)){
             int d=f->line[s->read];
