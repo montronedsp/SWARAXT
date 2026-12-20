@@ -32,7 +32,7 @@ static const char *const profile[]={"Sine / Silent click","Sine / Beat click"};
 #endif
 static const char *const pages[]={"HOME",
 #ifdef SWARA_F12
-    "MIXER","OSC 1","OSC 2","FILTER","DETAIL","MATRIX","ENV 1","ENV 2",
+    "MIXER","OSC 1","OSC 2","FILTER","DETAIL","MATRIX","FILTER","AMP ENV",
 #else
     "OSC 1","OSC 2","MIX","FILTER","VOICE","MATRIX","ENV 1","ENV 2",
 #endif
@@ -140,7 +140,13 @@ static void song_confirm(void);
 #ifdef SWARA_SCHED_TRACE
 static unsigned trace_page;
 #endif
+#ifdef SWARA_F12
+#include "envelope_knobs.h"
+#endif
 static void page_to(int p){
+#ifdef SWARA_F12
+    if(p!=nav.page)memset(envelope_turns,0,sizeof envelope_turns);
+#endif
 #ifdef SWARA_F05
     if(p!=nav.page){step_keys=record_mode=0;++panel_revision;}
 #endif
@@ -265,6 +271,12 @@ static void controls(uint32_t b){
     else if(e && nav.page==LOAD) cursor^=(uint32_t)e&1u;
 #endif
     for(i=0;i<4;i++)delta[i]=fm1_enc_take(ENC_KNOB1+(uint32_t)i);
+#ifdef SWARA_F12
+    if(nav.page==ENV1 || nav.page==ENV2){
+        uint32_t now=fm1_ms;
+        for(i=0;i<4;i++)delta[i]=envelope_delta(i,delta[i],now);
+    }
+#endif
 #ifdef SWARA_F01_D
 #ifdef SWARA_F02
 #ifdef SWARA_F03
@@ -510,6 +522,9 @@ static void screen(int force){
             name=filter_trip?"LOAD LIMIT / FILTER":filter_patch.on?APP_NAME:"SWARA FM  /  DRY";
 #endif
 #ifdef SWARA_F05
+#ifdef SWARA_F12
+            if(!filter_trip && (p==ENV1 || p==ENV2))name=p==ENV1?"FILTER ENV":"AMP ENV";
+#endif
             char title[25]="SWARA  DRY  ";
             if(p==HOME && !filter_trip){
                 if(filter_patch.on)memcpy(title+7,"CLS",3);

@@ -33,6 +33,11 @@ static int turn_page(Nav *n,int delta){
 }
 static int navigate(Nav *n,int b){
     if(b==B_HOME)return HOME;
+#ifdef SWARA_F12
+    if(b==B_ENV && family(n->page)!=B_ENV){
+        n->last[B_ENV]=ENV2-first[B_ENV];return ENV2;
+    }
+#endif
     if(b==family(n->page))return turn_page(n,1);
     return first[b]+n->last[b];
 }

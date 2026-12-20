@@ -7,7 +7,13 @@ static const char *const source_text[32]={
 #else
     "LFO1","LFO2","Mask",0,0,0,"Wheel","Press","Bend","Full",0,0,0,0,
 #endif
-    "CC16","CC17","CC2","CC4","Noise","Env1","Env2","Vel","Rand","Note","Gate",
+    "CC16","CC17","CC2","CC4","Noise",
+#ifdef SWARA_F12
+    "Filt","Amp",
+#else
+    "Env1","Env2",
+#endif
+    "Vel","Rand","Note","Gate",
     "Audio",0,0,"4","8","16","32"};
 static const char *source_label(unsigned s){
     return s==10?"CV1":s==11?"CV2":source_text[s];
@@ -163,7 +169,11 @@ static void motion_help(int p){
     }
 #endif
     const char *hint=p==TIMING?"Clock division":p==MATRIX?"SELECT  Slot / 12":
+#ifdef SWARA_F12
+        p==ENV1?"ENV1  Filter / ADSR":p==ENV2?"ENV2  Amp / ADSR":
+#else
         p==ENV1?"ENV 1 / RAM":p==ENV2?"ENV 2 / RAM":
+#endif
         pair.motion.lfo[p-LFO1].wave==4?
 #ifdef SWARA_F05
         "Pattern lane":

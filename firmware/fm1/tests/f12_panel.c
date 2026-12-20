@@ -32,8 +32,28 @@ static void mixer(void){
     press(BTN_EDIT);press(BTN_EDIT);assert(nav.page==MATRIX);press(BTN_EDIT);assert(nav.page==MIX);
     puts("PASS Mixer, Detail, all operators, masks and 35 shapes on both oscillators");
 }
+static void envelopes(void){
+    press(BTN_ENV);assert(nav.page==ENV2);
+    for(int e=0;e<2;e++){
+        uint8_t *amp[]={&mono.patch.attack,&mono.patch.decay,&mono.patch.sustain,&mono.patch.release};
+        for(int i=0;i<4;i++){
+            uint8_t *x=e?pair.motion.env1+i:amp[i];
+            unsigned k=ENC_KNOB1+i;
+            *x=0;fm1_ms=UINT32_MAX-40;
+            for(int j=0;j<20;j++){fm1_ms+=18;turn(k,1);}
+            assert(*x==127);turn(k,-1);assert(*x==126);
+            fm1_ms+=200;turn(k,-1);assert(*x==125);
+            fm1_ms+=10;turn(k,-4);assert(*x==121);
+            for(int j=0;j<121;j++){fm1_ms+=90;turn(k,-1);assert(*x==120-j);}
+            screen(1);
+        }
+        press(BTN_ENV);assert(nav.page==(e?ENV2:ENV1));
+    }
+    press(BTN_ENV);press(BTN_HOME);press(BTN_ENV);assert(nav.page==ENV2);
+    puts("PASS AMP first, eight full-range ADSR controls, slow, fast, reversal, backlog, wrap and re-entry");
+}
 int main(void){
     apply();instrument_boot();scan_library();publish();
-    mixer();
+    mixer();envelopes();
     return 0;
 }
