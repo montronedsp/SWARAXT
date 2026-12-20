@@ -415,7 +415,13 @@ static void platform_poll(void)
 #ifdef SWARA_SCHED_TRACE
     SCHED_STAGE(ST_USB);
 #endif
+#ifdef SWARA_SCHED_RETRY
+    normal_retry=1;
+#endif
     usb_retry(fm1_ms);
+#ifdef SWARA_SCHED_RETRY
+    normal_retry=0;
+#endif
 #ifdef SWARA_SCHED_TRACE
     SCHED_STAGE(ST_PLATFORM);
 #endif

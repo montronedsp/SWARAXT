@@ -34,7 +34,15 @@ static uint32_t sound_strip_key(uint32_t p,uint32_t setup) {
 #ifndef SWARA_F07
     if(p==HOME)return setup | (uint32_t)c->timbre<<21;
 #endif
+#ifdef SWARA_SCHED_REDRAW
+    if(p==TIMING){
+        const ModLfo *l=pair.motion.lfo;
+        return p | (unsigned)l[0].sync<<5 | (unsigned)l[0].division<<6 |
+                   (unsigned)l[1].sync<<9 | (unsigned)l[1].division<<10;
+    }
+#else
     if(p==TIMING)return p | (peak_ticks/24u)<<5 | (missed?0x80000000u:0);
+#endif
     return setup;
 }
 static void sound_strip(uint32_t p,const char **labels,const char **v,char buf[4][6]) {

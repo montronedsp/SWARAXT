@@ -94,11 +94,29 @@ static void strips(void){
     }
     puts("PASS 256 peak changes, LFO controls and forced redraw equivalence");
 }
+#ifdef SWARA_SCHED_SERVICE
+static void service(void){
+    post(0,100);
+    unsigned revision=current,reads=mq_r;
+    idle_ok=0;cv_begin(240,58,INK);assert(cloud_done!=cloud_posted);
+    idle_ok=1;cv_begin(240,58,INK);assert(cloud_done==cloud_posted);
+    post(400,100);cv_text(1,1,&FONT_S,"Amber",C_WHITE);
+    assert(cloud_done==cloud_posted);
+    post(800,100);cv_blit(0,30);
+    assert(cloud_done==cloud_posted && cloud_bus.core.age==3*256);
+    assert(current==revision && mq_r==reads);
+    idle_ok=0;space.on=0;cloud_cancel();
+    puts("PASS worker on clear, text and transfer, disabled outside draw, no MIDI drain or snapshot publication");
+}
+#endif
 int main(void){
     apply();instrument_boot();scan_library();publish();
     strips();
 #ifdef SWARA_SCHED_TRACE
     correlation();
+#endif
+#ifdef SWARA_SCHED_SERVICE
+    service();
 #endif
     return 0;
 }

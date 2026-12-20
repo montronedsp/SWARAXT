@@ -1285,6 +1285,10 @@ static void usb_start(void)                             /* boot, or main-loop re
 {
     usb.timeouts = 0;
     fm1_usb_reset();                                    /* reset whatever the ROM left */
+#ifdef SWARA_SCHED_RETRY
+    if (normal_retry) retry_settle();
+    else
+#endif
     fm1_delay_ms(25);
     fm1_usb_attach(ep0buf);
     sie_wr(S_POWER, 0x60);

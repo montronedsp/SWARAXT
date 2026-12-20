@@ -46,6 +46,13 @@ static volatile uint32_t peak_ticks, missed;
 #else
 #define SCHED_STAGE(x) ((void)0)
 #endif
+#ifdef SWARA_SCHED_SERVICE
+static void display_yield(void);
+#endif
+#ifdef SWARA_SCHED_RETRY
+static void retry_settle(void);
+static unsigned normal_retry;
+#endif
 #define LCD_IDLE app_idle
 #define MIDI_RT_HOOK(st) clock_rt(st)
 #include "platform.c"

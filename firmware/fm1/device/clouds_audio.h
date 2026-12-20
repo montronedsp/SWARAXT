@@ -78,6 +78,16 @@ static __attribute__((noinline)) void cloud_service(void){
 #endif
 }
 
+#ifdef SWARA_SCHED_RETRY
+// Keep the full peripheral reset interval. Only foreground hot-plug
+// retries can get here. No USB, MIDI, display or snapshot re-entry.
+static void retry_settle(void){
+    uint32_t start=trial_ticks();
+    while(trial_ticks()-start<25u*1000u*24u){
+        if(cloud_posted!=cloud_done)cloud_service();
+    }
+}
+#endif
 
 // ISR only. Mix the preceding completed return against this block's dry
 // sample before adding the independent click. Never wait for the worker.

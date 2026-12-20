@@ -49,6 +49,13 @@ static char *number(char *p,uint32_t v){
     if(v>=10)*p++=(char)('0'+v/10%10);
     *p++=(char)('0'+v%10);*p=0;return p;
 }
+#ifdef SWARA_SCHED_SERVICE
+// Only the application draw path, never recovery or the IRQ. Unlike
+// app_idle this neither drains a message nor publishes a partial edit.
+static inline void display_yield(void){
+    if(idle_ok && cloud_posted!=cloud_done)cloud_service();
+}
+#endif
 static void app_idle(void){
     if(!idle_ok)return;
 #ifdef SWARA_SCHED_TRACE

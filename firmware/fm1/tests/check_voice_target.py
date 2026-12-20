@@ -5,7 +5,7 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22}
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25}
 if schedule is not None:
     assert clouds and schedule in variants
 fx=clouds or "--fx" in sys.argv

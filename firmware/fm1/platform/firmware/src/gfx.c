@@ -70,8 +70,16 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
     cv_w = w;
     cv_h = h;
     n = w * h;
+#ifdef SWARA_SCHED_SERVICE
+    for (i = 0; i < n;) {
+        display_yield();
+        uint32_t end = n - i > 1024u ? i + 1024u : n;
+        while (i < end) cv_px[i++] = swap16(bg);
+    }
+#else
     for (i = 0; i < n; i++)
         cv_px[i] = swap16(bg);
+#endif
 #ifdef SWARA_SCHED_TRACE
     SCHED_STAGE(ST_DRAW);
 #endif
@@ -80,6 +88,9 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
 static void cv_blit(uint32_t x, uint32_t y) {
 #ifdef SWARA_SCHED_TRACE
     SCHED_STAGE(ST_BLIT);
+#endif
+#ifdef SWARA_SCHED_SERVICE
+    display_yield();
 #endif
     lcd_blit(x, y, cv_w, cv_h, cv_px);
 #ifdef SWARA_SCHED_TRACE
@@ -161,7 +172,13 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
     uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u, a;
     for (a = 0; a < 16u; a++)
         ramp[a] = (uint16_t)(((r * a / 15u) << 11) | ((g * a / 15u) << 5) | (b * a / 15u));
+#ifdef SWARA_SCHED_SERVICE
+    unsigned group = 0;
+#endif
     for (; *s; s++) {
+#ifdef SWARA_SCHED_SERVICE
+        if (!(group++ & 3u)) display_yield();
+#endif
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;
         w = f->bw[gi];

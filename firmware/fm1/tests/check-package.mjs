@@ -7,7 +7,7 @@ const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
 const clouds=process.argv.includes("--clouds");
-const variants={base:'91421',trace:'91422'};
+const variants={base:'91421',trace:'91422',redraw:'91423',service:'91424',retry:'91425'};
 const schedule=process.argv.includes('--schedule')?process.argv[process.argv.indexOf('--schedule')+1]:null;
 if(schedule!==null)assert.ok(clouds && Object.hasOwn(variants,schedule));
 const fx=clouds || process.argv.includes("--fx");
