@@ -61,13 +61,14 @@ enum { LOOP_NONE, LOOP_WRITING, LOOP_EMPTY, LOOP_HELD, LOOP_PLAYING };
 static volatile uint32_t loop_status;
 static volatile uint32_t fx_busy;
 static inline unsigned fx_choice(FxPatch p){return p.on?p.program:FX_OFF;}
-#ifdef SWARA_F09
-static inline void fine_start(unsigned p){
 #ifdef SWARA_F12_MODES
+static inline void fine_start(unsigned p){
     fx.unit.legacy=p && delay_request;
-#endif
     fine_begin(p);
 }
+#elif defined(SWARA_F09)
+// Keep historical builds on their original call graph and binary layout.
+#define fine_start fine_begin
 #endif
 static void fx_restart(const ModPatch *m,int panic){
     unsigned p=fx_choice(m->fx);
