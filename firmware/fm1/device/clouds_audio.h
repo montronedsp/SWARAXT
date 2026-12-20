@@ -36,6 +36,9 @@ static __attribute__((noinline)) void cloud_service(void){
     uint32_t id=cloud_done;
     if(id==cloud_posted)return;
     __asm__ volatile("" ::: "memory");
+#ifdef SWARA_SCHED_TRACE
+    trace_open=0;
+#endif
     uint32_t before=profile_ticks();
     NativeCloud *b=&cloud_bus;
     CloudMemory delay={cloud_delay,cloud_low};
@@ -56,12 +59,25 @@ static __attribute__((noinline)) void cloud_service(void){
     // From app_audio entry through dry processing, queue wait and worker.
     // Ignore a job that lost ownership while the interrupt preempted it.
     uint32_t span=end-cloud_job.started;
+#ifdef SWARA_SCHED_TRACE
+    unsigned owned=cloud_busy;
+    if(owned && span>cloud_span)cloud_span=span;
+#else
     if(cloud_busy && span>cloud_span)cloud_span=span;
+#endif
     cloud_job.valid=i==CLOUD_FRAMES && cost<96000u;
     if(cloud_busy && cost>cloud_peak)cloud_peak=cost;
     __asm__ volatile("" ::: "memory");
+#ifdef SWARA_SCHED_TRACE
+    unsigned valid=cloud_job.valid;
+#endif
     cloud_done=id+1;
+#ifdef SWARA_SCHED_TRACE
+    // First timestamp after release. Never read a reusable job after done.
+    trace_finish(id+1,before,end,profile_ticks(),owned,valid);
+#endif
 }
+
 
 // ISR only. Mix the preceding completed return against this block's dry
 // sample before adding the independent click. Never wait for the worker.
@@ -107,6 +123,9 @@ static __attribute__((noinline)) void cloud_render(int32_t *out,CloudPatch p,uin
         cloud_trip_ticks=fault==WET_LATE?start-cloud_sent:
                          fault==WET_WORK?cloud_job.cost:now-start;
         cloud_trip=fault?fault:WET_ISR;
+#ifdef SWARA_SCHED_TRACE
+        trace_issue(cloud_trip,cloud_busy?id:0,cloud_trip_ticks);
+#endif
         for(unsigned j=0;j<64;j++){
             int dry=input[j];
             out[2*j]+=cloud_bound(dry+(cloud_last.l*(int)(63-j)>>6),24575)-dry;
@@ -130,4 +149,7 @@ static __attribute__((noinline)) void cloud_render(int32_t *out,CloudPatch p,uin
     __asm__ volatile("" ::: "memory");
     cloud_sent=profile_ticks();
     cloud_posted=id+1;
+#ifdef SWARA_SCHED_TRACE
+    trace_post(id+1,start,cloud_sent);
+#endif
 }

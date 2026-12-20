@@ -134,6 +134,9 @@ static int32_t trial_sample(const Snapshot *s,int bend,uint32_t index,uint32_t s
         // One-based so a trip before frame zero is still latched.
         trip_note=first_note;
         filter_trip=index+1;
+#ifdef SWARA_SCHED_TRACE
+        trace_issue(LIMIT_CLASSIC,0,trial_ticks()-started);
+#endif
         // Already rendered samples are still private to this half buffer.
         unsigned length=index<32?index:32;
         for(unsigned n=0;n<length;++n){

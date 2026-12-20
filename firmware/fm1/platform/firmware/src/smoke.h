@@ -4,6 +4,9 @@
  * No synth patches, sequences, network services or automatic settings writes.
  */
 #include "navigation.h"
+#ifndef SCHED_STAGE
+#define SCHED_STAGE(x) ((void)0)
+#endif
 #define AMBER RGB(255,199,73)
 #define INK RGB(16,16,10)
 #define TILE RGB(41,52,32)
@@ -48,15 +51,24 @@ static char *number(char *p,uint32_t v){
 }
 static void app_idle(void){
     if(!idle_ok)return;
+#ifdef SWARA_SCHED_TRACE
+    unsigned prior=trace_stage;
+    SCHED_STAGE(ST_IDLE);
+#endif
 #ifdef SWARA_F09
     cloud_service();
 #endif
+    SCHED_STAGE(ST_MIDI);
     midi_poll(1);
 #ifdef SWARA_F07
     seq_output();
 #endif
 #ifdef SWARA_F01_D
+    SCHED_STAGE(ST_SNAPSHOT);
     publish();
+#endif
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(prior);
 #endif
 }
 static void apply(void){
@@ -102,6 +114,9 @@ static int limit(int x,int a,int b){return x<a?a:x>b?b:x;}
 #ifdef SWARA_F05
 static void song_confirm(void);
 #endif
+#ifdef SWARA_SCHED_TRACE
+static unsigned trace_page;
+#endif
 static void page_to(int p){
 #ifdef SWARA_F05
     if(p!=nav.page){step_keys=record_mode=0;++panel_revision;}
@@ -109,9 +124,18 @@ static void page_to(int p){
 #ifdef SWARA_F09
     if(p!=SAVE)save_pause=0;
 #endif
+#ifdef SWARA_SCHED_TRACE
+    if(p!=TIMING)trace_page=0;
+#endif
     nav.page=p;status=0;
 }
+#ifdef SWARA_SCHED_TRACE
+static void trace_turn(void);
+#endif
 static void confirmed(void){
+#ifdef SWARA_SCHED_TRACE
+    if(nav.page==TIMING){trace_turn();++panel_revision;return;}
+#endif
 #ifdef SWARA_F05
     if(nav.page!=PANIC){song_confirm();return;}
     {
@@ -555,12 +579,16 @@ static void app_main(void){
 #endif
     for(;;){
         uint32_t keys,down,up,rel,b,lit=0,base;
+        SCHED_STAGE(ST_LOOP);
 #ifdef SWARA_F09
         // An IRQ can land between the last LCD wait and the next poll.
         // Give a pending block first access to the foreground.
         if(cloud_posted!=cloud_done)cloud_service();
 #endif
-        platform_poll();clock_poll();
+        SCHED_STAGE(ST_PLATFORM);
+        platform_poll();
+        SCHED_STAGE(ST_CLOCK);
+        clock_poll();
 #ifdef SWARA_F09
         cloud_service();
 #endif
@@ -570,6 +598,7 @@ static void app_main(void){
         }
         was_recording=record_mode==2 && clk_run;
 #endif
+        SCHED_STAGE(ST_KEYS);
         keys=fm1_in.notes;down=keys&~prev;up=prev&~keys;prev=keys;
         base=KEY0+12u*cfg.octave-24u;
         for(k=0;k<27u;k++){
@@ -579,14 +608,18 @@ static void app_main(void){
             if(down>>k&1u){held[k]=(uint8_t)(base+k);midi_src=0;if(!panel_note[held[k]]++)key_note(1,held[k],100);}
             if((up>>k&1u) && held[k]){if(!--panel_note[held[k]])key_note(0,held[k],0);held[k]=0;}
         }
+        SCHED_STAGE(ST_EDIT);
         b=fm1_input_edges(&rel);controls(b);
+        SCHED_STAGE(ST_MIDI);
         midi_poll(0);
 #ifdef SWARA_F07
         seq_output();
 #endif
         base=KEY0+12u*cfg.octave-24u;
 #ifdef SWARA_F01_D
+        SCHED_STAGE(ST_SNAPSHOT);
         publish();
+        SCHED_STAGE(ST_LED);
         for(k=0;k<mono.count;++k){
             uint32_t pitch=mono.order[k];
             if(pitch>=base && pitch<base+27u)lit|=1u<<(pitch-base);
@@ -612,6 +645,7 @@ static void app_main(void){
         // Also cover IRQs during controls and MIDI, before drawing.
         if(cloud_posted!=cloud_done)cloud_service();
 #endif
+        SCHED_STAGE(ST_DRAW);
         idle_ok=1;
 #ifdef SWARA_F06
         int opening=splash_active;

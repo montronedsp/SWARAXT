@@ -60,15 +60,32 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
     uint32_t i, n;
     if (w * h > CV_MAX)
         h = CV_MAX / w;
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_WAIT);
+#endif
     lcd_sync();                     /* the last blit may still read cv_px */
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_CLEAR);
+#endif
     cv_w = w;
     cv_h = h;
     n = w * h;
     for (i = 0; i < n; i++)
         cv_px[i] = swap16(bg);
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_DRAW);
+#endif
 }
 
-static void cv_blit(uint32_t x, uint32_t y) { lcd_blit(x, y, cv_w, cv_h, cv_px); }
+static void cv_blit(uint32_t x, uint32_t y) {
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_BLIT);
+#endif
+    lcd_blit(x, y, cv_w, cv_h, cv_px);
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_DRAW);
+#endif
+}
 
 /* canvas rows r0 .. cv_h-1 only, to screen row y + r0 */
 static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
@@ -137,6 +154,9 @@ static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
 /* text, alpha-blended onto black with colour c; returns the end x */
 static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_TEXT);
+#endif
     uint16_t ramp[16];
     uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u, a;
     for (a = 0; a < 16u; a++)
@@ -156,6 +176,9 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
             }
         x += f->adv[gi];
     }
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_DRAW);
+#endif
     return x;
 }
 

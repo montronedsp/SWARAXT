@@ -102,7 +102,13 @@ static void motion_strip(int p,const char **labels,const char **v,char buf[4][6]
         }
     }
 }
+#ifdef SWARA_SCHED_TRACE
+#include "schedule_panel.h"
+#endif
 static void motion_title(int p){
+#ifdef SWARA_SCHED_TRACE
+    if(p==TIMING && trace_page){trace_rows(0);return;}
+#endif
     const ModPatch *m=&pair.motion;
     if(p==TIMING){
 #ifdef DINGHY_HOST
@@ -145,6 +151,9 @@ static void motion_title(int p){
     }
 }
 static void motion_help(int p){
+#ifdef SWARA_SCHED_TRACE
+    if(p==TIMING && trace_page){trace_rows(1);return;}
+#endif
 #if defined(SWARA_F09) && !defined(DINGHY_HOST)
     if(p==TIMING){
         char line[24]="Wet max ";

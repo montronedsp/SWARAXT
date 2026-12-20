@@ -41,6 +41,11 @@ static void clock_input(uint32_t st,uint32_t source);
 #define MIDI_RT_PORT(st,src) clock_input(st,src)
 #endif
 static volatile uint32_t peak_ticks, missed;
+#ifdef SWARA_SCHED_TRACE
+#include "schedule_trace.h"
+#else
+#define SCHED_STAGE(x) ((void)0)
+#endif
 #define LCD_IDLE app_idle
 #define MIDI_RT_HOOK(st) clock_rt(st)
 #include "platform.c"

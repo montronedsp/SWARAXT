@@ -329,7 +329,7 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-    ap.add_argument("--schedule", choices=("base",),
+    ap.add_argument("--schedule", choices=("base", "trace"),
                     help="isolated FM-1 scheduling experiments, requires --clouds")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
@@ -396,7 +396,7 @@ def main():
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
     if a.schedule:
-        number = {"base": 21}[a.schedule]
+        number = {"base": 21, "trace": 22}[a.schedule]
         PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
         name = f"SWARA-FM-F11-{a.schedule}.fwsc"
     fm1pkg_make.SDK = a.sdk

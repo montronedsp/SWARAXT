@@ -353,6 +353,9 @@ void fm1_timer5_irq(void)
     if (owed & 2u)
         uart_midi_poll();
 #endif
+#ifdef SWARA_SCHED_TRACE
+    if(trace_open)trace_timer(fm1_ticks()-t0,owed);
+#endif
     owed = 0;
 }
 extern void isr_timer5(void);
@@ -394,6 +397,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         uint32_t elapsed=fm1_ticks()-begin;
         if(elapsed>peak_ticks) peak_ticks=elapsed;
         if(elapsed>=139320u) ++missed;
+#ifdef SWARA_SCHED_TRACE
+        trace_irq_end(begin+elapsed,elapsed);
+#endif
 #endif
     }
     in_audio = 0;
@@ -406,7 +412,13 @@ static void platform_poll(void)
     static int32_t knob_avg = 512 * 16;
     int32_t a;
     fm1_wdt_feed();
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_USB);
+#endif
     usb_retry(fm1_ms);
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_PLATFORM);
+#endif
     ota_service();
     if (usb.ota_req) {
         usb.ota_req = 0;
@@ -424,6 +436,9 @@ static void platform_poll(void)
     }
     if (fm1_ms >= 30000u && bootguard.pending)
         bootguard_clear(&bootguard);            /* 30 s up: this firmware boots */
+#ifdef SWARA_SCHED_TRACE
+    SCHED_STAGE(ST_ADC);
+#endif
     if ((a = fm1_adc_read(FM1_ADC_MASTER)) >= 0) {
         uint32_t k10;
         knob_avg += (a * 16 - knob_avg) / 8;
