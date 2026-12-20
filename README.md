@@ -1,4 +1,4 @@
-# SWARA XT for FM-1
+# SWARA XT FM-1
 
 *Hybrid Monosynth & Sequencer — Alternative Firmware by MontroneDSP.*
 
@@ -8,9 +8,9 @@ SWARA XT brings MontroneDSP's Shruthi-derived hybrid synthesis architecture to t
 
 Developed specifically for the FM-1 hardware, the firmware combines original digital synthesis character with sophisticated analogue circuit modelling.
 
-**Release status: Coming Soon**
+**Version 1.0.0-rc.1 · Hardware qualification pending**
 
-SWARA XT for FM-1 is currently in development and undergoing final hardware qualification. Public firmware downloads will become available when release validation is complete.
+SWARA XT FM-1 is undergoing hardware qualification. Public firmware downloads will become available when release validation is complete.
 
 [Installation and compatibility guide](firmware/fm1/docs/FLASHING.md) · [SWARA XT for desktop](https://www.montronedsp.com/products/swara-xt/)
 
@@ -38,19 +38,19 @@ Run the internal clock at 40–240 BPM or follow incoming USB or TRS MIDI clock 
 
 ## Effects
 
-The 16 **board effects** cover distortion, bit crushing, positive and negative comb filters, ring modulation, several delays, a looper and pitch shifting. **Original** keeps the bite of the inherited board processing. **Fine** uses higher-precision processing at 44.1 kHz. Each program exposes two controls that can also be modulated.
+The 16 **board effects** cover distortion, bit crushing, positive and negative comb filters, ring modulation, several delays, a looper and pitch shifting. The Fine board includes ordinary delays with selectable HD and Legacy modes. HD uses full-rate 44.1 kHz storage, and Legacy retains the textured earlier delay sound. Each program exposes two controls that can also be modulated.
 
 The independent **Clouds-derived stereo reverb** adds a spacious, moving tail. Set Mix, Decay and Damping from its own page. It can run with the board effects bypassed or take their output, so a dub repeat or crushed signal can bloom into the stereo field.
 
 ## Sounds and patterns
 
-Browse **57 factory sounds** in this order: 40 original Shruthi programs, six Extra sounds and 11 MontroneDSP programs. INIT and two FM-1 sounds, Amber Bass and Glass FM, follow the factory banks. There are **16 user sound slots** and **eight user sequence slots**.
+Browse **56 factory sounds** including the original Shruthi programs, Extra sounds and MontroneDSP programs. INIT, Amber Bass and Glass FM are also included. There are **128 user sound slots** and **64 user sequence slots**.
 
-Press **SAVE** to choose a sound or sequence slot, name it and confirm. For a quiet save, stop the transport and external clock and release notes and sustain. The screen identifies anything still holding the write. Occupied slots ask for a second confirmation. Sound records keep the board program, controls and On/Off setting. Fine and Clouds are performance controls.
+Press **SAVE** to choose a sound or sequence slot, name it and confirm. For a quiet save, stop the transport and external clock and release notes and sustain. The screen identifies anything still holding the write. Occupied slots ask for a second confirmation. Sound records keep the board program, controls and On/Off setting. The HD/Legacy delay choice and Clouds are live controls. If the library contains incompatible previous firmware data, first verify a complete backup and use the explicitly confirmed Initialize User Library operation in GLOBAL → SYSTEM. See the [control guide](firmware/fm1/docs/F12-CONTROLS.md).
 
 ## The Amber interface
 
-These are native 240 × 240 captures from the current firmware application running with its production display code in the host renderer.
+These are native 240 × 240 captures from the Amber interface, produced using the firmware display code in the host renderer.
 
 <table>
   <tr>
