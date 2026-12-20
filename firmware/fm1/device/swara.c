@@ -176,6 +176,8 @@ static void publish(void) {
     space_slots[next]=space;
 #ifndef SWARA_F12_LIVE
     fine_slots[next]=fine_select;
+#elif defined(SWARA_F12_MODES)
+    delay_slots[next]=delay_legacy && delay_program(pair.motion.fx.program);
 #endif
 #endif
 #ifdef SWARA_F02
@@ -242,6 +244,8 @@ static void app_audio(int32_t *out,uint32_t n) {
     CloudPatch spatial=space_slots[index];
 #ifndef SWARA_F12_LIVE
     fine_request=fine_slots[index];
+#elif defined(SWARA_F12_MODES)
+    delay_request=delay_slots[index];
 #endif
     int send=n==CLOUD_FRAMES && cloud_admit(spatial,panic_seen!=s->panic);
     int16_t *cloud_send=cloud_input[cloud_posted&1u];

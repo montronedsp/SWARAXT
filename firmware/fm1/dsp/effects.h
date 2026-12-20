@@ -23,6 +23,9 @@ typedef struct {
     uint16_t ring;
     uint8_t program,x,y,decimate,gain,feedback,counter,raw;
     uint8_t recorded,record_x,hold,latched,hold_y;
+#ifdef SWARA_F12_MODES
+    uint8_t legacy; // Audio-owned, latched only at a silent changeover.
+#endif
 } FxUnit;
 static inline int fx_clip(int n,int lo,int hi){return n<lo?lo:n>hi?hi:n;}
 static inline int fx_mul(int n,int k){return n*k>>8;}
@@ -76,7 +79,11 @@ static void fx_configure(FxUnit *s,unsigned x,unsigned y,unsigned bpm){
             duration=fx_tap_delay_duration[k];
         }
 #ifdef SWARA_F12_DLY
+#ifdef SWARA_F12_MODES
+        if(!s->raw && !s->legacy)s->duration=duration;
+#else
         if(!s->raw)s->duration=duration;
+#endif
         else
 #endif
         s->read=(s->write+1280u-duration)%1280u;

@@ -195,6 +195,12 @@ static void pitch_value(char *s,int j){
 static void song_confirm(void){
     int p=nav.page;
     status=0;++panel_revision;
+#ifdef SWARA_F12_MODES
+    if(p==FX && !space_page && delay_program(pair.motion.fx.program)){
+        delay_legacy^=1;
+        return;
+    }
+#endif
     if(p==STEPS){
         if(!record_mode)step_keys^=1;
     }else if(p==ARP){

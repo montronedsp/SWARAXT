@@ -448,6 +448,8 @@ static void screen(int force){
         bottom=p | (unsigned)f.program<<5 | (unsigned)f.x<<10 | (unsigned)f.y<<17 | (unsigned)f.on<<23;
 #if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
         bottom|=(unsigned)fine_select<<28;
+#elif defined(SWARA_F12_MODES)
+        if(delay_program(f.program))bottom|=(unsigned)delay_legacy<<28;
 #endif
         mid=bottom | (fx_state<<24);
     }

@@ -66,7 +66,11 @@ static inline int fine_due(FxFine *f){
 static inline void fine_configure(FxFine *f,FxUnit *s){
     unsigned p=s->program;
 #ifdef SWARA_F12_DLY
+#ifdef SWARA_F12_MODES
+    if(!s->legacy && delay_program(p)){
+#else
     if(delay_program(p)){
+#endif
         delay_configure(&f->delay,s);
         return;
     }
@@ -128,7 +132,11 @@ static inline int fine_code(FxFine *f,FxUnit *s,int n){
     }
     case FX_DELAY:case FX_FB:case FX_DUB:
     case FX_16:case FX_12:case FX_8:case FX_3_16:
-#ifdef SWARA_F12_DLY
+#ifdef SWARA_F12_MODES
+        if(!s->legacy)return delay_tick(&f->delay,f->line,s,n);
+        // Fall through to the complete 91430 path. Ordinary Legacy
+        // delays retain both pole filters because s->raw remains false.
+#elif defined(SWARA_F12_DLY)
         return delay_tick(&f->delay,f->line,s,n);
 #endif
     case FX_RAW_FB:case FX_RAW_DUB:

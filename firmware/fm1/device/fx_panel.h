@@ -47,6 +47,9 @@ static void fx_strip(const char **labels,const char **v,char buf[4][6]){
     v[0]=buf[0];v[1]=buf[1];v[2]=buf[2];v[3]=p.on?"On":"Off";
 #ifdef SWARA_F12_LIVE
     if(p.on)v[3]="Fine";
+#ifdef SWARA_F12_MODES
+    if(p.on && delay_program(p.program))v[3]=delay_legacy?"LEG":"HD";
+#endif
 #elif defined(SWARA_F09)
     if(p.on)v[3]=fine_select?"Fine":"Orig";
 #endif
@@ -73,6 +76,9 @@ static void fx_help(void){
         p.program>=FX_16 && p.program<=FX_3_16?"Tempo sync":"Matrix  FX1 / FX2";
 #ifdef SWARA_F12_LIVE
     if(p.program!=FX_LOOP || !p.on)hint=p.on?"44.1k / SELECT Rev":"K4 Fine / SELECT Rev";
+#ifdef SWARA_F12_MODES
+    if(delay_program(p.program))hint=delay_legacy?"Legacy / SEL for HD":"HD / SEL for Legacy";
+#endif
 #elif defined(SWARA_F09)
     if(!p.on)hint="K4 Off / Orig / Fine";
     else if(p.program!=FX_LOOP)hint=fine_select?"44.1k / SELECT Rev":"K4 Fine / SELECT Rev";

@@ -10,11 +10,20 @@
 // as all board parameters. Only the ISR may touch fine_bus and fine_live.
 static uint8_t fine_select,fine_slots[2],fine_request,fine_live;
 #endif
+#ifdef SWARA_F12_MODES
+// One session preference, no storage or patch format change. Publish the
+// request in the same slot as the program. Never switch a live read head.
+static uint8_t delay_legacy,delay_slots[2],delay_request;
+#endif
 static FxFine fine_bus
 #if defined(SWARA_F12_DLY) && !defined(DINGHY_HOST)
     __attribute__((section(".pool.fine"),aligned(8)))
 #endif
     ;
+#ifdef SWARA_F12_MODES
+// Keep the two reset paths in one auditable function shared by panic and switch.
+__attribute__((noinline))
+#endif
 static void fine_begin(unsigned p){
 #ifdef SWARA_F12_DLY
     if(p){
@@ -24,7 +33,12 @@ static void fine_begin(unsigned p){
         memset(&fine_bus.delay,0,sizeof fine_bus.delay);
         fine_bus.clock=fine_bus.period=fine_bus.phase_step=0;
         fine_bus.lp=0;
-        if(!delay_program(p))memset(fine_bus.line,0,FINE_LINE*sizeof(int16_t));
+#ifdef SWARA_F12_MODES
+        if(delay_request || !delay_program(p))
+#else
+        if(!delay_program(p))
+#endif
+            memset(fine_bus.line,0,FINE_LINE*sizeof(int16_t));
     }
 #elif defined(SWARA_F12_LIVE)
     if(p)memset(&fine_bus,0,sizeof fine_bus);
@@ -47,6 +61,14 @@ enum { LOOP_NONE, LOOP_WRITING, LOOP_EMPTY, LOOP_HELD, LOOP_PLAYING };
 static volatile uint32_t loop_status;
 static volatile uint32_t fx_busy;
 static inline unsigned fx_choice(FxPatch p){return p.on?p.program:FX_OFF;}
+#ifdef SWARA_F09
+static inline void fine_start(unsigned p){
+#ifdef SWARA_F12_MODES
+    fx.unit.legacy=p && delay_request;
+#endif
+    fine_begin(p);
+}
+#endif
 static void fx_restart(const ModPatch *m,int panic){
     unsigned p=fx_choice(m->fx);
     int hold=panic && fx.recall==m->recall && p==fx.unit.program;
@@ -56,7 +78,7 @@ static void fx_restart(const ModPatch *m,int panic){
     if(hold)fx_stop(&fx.unit);
     else fx_reset(&fx.unit,p);
 #ifdef SWARA_F09
-    if(!fx.unit.hold)fine_begin(p);
+    if(!fx.unit.hold)fine_start(p);
     else fine_bus.clock=0;
 #endif
     fx.recall=m->recall;fx.dac=(FxDac){{0}};
@@ -70,7 +92,7 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
     if(fx.reset_pending){
         fx_reset(&fx.unit,p);
 #ifdef SWARA_F09
-        fine_begin(p);
+        fine_start(p);
 #endif
         fx.recall=m->recall;fx.dac=(FxDac){{0}};fx.dc=0;
         fx.reset_pending=0;fx.step=1;
@@ -80,6 +102,9 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
     int change=fx.unit.program!=p || fx.recall!=m->recall;
 #if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
     if(p && fine_request!=fine_live)change=1;
+#endif
+#ifdef SWARA_F12_MODES
+    if(p && fx.unit.legacy!=delay_request)change=1;
 #endif
     if(change){
         // Finish the old program with its own controls. A second edit

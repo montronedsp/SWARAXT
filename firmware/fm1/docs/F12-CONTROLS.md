@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the local 91430 diagnostic. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers the local 91432 diagnostic. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Get playing
 
@@ -27,7 +27,7 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | FILTER ENV | Attack | Decay | Sustain | Release | Speed 1×–8× | — |
 | LFO 1 / 2 | Wave | Rate or beat | Attack | Mode | — | — |
 | TIMING | LFO 1 sync | Division 1 | LFO 2 sync | Division 2 | — | Diagnostic detail |
-| FX · Board | Program | X | Y | Off / Fine | Right to Clouds | — |
+| FX · Board | Program | X | Y | Off / On | Right to Clouds | HD / Legacy on regular delays |
 | Clouds | Mix | Decay | Damp | Off / On | Left to Board | — |
 | ARP | Direction | Octaves | Rhythm | Division | — | Toggle arpeggiator |
 | SEQ · STEPS | Note, CV or degree | Rest / Note / Tie | Velocity | Value | Step | Toggle step selection |
@@ -76,7 +76,11 @@ Choose a matrix slot, then source, destination and depth from −63 to +63. Unsu
 | Looper | Time or replay pitch | Record / replay |
 | Pitch | Pitch | Mix |
 
-Press **FX** to open the board. Turn **K4 right** one click from Off to Fine or **left** one click to bypass. All 16 programs use Fine at 44.1 kHz. Turn **SELECT right** to open Clouds and **left** to return to the board. K4 switches only the page you are on.
+Press **FX** to open the board. Turn **K4 right** one click to enable it or **left** one click to bypass. Turn **SELECT right** to open Clouds and **left** to return to the board. K4 switches only the page you are on.
+
+On Delay, Delay FB, Delay Dub, 1/16, 1/12, 1/8 and 3/16, tap the physical **SEL** button to switch between **HD** and **Legacy**. The help line shows the selection even while bypassed. With the board on, K4 reads **HD** or **LEG**. HD starts at boot and uses the clean 44.1 kHz delay from 91431. Legacy reproduces the more textured, variable-rate Fine delay from 91430. Both Crush Delay programs keep their own sound.
+
+The choice is shared by all seven delays and survives browsing, sound recall and bypass until power-off. It is a live preference, so changing it leaves your saved sound untouched. Switching during playback briefly fades the board and clears its repeats. Choose the mode before a passage if the existing tail matters.
 
 Clouds follows the board output. It can also run with the board bypassed. The board and reverb have independent bypasses. A held loop is audio in RAM and cannot be saved as part of a sound.
 
@@ -90,7 +94,7 @@ Clouds follows the board output. It can also run with the board bypassed. The bo
 
 ## Finding and saving sounds
 
-91430 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
+91432 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 
@@ -102,7 +106,7 @@ Turn PRESETS to open BROWSE and move one position. No automatic audition occurs.
 
 **FX LOCK** preserves board power, program, X/Y, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Clouds switches off and its knob positions remain live.
 
-**Older sounds.** The stored board fields are unchanged. Earlier firmware stored power, program and X/Y without a quality choice. On 91430 a saved active board plays through Fine, so a sound previously played through Orig can sound different. A saved bypass remains bypassed. Loading a sound does not rewrite it.
+**Older sounds.** The stored board fields are unchanged. Earlier firmware stored power, program and X/Y without a quality choice. The board uses Fine. Select Legacy to hear the 91430 regular delay sound. The earlier Orig board remains retired. A saved bypass remains bypassed. Loading a sound does not rewrite it.
 
 **SEQ LOCK** preserves the current pattern and playback configuration on sound recall. With the lock off, a stored companion can replace the pattern when stopped and released. Sequenced Motion is the only factory companion. An unlinked sound always leaves the sequence alone. During playback, an active external clock, sustain or held notes, recall changes the sound only and never queues a later surprise replacement. Manual sequence selection is independent of the lock and requires stopping and releasing first.
 
