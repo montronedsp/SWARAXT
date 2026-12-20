@@ -14,7 +14,9 @@ enum { FX_OFF, FX_DIST, FX_CRUSH, FX_COMB_PLUS, FX_COMB_MINUS, FX_RING,
        FX_DELAY, FX_FB, FX_DUB, FX_RAW_FB, FX_RAW_DUB, FX_16, FX_12, FX_8,
        FX_3_16, FX_LOOP, FX_PITCH };
 typedef struct {
+#ifndef SWARA_F12_LIVE
     int8_t line[1281]; // Signed comb/delay or offset-binary pitch/loop with guard.
+#endif
     uint32_t phase;
     unsigned read,write,start,duration,increment;
     int input,output,held,mask;
@@ -35,7 +37,9 @@ static inline int fx_quantize(int q23){
 static void fx_reset(FxUnit *s,unsigned program){
     memset(s,0,sizeof *s);
     s->program=program;
+#ifndef SWARA_F12_LIVE
     if(program==FX_LOOP || program==FX_PITCH)memset(s->line,128,sizeof s->line);
+#endif
 }
 static void fx_stop(FxUnit *s){
     if(s->program!=FX_LOOP || !s->recorded){fx_reset(s,s->program);return;}
@@ -91,6 +95,7 @@ static void fx_configure(FxUnit *s,unsigned x,unsigned y,unsigned bpm){
         }
     }else if(p==FX_PITCH)s->increment=fx_pitch_ratio[x];
 }
+#ifndef SWARA_F12_LIVE
 static inline void fx_store(FxUnit *s,int value){
     int8_t code=(int8_t)fx_signed(value+128);
     s->line[s->write++]=code;
@@ -165,6 +170,8 @@ static inline int fx_code(FxUnit *s,int n){
     }
 }
 
+#endif
+
 /* BoardPostDacFilter v03, same transposed sections and compensation, Q18 coefficients.
  * F09 uses the full signed product. Earlier builds split off 12 low bits.
  * Q20 state keeps nine more fractional bits than the signed 12-bit board. */
@@ -177,6 +184,7 @@ static inline int fx_product(int a,int c){
     return (hi+(((a&4095)*c)>>12)+32)>>6;
 #endif
 }
+#ifndef SWARA_F12_LIVE
 static inline int fx_dac(FxDac *d,int code){
     int *z=d->z;
     int n=code*512;
@@ -188,3 +196,4 @@ static inline int fx_dac(FxDac *d,int code){
     z[3]=fx_product(a,FX_1_B2)-fx_product(b,FX_1_A2);
     return fx_product(b,FX_TRIM);
 }
+#endif

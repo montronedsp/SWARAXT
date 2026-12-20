@@ -174,7 +174,9 @@ static void publish(void) {
     slots[next].panic=mono.panic;
 #ifdef SWARA_F09
     space_slots[next]=space;
+#ifndef SWARA_F12_LIVE
     fine_slots[next]=fine_select;
+#endif
 #endif
 #ifdef SWARA_F02
 #ifdef SWARA_F03
@@ -238,7 +240,9 @@ static void app_audio(int32_t *out,uint32_t n) {
     int change=s->filter.on!=classic_running;
 #ifdef SWARA_F09
     CloudPatch spatial=space_slots[index];
+#ifndef SWARA_F12_LIVE
     fine_request=fine_slots[index];
+#endif
     int send=n==CLOUD_FRAMES && cloud_admit(spatial,panic_seen!=s->panic);
     int16_t *cloud_send=cloud_input[cloud_posted&1u];
 #endif

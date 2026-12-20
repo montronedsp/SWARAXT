@@ -150,7 +150,7 @@ static unsigned trace_page;
 #include "envelope_knobs.h"
 #endif
 static void page_to(int p){
-#ifdef SWARA_F12
+#if defined(SWARA_F12) && !defined(SWARA_F12_LIVE)
     if(p!=nav.page)memset(envelope_turns,0,sizeof envelope_turns);
 #endif
 #ifdef SWARA_F05
@@ -285,8 +285,13 @@ static void controls(uint32_t b){
     for(i=0;i<4;i++)delta[i]=fm1_enc_take(ENC_KNOB1+(uint32_t)i);
 #ifdef SWARA_F12
     if(nav.page==ENV1 || nav.page==ENV2){
+#ifdef SWARA_F12_LIVE
+        envelope_controls(e,delta);
+        e=0; // Speed is a panel preference, never a patch or setup edit.
+#else
         uint32_t now=fm1_ms;
         for(i=0;i<4;i++)delta[i]=envelope_delta(i,delta[i],now);
+#endif
     }
 #endif
 #ifdef SWARA_F01_D
@@ -377,6 +382,9 @@ static void screen(int force){
     top|=(uint32_t)sound_dirty<<17|(uint32_t)pattern_dirty<<18|(uint32_t)arp_enabled<<19;
 #endif
     uint32_t mid=p | status<<6 | cursor<<10 | (uint32_t)cfg.octave<<11 | last_note<<14 | midi_src<<23;
+#ifdef SWARA_F12_LIVE
+    if(p==ENV1 || p==ENV2)mid|=(uint32_t)envelope_speed<<26;
+#endif
     uint32_t bottom=p | (uint32_t)cfg.ch<<5 | (uint32_t)cfg.internal<<10 | (uint32_t)cfg.tempo<<11 |
                     (uint32_t)cfg.click<<19 | ext<<20;
     char bpm[10],ch[5],oct[8]="OCT +0",note[9]="Ready";
@@ -438,7 +446,7 @@ static void screen(int force){
     if(p==FX){
         const FxPatch f=pair.motion.fx;
         bottom=p | (unsigned)f.program<<5 | (unsigned)f.x<<10 | (unsigned)f.y<<17 | (unsigned)f.on<<23;
-#ifdef SWARA_F09
+#if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
         bottom|=(unsigned)fine_select<<28;
 #endif
         mid=bottom | (fx_state<<24);

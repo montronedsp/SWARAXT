@@ -1,4 +1,4 @@
-# SWARA XT FM-1 · F12 MIDI program map · 91429
+# SWARA XT FM-1 · F12 MIDI program map · 91429 and 91430
 
 From HOME press GLO twice. Set K1 to Omni or the receive channel and enable PC with K2. K3 selects the default bank for senders without Bank Select. PC is off at boot, matching the earlier behavior of ignoring programs. Changes to the receive channel, PC switch or default bank clear remembered bank choices. Enable PC before sending banks.
 
@@ -10,6 +10,8 @@ Send Bank Select MSB (CC0), then LSB (CC32), then Program Change on the same inp
 | Factory | 1 / 0 | 2 / 1 | 0–58 | 1–59 |
 
 One-based program 42 in User recalls U042. The firmware adds one to the raw PC for the user label, independent of screen order. Flo Bass is first in the browser and remains factory PC 12.
+
+**91430 effects.** With FX LOCK off, a received sound with the board enabled uses Fine. The saved program and X/Y remain unchanged. With FX LOCK on, the current board and Clouds keep running.
 
 **Updating from 91427 or 91428.** Pong Fun was removed from the Factory bank. If a sequence selected Sport Sub through Glass FM, subtract one from those Factory program numbers. Old PC 55–59 now use 54–58 (DAW 56–60 now use 55–59). Factory PC 54 now selects Sport Sub. Factory PC 59 and higher are ignored. Factory PC 0–53 and all User numbers stay the same. A copy of a patch saved in a User slot stays in that slot.
 

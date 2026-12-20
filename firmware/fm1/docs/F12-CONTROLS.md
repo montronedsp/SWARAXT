@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the local 91429 diagnostic. It uses the same controls and scheduling as Stage 91428. Installation and physical storage tests require separate owner approval.
+This guide covers the local 91430 diagnostic. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Get playing
 
@@ -23,11 +23,11 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | FILTER | Cutoff | Resonance | Filter envelope depth | LFO 2 depth | — | — |
 | DETAIL | Trim dB | Key tracking | Sub shape | Source mask | — | Mixer |
 | MATRIX | Route 1–12 | From | To | Signed amount | Route | — |
-| ENV · AMP ENV | Attack | Decay | Sustain | Release | — | — |
-| FILTER ENV | Attack | Decay | Sustain | Release | — | — |
+| ENV · AMP ENV | Attack | Decay | Sustain | Release | Speed 1×–8× | — |
+| FILTER ENV | Attack | Decay | Sustain | Release | Speed 1×–8× | — |
 | LFO 1 / 2 | Wave | Rate or beat | Attack | Mode | — | — |
 | TIMING | LFO 1 sync | Division 1 | LFO 2 sync | Division 2 | — | Diagnostic detail |
-| FX · Board | Program | X | Y | Off / Orig / Fine | Right to Clouds | — |
+| FX · Board | Program | X | Y | Off / Fine | Right to Clouds | — |
 | Clouds | Mix | Decay | Damp | Off / On | Left to Board | — |
 | ARP | Direction | Octaves | Rhythm | Division | — | Toggle arpeggiator |
 | SEQ · STEPS | Note, CV or degree | Rest / Note / Tie | Velocity | Value | Step | Toggle step selection |
@@ -50,9 +50,18 @@ Both oscillators retain 35 shape positions including Off, analog, CZ, linear FM,
 
 MIXER shows the full operator name. K1 steps through Sum, Hard Sync, Ring Mod, XOR, Fuzz, Crush 4, Crush 8, Fold, Bit Mask, Duo, Ping Pong 2, Ping Pong 4, Ping Pong 8 and Source Mask. The mask controls OSC 1, OSC 2, sub and noise with weights 2, 1, 4 and 8. The active sequence can supply the mask through VALUE. Trim spans −18 to 0 dB. Sub shape includes square, triangle or pulse one or two octaves down and Click, Glitch, Blow, Metal or Pop.
 
-AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Destination suffix 1 still means the filter envelope and suffix 2 means amplitude. **Knob speed is automatic.** There is no sensitivity menu. From HOME press ENV once for AMP and again for FILTER. K1, K2, K3 and K4 control attack, decay, sustain and release on both pages. Turn slowly for one step per click. To move quickly, turn continuously in one direction. The first two clicks move one step each. From the third, a quick turn moves three steps and a very fast turn moves seven. Reverse direction for an immediate one-step correction. Changing pages clears the speed history.
+AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Destination suffix 1 still means the filter envelope and suffix 2 means amplitude.
 
-Each knob uses its own timing. The panel must read consecutive single clicks 1–24 ms apart for seven steps or 25–50 ms apart for three. Several clicks collected in one read count at their normal value and restart the acceleration count. Playback uses the same rules. The full 0–127 range and envelope curves stay unchanged.
+**Set envelope speed with SELECT.** From HOME, press ENV once for AMP ENV or twice for FILTER ENV. Turn the SELECT encoder left for smaller steps or right for larger steps. The amber highlight moves along **SELECT SPEED**. No button press is needed. K1–K4 always edit attack, decay, sustain and release.
+
+| Setting | Change per click | Clicks from 0 to 127 |
+|---|---|---|
+| 1× | 1 | 127 |
+| 2× | 2 | 64 |
+| 4× · startup | 4 | 32 |
+| 8× | 8 | 16 |
+
+Choose 8× for a sweep and 1× to reach any exact value. The selected step applies immediately in both directions, including during PLAY. Turning faster does not change it. Values stop at 0 and 127. Both envelopes share the setting until power-off. Changing speed leaves the sound, envelope curves and saved settings untouched. Browsing and loading sounds keep the selected speed.
 
 Choose a matrix slot, then source, destination and depth from −63 to +63. Unsupported CV routes imported at zero depth remain inactive. Turn K2 to choose a supported source. Slot 12 is scaled by the modulation wheel. LFO modes are Free, Key, Loop and Once. TIMING also contains real sound controls. Avoid turning K1–4 while reading diagnostics.
 
@@ -67,6 +76,8 @@ Choose a matrix slot, then source, destination and depth from −63 to +63. Unsu
 | Looper | Time or replay pitch | Record / replay |
 | Pitch | Pitch | Mix |
 
+Press **FX** to open the board. Turn **K4 right** one click from Off to Fine or **left** one click to bypass. All 16 programs use Fine at 44.1 kHz. Turn **SELECT right** to open Clouds and **left** to return to the board. K4 switches only the page you are on.
+
 Clouds follows the board output. It can also run with the board bypassed. The board and reverb have independent bypasses. A held loop is audio in RAM and cannot be saved as part of a sound.
 
 ### Playing and recording
@@ -79,7 +90,7 @@ Clouds follows the board output. It can also run with the board bypassed. The bo
 
 ## Finding and saving sounds
 
-91429 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
+91430 has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 
@@ -89,7 +100,9 @@ Turn PRESETS to open BROWSE and move one position. No automatic audition occurs.
 4. Press SEL or SAVE to proceed. An occupied slot requires a further explicit confirmation. Removing an attached sequence has its own warning. Check the destination and old name before confirming. HOME abandons the write. A saved sound with a sequence does not replace the standalone sequence slot or clear its separate dirty indicator.
 5. Wait for verified readback. A protected storage message means that the firmware refused a write. Do not erase other firmware data to make room.
 
-**FX LOCK** preserves board power, program, X/Y, Orig/Fine, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Fine and Clouds switch off. Clouds knob positions remain live.
+**FX LOCK** preserves board power, program, X/Y, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Clouds switches off and its knob positions remain live.
+
+**Older sounds.** The stored board fields are unchanged. Earlier firmware stored power, program and X/Y without a quality choice. On 91430 a saved active board plays through Fine, so a sound previously played through Orig can sound different. A saved bypass remains bypassed. Loading a sound does not rewrite it.
 
 **SEQ LOCK** preserves the current pattern and playback configuration on sound recall. With the lock off, a stored companion can replace the pattern when stopped and released. Sequenced Motion is the only factory companion. An unlinked sound always leaves the sequence alone. During playback, an active external clock, sustain or held notes, recall changes the sound only and never queues a later surprise replacement. Manual sequence selection is independent of the lock and requires stopping and releasing first.
 

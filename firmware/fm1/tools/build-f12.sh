@@ -3,8 +3,8 @@
 # Local FM-1 diagnostics only. No flasher, network or installation.
 set -euo pipefail
 case "${1:-}" in
-    match|stage|bank) profile=$1 ;;
-    *) echo "Usage: bash tools/build-f12.sh match|stage|bank" >&2; exit 2 ;;
+    match|stage|bank|live) profile=$1 ;;
+    *) echo "Usage: bash tools/build-f12.sh match|stage|bank|live" >&2; exit 2 ;;
 esac
 mount=${FM_BUILD_MOUNT:?Set the dedicated build mount}
 mountpoint -q "$mount"

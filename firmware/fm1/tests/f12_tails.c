@@ -6,6 +6,7 @@
 #include "swara.c"
 #undef main
 #include <assert.h>
+#include "board_modes.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -17,7 +18,7 @@ int main(int argc,char **argv){
     assert(f);
     apply();instrument_boot();scan_library();
     pair.motion.fx=(FxPatch){FX_DUB,47,35,1};
-    fine_select=fine;
+    TEST_BOARD_MODE(fine);
     space=(CloudPatch){98,118,55,1};
     seq_lock=1;fx_lock=mode!=3;
     unsigned serial=pair.motion.recall,stereo=0;
@@ -25,7 +26,7 @@ int main(int argc,char **argv){
         if(i==8)play(53,110);
         if(i==88)stop(53);
         if(i==176){
-            assert(cloud_busy && fine_live==fine && fx.unit.program==FX_DUB);
+            assert(cloud_busy && TEST_FINE_ACTIVE==fine && fx.unit.program==FX_DUB);
             if(mode==1 || mode==3){
                 kind=0;browse[0]=FLO_BASS;page_to(LOAD);controls(1u<<BTN_SEL);
                 assert(status==5);

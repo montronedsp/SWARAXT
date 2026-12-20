@@ -5,6 +5,7 @@
 #include "swara.c"
 #undef main
 #include <assert.h>
+#include "board_modes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>
@@ -55,10 +56,15 @@ int main(int argc,char **argv){
     apply();scan_library();
     FILE *f=fopen(argv[1],"wb");assert(f);
     unsigned frames=0;
-    for(int classic=0;classic<2;classic++)for(int fine=0;fine<2;fine++){
+#if defined(SWARA_F12_LIVE) || defined(CHECK_FINE_ONLY)
+    const int first_mode=1;
+#else
+    const int first_mode=0;
+#endif
+    for(int classic=0;classic<2;classic++)for(int fine=first_mode;fine<2;fine++){
         for(int program=1;program<=FX_PITCH;program++){
             clear_all();factory_sound(0);
-            filter_patch.on=classic;fine_select=fine;
+            filter_patch.on=classic;TEST_BOARD_MODE(fine);
             pair.motion.fx=(FxPatch){program,48,42,1};
             int side=0;
             for(int j=0;j<160;j++){
@@ -74,7 +80,7 @@ int main(int argc,char **argv){
                 int32_t pcm[512]={0};
                 publish();app_audio(pcm,256);cloud_service();
                 assert(!cloud_trip && !filter_trip && cloud_posted==cloud_done);
-                if(j>4)assert(fx.unit.program==program && fine_live==fine);
+                if(j>4)assert(fx.unit.program==program && TEST_FINE_ACTIVE==fine);
                 if(space.on)assert(cloud_busy);
                 for(unsigned i=0;i<512;i+=2){
                     assert(abs(pcm[i])<32768 && abs(pcm[i+1])<32768);
@@ -92,5 +98,5 @@ int main(int argc,char **argv){
         }
     }
     assert(!fclose(f));
-    printf("PASS %u stereo frames, 64 active combinations, resonant sweeps, wet entry, bypass and stored tails\n",frames);
+    printf("PASS %u stereo frames, %d active combinations, resonant sweeps, wet entry, bypass and stored tails\n",frames,(2-first_mode)*2*FX_PITCH);
 }

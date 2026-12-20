@@ -1,6 +1,11 @@
 # SWARA XT for FM-1
 
-For the local F12 diagnostics, see the [performance and control guide](docs/F12-CONTROLS.md)
+In the local 91430 diagnostic, press ENV and turn SELECT to choose a fixed
+1×, 2×, 4× or 8× step for both envelopes. Power-up selects 4×. On the FX
+board K4 switches between Off and Fine. Active sounds saved on earlier
+builds now use Fine. Their stored program, X/Y and power remain intact.
+
+See the [performance and control guide](docs/F12-CONTROLS.md)
 and [MIDI program map](docs/F12-MIDI.md). Hardware qualification is pending.
 The notes below describe the earlier F10 baseline.
 
@@ -28,9 +33,10 @@ playback by default. Step mode remains available for keyboard modulation.
 With the retained F10 ROM inventory, pinned Linux JieLi toolchain and AC79 SDK,
 set the four environment variables FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN
 and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run
-`bash tools/build-f12.sh bank` for 91429. It uses Stage scheduling and builds
+`bash tools/build-f12.sh live` for 91430. It uses Stage scheduling and builds
 a 56-sound XT bank in the build directory from the unchanged ROM. See the MIDI
-map for the five renumbered Factory programs. The earlier `match` and `stage`
+map for the five renumbered Factory programs. The `bank` option builds 91429
+with the earlier envelope response and FX modes. The `match` and `stage`
 options reproduce 91427 and 91428 with the original 57 XT sounds. Each build
 uses a fresh directory, Classic profiling and the correlated trace.
 Installation requires separate owner approval.

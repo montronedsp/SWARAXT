@@ -4,6 +4,7 @@
 #include "filter_control.h"
 #undef main
 #include <assert.h>
+#include "board_modes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +36,7 @@ static void boot_controls(void){
     assert(browse[0]==12 && loaded_program==12 && !strcmp(boot.name.text,"FLO BASS"));
     assert(!memcmp(&boot,&programs[11].sound,sizeof boot) && !sound_dirty && !pattern_dirty);
     assert(!memcmp(&pair.motion.tone,&programs[11].tone,sizeof(Tone)));
-    assert(!pair.motion.fx.on && !space.on && !fine_select);
+    assert(!pair.motion.fx.on && !space.on && !TEST_FINE_SELECTED);
     // Keep the 430-block release regression on its original INIT patch.
     // The full Flo bass tail is tested separately in schedule_app.c.
     turn(ENC_PRESETS,FACTORY_COUNT-1);assert(browse[0]==0);press(BTN_SEL);

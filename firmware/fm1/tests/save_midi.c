@@ -3,6 +3,7 @@
 #include "swara.c"
 #undef main
 #include <assert.h>
+#include "board_modes.h"
 
 #define MQ 64u
 #define RING_PUBLISH() ((void)0)
@@ -107,17 +108,17 @@ static void storage(void){
     clock_set_sync(1);block();clock_set_sync(0);
     loop_status=LOOP_HELD;assert(save_reason()==SAVE_LOOP);loop_status=0;
     cloud_trip=1;assert(save_reason()==SAVE_LIMIT);cloud_trip=0;
-    space.on=1;fine_select=1;pair.motion.fx=(FxPatch){8,47,35,1};
+    space.on=1;TEST_BOARD_MODE(1);pair.motion.fx=(FxPatch){8,47,35,1};
     filter_patch.cut=172;play(53,99);
     for(int i=0;i<18;i++)block();
     stop(53);block();assert(cloud_busy && fx_busy);
     press(BTN_SAVE);assert(save_reason()==SAVE_TAIL && !save_pause);
     press(BTN_SEL);assert(save_pause && generation()==1 && !overwrite);
     block();assert(save_idle() && !cloud_busy && !fx_busy && !classic_running);
-    assert(!slots[current].pair.motion.fx.on && space.on && pair.motion.fx.on && fine_select);
+    assert(!slots[current].pair.motion.fx.on && space.on && pair.motion.fx.on && TEST_FINE_SELECTED);
     answer_no();assert(overwrite && generation()==1);
     press(BTN_SEL);assert(status==1 && generation()==2);
-    block();assert(classic_running && space.on && cloud_busy && fine_select);
+    block();assert(classic_running && space.on && cloud_busy && TEST_FINE_SELECTED);
     scan_library();
 #ifdef SWARA_F12
     SoundImage image;assert(read_entry(0,0,&image));
@@ -128,7 +129,13 @@ static void storage(void){
     assert(bank.fx[0].program==8 && bank.fx[0].on && bank.fx[0].x==47 && bank.fx[0].y==35);
 #endif
     page_to(LOAD);kind=0;browse[0]=SOUND_ROM;press(BTN_SEL);
-    assert(!space.on && !fine_select && filter_patch.on && pair.motion.fx.on);
+    assert(!space.on && filter_patch.on && pair.motion.fx.on);
+#ifdef SWARA_F12_LIVE
+    block();block();
+    assert(TEST_FINE_ACTIVE && fx.unit.program==FX_DUB && !cloud_busy);
+#else
+    assert(!TEST_FINE_SELECTED);
+#endif
     pair.motion.fx.on=0;clear_all();block();page_to(STEPS);press(BTN_SAVE);
     block();press(BTN_SEL);assert(status==1 && generation()==3);
     page_to(GLOBAL);press(BTN_SAVE);block();assert(kind==2);

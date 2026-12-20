@@ -64,13 +64,13 @@ static void program_tests(void){
     pattern_dirty=0;
     for(unsigned flags=0;flags<4;flags++){
         fx_lock=flags&1;seq_lock=(flags>>1)&1;
-        pattern.swing=44;fine_select=space.on=1;pair.motion.fx=(FxPatch){FX_DELAY,94,19,1};
+        pattern.swing=44;TEST_BOARD_MODE(1);space.on=1;pair.motion.fx=(FxPatch){FX_DELAY,94,19,1};
         start=pair.motion.recall;
         pc(0,0,33);drain(0);
-        assert(fine_select==fx_lock && space.on==fx_lock && pair.motion.fx.on==fx_lock);
+        assert(TEST_FINE_SELECTED==fx_lock && space.on==fx_lock && pair.motion.fx.on==fx_lock);
         assert(pair.motion.recall==start+!fx_lock && pattern.swing==(seq_lock?44:33));
     }
-    fx_lock=seq_lock=0;space.on=fine_select=0;pair.motion.fx.on=0;
+    fx_lock=seq_lock=0;space.on=pair.motion.fx.on=0;TEST_BOARD_MODE(0);
     cc(0,0,64,127);packet(0x90,54,94);packet(0x80,54,0);pc(1,0,1);drain(0);
     assert(mono.count==1 && midi_sustain && mono.patch.timbre==1 && pattern.swing==44);
     cc(0,0,64,0);drain(0);assert(!mono.count && !midi_sustain);

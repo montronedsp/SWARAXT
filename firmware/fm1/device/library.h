@@ -82,7 +82,9 @@ static void recall(const Sound *s){
     m->fx=(FxPatch)FX_INIT;
     ++m->recall;
 #ifdef SWARA_F09
+#ifndef SWARA_F12_LIVE
     fine_select=0;
+#endif
     space.on=0; // Recall returns to the saved dry mix. No bank format change.
 #endif
 #ifdef SWARA_F12

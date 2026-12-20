@@ -1,17 +1,23 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
- * One native-rate board after the VCA. Controls, tempo and sound identity
+ * One board after the VCA. Controls, tempo and sound identity
  * change together on a synthesis boundary. The foreground owns no delay RAM. */
 #pragma once
 #include "effects.h"
 #ifdef SWARA_F09
 #include "effects_fine.h"
+#ifndef SWARA_F12_LIVE
 // Live quality, outside the sound bank. Publish with the same snapshot
 // as all board parameters. Only the ISR may touch fine_bus and fine_live.
 static uint8_t fine_select,fine_slots[2],fine_request,fine_live;
+#endif
 static FxFine fine_bus;
 static void fine_begin(unsigned p){
+#ifdef SWARA_F12_LIVE
+    if(p)memset(&fine_bus,0,sizeof fine_bus);
+#else
     fine_live=p && fine_request;
     if(fine_live)memset(&fine_bus,0,sizeof fine_bus);
+#endif
 }
 #endif
 enum { FX_RAMP=120 };
@@ -30,7 +36,7 @@ static inline unsigned fx_choice(FxPatch p){return p.on?p.program:FX_OFF;}
 static void fx_restart(const ModPatch *m,int panic){
     unsigned p=fx_choice(m->fx);
     int hold=panic && fx.recall==m->recall && p==fx.unit.program;
-#ifdef SWARA_F09
+#if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
     if(fine_live!=fine_request)hold=0;
 #endif
     if(hold)fx_stop(&fx.unit);
@@ -58,7 +64,7 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
     // A recall clears transient audio even if it selects the same effect.
     if(!p && !fx.unit.program)fx.recall=m->recall;
     int change=fx.unit.program!=p || fx.recall!=m->recall;
-#ifdef SWARA_F09
+#if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
     if(p && fine_request!=fine_live)change=1;
 #endif
     if(change){
@@ -67,7 +73,9 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
         fx.step=-1;
     }else if(p){
         fx_configure(&fx.unit,v->fx1,v->fx2,m->fx_tempo);
-#ifdef SWARA_F09
+#ifdef SWARA_F12_LIVE
+        fine_configure(&fine_bus,&fx.unit);
+#elif defined(SWARA_F09)
         if(fine_live)fine_configure(&fine_bus,&fx.unit);
 #endif
     }
@@ -81,6 +89,12 @@ static void fx_boundary(const ModPatch *m,const SwVoice *v){
 }
 static inline int fx_native(int q23,int bypass){
     int n=bypass;
+#ifdef SWARA_F12_LIVE
+    // Only the gain handoff runs on this clock. Process the board once
+    // per output frame, after interpolation, with no board-wide requantizer.
+    (void)q23;
+    const int fine=fx.unit.program!=FX_OFF;
+#else
 #ifdef SWARA_F09
     // Fine audio follows voice interpolation. Keep the 120-tick changeover
     // on the control clock, applying the gain only once at hardware rate.
@@ -98,6 +112,7 @@ static inline int fx_native(int q23,int bypass){
 #endif
         if(!fx.armed)n=0;
     }
+#endif
     if(fx.step){
         fx.gain+=fx.step;
         if(!fx.gain){fx.reset_pending=1;fx.step=0;}
@@ -118,7 +133,9 @@ static __attribute__((noinline)) int fine_output(int n){
 #endif
 static inline int fx_output(int n){
     if(!fx.unit.program)return n;
-#ifdef SWARA_F09
+#ifdef SWARA_F12_LIVE
+    n=fine_output(n);
+#elif defined(SWARA_F09)
     if(fine_live)n=fine_output(n);
 #endif
     // After 44.1 kHz interpolation: x - mean. 1 - exp(-2pi*0.7/44100)

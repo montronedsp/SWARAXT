@@ -5,8 +5,8 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29}
-early=schedule in ('early','stage','bank')
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30}
+early=schedule in ('early','stage','bank','live')
 traced=early or schedule in ('trace','match')
 if schedule is not None:
     assert clouds and schedule in variants
@@ -43,8 +43,9 @@ if clouds:
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
-            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank'))
-            assert ('-DSWARA_F12_BANK=1' in row)==(schedule=='bank')
+            assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live'))
+            assert ('-DSWARA_F12_BANK=1' in row)==(schedule in ('bank','live'))
+            assert ('-DSWARA_F12_LIVE=1' in row)==(schedule=='live')
             assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
@@ -80,14 +81,22 @@ if song:
     print(f'PASS integer sequencer pulse, {pulse_frame} B frame, 74+32 B step latch, random read and control assignment')
     assert not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',seq)
 if fx:
-    expected.update(['fx_reset','fx_boundary','fx_native'])
-    boundary={'fx_reset','memcpy'}
-    kernels=[('fx_native',set()),('fx_boundary',boundary),('fx_reset',set())]
-    if clouds:
-        expected.update(['fine_begin','fine_output'])
-        boundary.add('fine_begin')
-        kernels.extend([('fine_begin',set()),('fine_output',set())])
+    if schedule=='live':
+        # The ramp and reset inline into the IRQ. Only Fine owns delay memory.
+        expected.update(['fx_boundary','fine_output'])
+        kernels=[('fx_boundary',{'memcpy'}),('fine_output',set())]
+        assert not re.search(r' (?:fx_native|fx_code|fx_dac|fine_select|fine_request|fine_slots|fine_live|envelope_turns)$',table,re.M)
+        assert re.search(r'\.data\s+0000005c fx$',table,re.M)
         assert re.search(r'\.bss\s+00000a10 fine_bus$',table,re.M)
+    else:
+        expected.update(['fx_reset','fx_boundary','fx_native'])
+        boundary={'fx_reset','memcpy'}
+        kernels=[('fx_native',set()),('fx_boundary',boundary),('fx_reset',set())]
+        if clouds:
+            expected.update(['fine_begin','fine_output'])
+            boundary.add('fine_begin')
+            kernels.extend([('fine_begin',set()),('fine_output',set())])
+            assert re.search(r'\.bss\s+00000a10 fine_bus$',table,re.M)
     for func,allowed in kernels:
         # Inspect the complete function extent, including branches after jump tables.
         match=re.search(r'^([0-9a-f]+) .* F .text\s+([0-9a-f]+) '+func+r'$',table,re.M)
@@ -98,7 +107,8 @@ if fx:
         assert body and not re.search(r'\b(?:fadd|fsub|fdiv|fmul|icall)\b',body)
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==allowed,func
     assert 'fx_fold' in table and 'fx_tap_delay_duration' in table and 'fx_pitch_ratio' in table
-    print('PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
+    print('PASS PI32v2 Fine-only FX, 92 B control state and no Orig delay' if schedule=='live' else
+          'PASS PI32v2 FX dispatch, integer DAC, resident board ROM and bounded direct calls')
 if clouds:
     expected.add('cloud_render')
     # Retain the F10 A/B guard inventory. All trial builds keep the three
@@ -154,9 +164,11 @@ if clouds:
         op=re.search(r'r\d+_r\d+ (\+?=) r\d+ \* r\d+ \(([su])\)',line)
         assert op and op.groups() in [("=", "u"),("+=", "s")],line
         pairs[name,op[2]]+=1
-    assert pairs=={('classic_step','s'):17,('fx_native','s'):9,('fine_output','s'):9,
+    inventory={('classic_step','s'):17,('fine_output','s'):9,
                    ('cloud_service','s'):23,('cloud_render','s'):2,
-                   ('fm1_alnk0_irq','s'):14,('fm1_alnk0_irq','u'):3},pairs
+                   ('fm1_alnk0_irq','s'):13 if schedule=='live' else 14,('fm1_alnk0_irq','u'):3}
+    if schedule!='live':inventory['fx_native','s']=9
+    assert pairs==inventory,pairs
     print('PASS native signed MAC and unsigned phase multiply inventory',dict(pairs))
 else:
     assert not re.search(wide,dis)

@@ -5,6 +5,7 @@ static void interrupt_worker(unsigned frame);
 #include "swara.c"
 #undef main
 #include <assert.h>
+#include "board_modes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,9 +88,9 @@ static void first_post(void){
     // stays live and no new work is published until K4 goes Off.
     factory_sound(0);filter_patch.on=1;
     pair.motion.fx=(FxPatch){FX_DUB,47,35,1};
-    fine_select=1;
+    TEST_BOARD_MODE(1);
     for(int i=0;i<4;i++)render();
-    assert(fine_live && fx.unit.program==FX_DUB && !cloud_busy);
+    assert(TEST_FINE_ACTIVE && fx.unit.program==FX_DUB && !cloud_busy);
     play(53,110);
     for(int i=0;i<16;i++)render();
     assert(render()>100);
@@ -222,7 +223,7 @@ static void resonance(void){
     puts("PASS N53 Classic cutoff sweep with all 64 resonance values, max decay, stereo wet activity, mid-tail late return fade");
 }
 static void stress(int fine){
-    fine_select=fine;
+    TEST_BOARD_MODE(fine);
     filter_patch.on=1;
     space=(CloudPatch){127,127,0,1};
     for(int i=1;i<=16;i++){
@@ -236,7 +237,7 @@ static void stress(int fine){
             render();
             for(int k=0;k<256;k++)side|=samples[k*2]-samples[k*2+1];
         }
-        assert(fx.unit.program==i && side && fine_live==fine);
+        assert(fx.unit.program==i && side && TEST_FINE_ACTIVE==fine);
     }
     press(BTN_PLAY);
     for(int j=0;j<1024;j++){
@@ -246,7 +247,11 @@ static void stress(int fine){
         midi_mod=j&127;render();
     }
     press(BTN_PLAY);
-    clear_all();space.on=0;fine_select=0;render();
+    clear_all();space.on=0;
+#ifndef SWARA_F12_LIVE
+    TEST_BOARD_MODE(0);
+#endif
+    render();
     assert(!cloud_busy && !host_blob[0][0] && !host_blob[1][0]);
     puts("PASS Classic, all sixteen live effects, 1024 rapid edits, transport, arp and MIDI modulation");
 }
@@ -256,15 +261,24 @@ static void board_panel(void){
     turn(ENC_KNOB1,FX_LOOP-pair.motion.fx.program);
     turn(ENC_KNOB3,-127);
     const char *names[4],*values[4];char buf[4][6];
+#ifdef SWARA_F12_LIVE
+    const char *modes[]={"Off","Fine","Fine"};
+#else
     const char *modes[]={"Off","Orig","Fine"};
+#endif
     for(int i=0;i<3;i++){
         turn(ENC_KNOB4,i?1:-127);fx_strip(names,values,buf);
         assert(!strcmp(values[3],modes[i]) && text_w(&FONT_S,values[3])<=58);
-        assert(pair.motion.fx.on==(i!=0) && fine_select==(i==2));
+        assert(pair.motion.fx.on==(i!=0));
+#ifndef SWARA_F12_LIVE
+        assert(TEST_FINE_SELECTED==(i==2));
+#endif
         render();render();
-        assert(fine_live==fine_select && !cloud_busy);
+        assert(TEST_FINE_ACTIVE==TEST_FINE_SELECTED && !cloud_busy);
     }
+#ifndef SWARA_F12_LIVE
     assert(text_w(&FONT_S,"K4 Off / Orig / Fine")<=240);
+#endif
     assert(text_w(&FONT_S,"44.1k / SELECT Rev")<=240);
     assert(text_w(&FONT_S,"K4 Fine / SELECT Rev")<=240);
     play(53,110);
@@ -273,20 +287,24 @@ static void board_panel(void){
     int peak=0;
     for(int i=0;i<100;i++)peak|=render();
     assert(peak>100 && loop_status==LOOP_PLAYING && !save_idle());
-    clear_all();assert(!render() && fx.unit.hold && fine_live);
+    clear_all();assert(!render() && fx.unit.hold && TEST_FINE_ACTIVE);
     assert(!render() && loop_status==LOOP_HELD);
     pair.motion.fx.y=47;
     peak=0;for(int i=0;i<80;i++)peak|=render();
     assert(peak>100 && !fx.unit.hold);
     turn(ENC_KNOB4,-1);render();render();
-    assert(!fine_live && loop_status==LOOP_EMPTY && !fx.unit.recorded);
+#ifdef SWARA_F12_LIVE
+    assert(!pair.motion.fx.on && !fx.unit.program && loop_status==LOOP_NONE && !fx.unit.recorded);
+#else
+    assert(!TEST_FINE_ACTIVE && loop_status==LOOP_EMPTY && !fx.unit.recorded);
+#endif
     turn(ENC_KNOB4,1);render();render();
-    assert(fine_live && !fx.unit.recorded);
-    // A prior input sample must never leak across the Fine to Orig handoff.
+    assert(TEST_FINE_ACTIVE && !fx.unit.recorded);
+    // A prior input sample must never leak across the Fine handoff.
     fx.step=-1;fx.gain=1;
     assert(fx_native(7000000,6835)==0 && !fx.gain && fx.reset_pending);
     clear_all();factory_sound(0);render();
-    assert(!fine_select && !fine_live && !space.on && !pair.motion.fx.on);
+    assert(!TEST_FINE_SELECTED && !TEST_FINE_ACTIVE && !space.on && !pair.motion.fx.on);
     puts("PASS Fine panel, no stored format change, live loop hold/resume, handoff silence and clean recall");
 }
 static void demo(FILE *f,unsigned program,int wet,int board_mode){
@@ -298,7 +316,7 @@ static void demo(FILE *f,unsigned program,int wet,int board_mode){
         unsigned effect=program==10?FX_DUB:program==3?FX_COMB_PLUS:program==5?FX_PITCH:
                         program==4?FX_RING:program==6?FX_FB:FX_16;
         pair.motion.fx=(FxPatch){effect,47,38,1};
-        fine_select=board_mode==2;
+        TEST_BOARD_MODE(board_mode==2);
     }
     int note=0,peak=0,side=0;
     const int bass[]={36,48,43,51,36,36,55,43,36,48,43,60,36,51,43,48};
@@ -312,7 +330,7 @@ static void demo(FILE *f,unsigned program,int wet,int board_mode){
             if(k%40==((k/40)%3?13:27))stop(note);
         }
         int a=render();if(a>peak)peak=a;
-        if(j>=3 && board_mode)assert(fx.unit.program && fine_live==(board_mode==2));
+        if(j>=3 && board_mode)assert(fx.unit.program && TEST_FINE_ACTIVE==(board_mode==2));
         int16_t block[512];
         for(int i=0;i<512;i+=2){
             side|=samples[i]-samples[i+1];
@@ -325,7 +343,13 @@ static void demo(FILE *f,unsigned program,int wet,int board_mode){
 }
 int main(int argc,char **argv){
     apply();scan_library();
-    if(argc==1){panel();guards();first_post();scheduling();resonance();stress(0);stress(1);board_panel();return 0;}
+    if(argc==1){
+        panel();guards();first_post();scheduling();resonance();
+#ifndef SWARA_F12_LIVE
+        stress(0);
+#endif
+        stress(1);board_panel();return 0;
+    }
     assert(argc==4 || argc==5);
     FILE *f=fopen(argv[3],"wb");assert(f);
     demo(f,atoi(argv[1]),atoi(argv[2]),argc==5?atoi(argv[4]):0);

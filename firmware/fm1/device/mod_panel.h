@@ -157,6 +157,18 @@ static void motion_title(int p){
     }
 }
 static void motion_help(int p){
+#ifdef SWARA_F12_LIVE
+    if(p==ENV1 || p==ENV2){
+        static const char *const speeds[]={"1x","2x","4x","8x"};
+        cv_text(8,16,&FONT_S,"SELECT SPEED",AMBER);
+        for(unsigned i=0;i<4;i++){
+            int x=114+30*i;
+            if(i==envelope_speed)cv_rect(x,11,26,26,AMBER);
+            center(x,16,26,&FONT_S,speeds[i],i==envelope_speed?INK:C_WHITE);
+        }
+        return;
+    }
+#endif
 #ifdef SWARA_SCHED_TRACE
     if(p==TIMING && trace_page){trace_rows(1);return;}
 #endif

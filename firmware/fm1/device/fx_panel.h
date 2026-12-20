@@ -29,7 +29,7 @@ static void fx_edit(const int *d){
     p->x=vary(p->x,d[1],127);
     if(p->program==FX_LOOP && d[2])p->y=d[2]>0?63:0;
     else p->y=vary(p->y,d[2],63);
-#ifdef SWARA_F09
+#if defined(SWARA_F09) && !defined(SWARA_F12_LIVE)
     if(d[3]){
         int mode=vary(p->on+fine_select,d[3],2);
         fine_select=mode==2;
@@ -45,7 +45,9 @@ static void fx_strip(const char **labels,const char **v,char buf[4][6]){
     labels[0]="PROG";labels[1]=l->one;labels[2]=l->two;labels[3]="FX";
     number(buf[0],p.program);number(buf[1],p.x);number(buf[2],p.y);
     v[0]=buf[0];v[1]=buf[1];v[2]=buf[2];v[3]=p.on?"On":"Off";
-#ifdef SWARA_F09
+#ifdef SWARA_F12_LIVE
+    if(p.on)v[3]="Fine";
+#elif defined(SWARA_F09)
     if(p.on)v[3]=fine_select?"Fine":"Orig";
 #endif
     if(p.program==FX_LOOP){
@@ -69,7 +71,9 @@ static void fx_help(void){
     FxPatch p=pair.motion.fx;
     const char *hint=!p.on?"Bypass  /  K4 On":p.program==FX_LOOP?"Loop in RAM":
         p.program>=FX_16 && p.program<=FX_3_16?"Tempo sync":"Matrix  FX1 / FX2";
-#ifdef SWARA_F09
+#ifdef SWARA_F12_LIVE
+    if(p.program!=FX_LOOP || !p.on)hint=p.on?"44.1k / SELECT Rev":"K4 Fine / SELECT Rev";
+#elif defined(SWARA_F09)
     if(!p.on)hint="K4 Off / Orig / Fine";
     else if(p.program!=FX_LOOP)hint=fine_select?"44.1k / SELECT Rev":"K4 Fine / SELECT Rev";
 #endif
