@@ -1,0 +1,98 @@
+# SWARA XT FM-1 · F12 performance guide
+
+This guide covers the local 91427 and 91428 diagnostics. No hardware installation, flash write or release has been approved. The two builds have the same musical controls.
+
+## Get playing
+
+Flo Bass opens in Classic. PLAY starts the melody without a held key. From HOME, turn ALGORITHM one click left for MIXER or one click right for OSC 1. The next clockwise click from OSC 1 opens OSC 2. On MIXER, press SEL to reach trim, tracking, sub shape and the source mask. SEL returns to MIXER.
+
+**SELECT** is a rotary encoder. **SEL** is a separate push button. Turn ALGORITHM in either direction to step around the current page family, or tap the family button repeatedly to move forward. EDIT, LFO and SEQ remember the page. Entering ENV always starts at AMP ENV. Entering GLO starts at Performance. FX always opens the board.
+
+MASTER controls output volume. OCT – and OCT + change keyboard octave from −2 to +2. Held keys retain their original release pitch. HOME cancels a dialog. It does not undo a sound edit. An asterisk marks changes in RAM. The 27 keys use monophonic note priority except during explicit step selection. USB notes from the keyboard use the chosen channel, or channel 1 in Omni.
+
+## The four knobs
+
+Read columns left to right as K1 through K4. A dash means no assignment. SELECT and SEL have separate columns. PLAY toggles transport throughout the instrument. REC and SAVE act on the current context as described below.
+
+| Page | K1 | K2 | K3 | K4 | SELECT | SEL |
+|---|---|---|---|---|---|---|
+| HOME | Cutoff Hz | Resonance | Filter envelope depth | LFO 2 depth | Tempo | — |
+| EDIT · MIXER | Operator | Balance | Sub level | Noise | Pre-filter trim | Detail |
+| OSC 1 | Shape | Timbre | Semitones or FM ratio | Balance | Balance | — |
+| OSC 2 | Shape | Timbre | Semitones or FM ratio | Fine detune | Balance | — |
+| FILTER | Cutoff | Resonance | Filter envelope depth | LFO 2 depth | — | — |
+| DETAIL | Trim dB | Key tracking | Sub shape | Source mask | — | Mixer |
+| MATRIX | Route 1–12 | From | To | Signed amount | Route | — |
+| ENV · AMP ENV | Attack | Decay | Sustain | Release | — | — |
+| FILTER ENV | Attack | Decay | Sustain | Release | — | — |
+| LFO 1 / 2 | Wave | Rate or beat | Attack | Mode | — | — |
+| TIMING | LFO 1 sync | Division 1 | LFO 2 sync | Division 2 | — | Diagnostic detail |
+| FX · Board | Program | X | Y | Off / Orig / Fine | Right to Clouds | — |
+| Clouds | Mix | Decay | Damp | Off / On | Left to Board | — |
+| ARP | Direction | Octaves | Rhythm | Division | — | Toggle arpeggiator |
+| SEQ · STEPS | Note, CV or degree | Rest / Note / Tie | Velocity | Value | Step | Toggle step selection |
+| CLOCK | Tempo | Length | Division | Swing | — | — |
+| PLAY MODE | Step / Arp / Seq | Gate | Rotation | Groove | — | Undo / redo |
+| RANDOM | Lane | Low | High | Undo / redo | Lane | Randomize |
+| PITCH | Representation | Tuning | Step | Coarse pitch | Step | — |
+| ROUTING | Auto / Int | — | USB sequence out | Free / Note / Jam | — | — |
+| GLO · Performance | Dry / Classic | FX lock | Seq lock | — | — | — |
+| MIDI | Receive channel | PC on/off | Default bank | USB sequence out | — | — |
+| CLOCK | Auto / Int | Tempo | Click | — | — | — |
+| SYSTEM | — | — | — | — | Turn to TIMING | Panic and stop |
+| BROWSE | Sound / Seq | Position | Sound group | Jump | Position | Load or confirm discard |
+| SAVE | Type | Destination | Letter position | Character | Destination | Continue / confirm |
+| SAVE WITH SEQUENCE? | Left No / right Yes | — | — | — | Left No / right Yes | Continue / confirm |
+
+### Sound design
+
+Both oscillators retain 35 shape positions including Off, analog, CZ, linear FM, table and digital voices. K3 spans ±48 semitones, or the 25 original FM ratios. Selecting another shape preserves the old pitch until K3 moves. The User Wave position uses the ROM seed.
+
+MIXER shows the full operator name. K1 steps through Sum, Hard Sync, Ring Mod, XOR, Fuzz, Crush 4, Crush 8, Fold, Bit Mask, Duo, Ping Pong 2, Ping Pong 4, Ping Pong 8 and Source Mask. The mask controls OSC 1, OSC 2, sub and noise with weights 2, 1, 4 and 8. The active sequence can supply the mask through VALUE. Trim spans −18 to 0 dB. Sub shape includes square, triangle or pulse one or two octaves down and Click, Glitch, Blow, Metal or Pop.
+
+AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Destination suffix 1 still means the filter envelope and suffix 2 means amplitude. Turning slowly gives one 0–127 step per detent. A quick sustained turn accelerates from the third single detent. The first opposite detent is precise again. Changing pages clears the speed history.
+
+Choose a matrix slot, then source, destination and depth from −63 to +63. Unsupported CV routes imported at zero depth remain inactive. Turn K2 to choose a supported source. Slot 12 is scaled by the modulation wheel. LFO modes are Free, Key, Loop and Once. TIMING also contains real sound controls. Avoid turning K1–4 while reading diagnostics.
+
+| Board program | K2 | K3 |
+|---|---|---|
+| Distortion | Fold | Fuzz |
+| Crush | Rate | Bits |
+| Comb + / − | Time | Feedback |
+| Ring Mod | Frequency | Mix |
+| Delay, Delay FB, Delay Dub and both Crush Delay variants | Time | Amount |
+| Delay 1/16, 1/12, 1/8, 3/16 | Feedback | Amount |
+| Looper | Time or replay pitch | Record / replay |
+| Pitch | Pitch | Mix |
+
+Clouds follows the board output. It can also run with the board bypassed. The board and reverb have independent bypasses. A held loop is audio in RAM and cannot be saved as part of a sound.
+
+### Playing and recording
+
+- Step mode supplies modulation while you play. Seq plays the melody. Arp uses held notes. Free runs the pattern as programmed. Note starts from a key and stops on release. Jam keeps running after release. C4 is the transpose reference.
+- On STEPS, SEL changes the keyboard from notes to step selection. The sixteen white keys select steps. SEL exits. REC on STEPS enters notes one step at a time. REC on the sequence CLOCK page arms live entry. Press PLAY and play along. Leaving the page disarms recording. From elsewhere the first REC opens STEPS.
+- Pitch modes are Legacy MIDI, Linear CV, Scale degree and Quantized CV. STEPS gives fine CV edits. PITCH gives coarse edits. Tie holds the gate into the next step. There is no separate per-step glide control in this FM-1 engine.
+- K4 on ROUTING changes key behavior. The output switch here and in GLOBAL MIDI is the same switch. USB sequence notes are active in Seq with Legacy or Quantized pitch. In other modes the switch can be armed without transmitting sequence notes.
+- Auto accepts external clock. Start and Continue restart from the top. Stop releases the transport. Clock pulses alone can set tempo. One port owns external transport at a time. Int ignores external realtime commands. A locked tempo cannot be edited.
+
+## Finding and saving sounds
+
+Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
+
+1. SAVE starts on Sound from sound pages, Seq from sequence or arp pages and Setup from GLOBAL. K1 can change the type. K2 or SELECT chooses the destination. Turn PRESETS to seek an empty, unprotected slot forward or backward. K3 selects one of ten character positions and K4 changes the letter.
+2. Stop the transport and external clock. Release notes and the pedal. Bypass an active looper. Allow the sound to settle. Follow the displayed reason if SAVE pauses to silence a tail. This pause does not change the stored patch. HOME cancels.
+3. For Sound, press SAVE or SEL to reach **SAVE WITH SEQUENCE?**. Choose explicitly with K1 or SELECT. Left means NO, right means YES. Repeated presses without a choice cannot write a sound. YES embeds an independent copy. NO removes any prior attachment when the replacement is confirmed.
+4. Press SEL or SAVE to proceed. An occupied slot requires a further explicit confirmation. Removing an attached sequence has its own warning. Check the destination and old name before confirming. HOME abandons the write. A saved sound with a sequence does not replace the standalone sequence slot or clear its separate dirty indicator.
+5. Wait for verified readback. A protected storage message means that the firmware refused a write. Do not erase other firmware data to make room.
+
+**FX LOCK** preserves board power, program, X/Y, Orig/Fine, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Fine and Clouds switch off. Clouds knob positions remain live.
+
+**SEQ LOCK** preserves the current pattern and playback configuration on sound recall. With the lock off, a stored companion can replace the pattern when stopped and released. Sequenced Motion is the only factory companion. An unlinked sound always leaves the sequence alone. During playback, an active external clock, sustain or held notes, recall changes the sound only and never queues a later surprise replacement. Manual sequence selection is independent of the lock and requires stopping and releasing first.
+
+Power-on defaults are Classic, FX LOCK off, SEQ LOCK on, PC off, default User and USB sequence out off. These controls are session settings. Setup stores octave, receive channel, clock preference, tempo and click. Sound recall keeps the current filter mode. An attached sequence can restore tempo when admitted but cannot take ownership of an external clock.
+
+## MIDI and recovery
+
+See [the MIDI program table](F12-MIDI.md). The USB and TRS inputs share the receive channel setting. Other supported messages include notes, pitch bend, channel pressure, modulation wheel, volume, sustain, CC2, CC4, CC16, CC17, All Sound Off and All Notes Off.
+
+For a wet warning, open FX, turn SELECT right and turn K4 off. For a load trip, stop transport and release notes and sustain. Open GLO from HOME and turn K1 left to Dry. If already Dry, bypass the board with FX K4. For panic, enter GLO from HOME, turn ALGORITHM one click left to SYSTEM and press SEL. Recovery and Download Mode remain unchanged. Preserve your original backup and known working firmware.

@@ -1,5 +1,9 @@
 # SWARA XT for FM-1
 
+For the local F12 diagnostics, see the [performance and control guide](docs/F12-CONTROLS.md)
+and [MIDI program map](docs/F12-MIDI.md). Hardware qualification is pending.
+The notes below describe the earlier F10 baseline.
+
 Experimental firmware source for the M-VAVE FM-1 based on SWARA XT 1.4.2.
 F10 includes the dual oscillator engine, Classic IR3109 filter, modulation
 matrix, preset library, arpeggiator and sequencer, plus sixteen board effects
@@ -18,6 +22,16 @@ Clock alone supplies tempo. Int ignores external realtime commands.
 Factory browse order begins with the original Shruthi programs,
 then Extra, MontroneDSP, INIT, FM-1 and user slots. PLAY starts melodic sequence
 playback by default. Step mode remains available for keyboard modulation.
+
+## F12 local build
+
+With the retained F10 ROM inventory, pinned Linux JieLi toolchain and AC79 SDK,
+set the four environment variables FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN
+and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. From this directory use
+`bash tools/build-f12.sh match` for 91427 or `bash tools/build-f12.sh stage`
+for 91428. Each invocation creates a fresh directory on the build volume.
+Both configurations retain Classic profiling and the correlated trace.
+Do not install either package without separate owner approval.
 
 ## Development
 

@@ -102,3 +102,7 @@ credentials/
 backups/
 screenshots/
 Screenshots/
+
+# Local F12 source documentation only. Keep captures and firmware ignored.
+!/docs/F12-CONTROLS.md
+!/docs/F12-MIDI.md
