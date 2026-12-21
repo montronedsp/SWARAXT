@@ -24,7 +24,7 @@ validate_package_identity() {
             return 1
         }
     done
-    for decoration in pcb_trace_separator greek_key_1turn greek_key_4turns roman_plait roman_intertwined roman_guilloche roman_interlace roman_wicker roman_meander roman_key_border; do
+    for decoration in pcb_trace square spiral plaits; do
         [[ -f "$stage/Skin Examples/Decorations/$decoration.svg" ]] || return 1
     done
     for notice in SOURCE.txt LICENSE.txt COPYRIGHT.txt THIRD_PARTY_NOTICES.txt PANEL_ARTWORK_ATTRIBUTION.txt PANEL_ARTWORK_LICENSE.txt FONT_OFL-1.1.txt; do

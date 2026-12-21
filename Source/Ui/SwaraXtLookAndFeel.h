@@ -17,7 +17,7 @@ class SwaraXtLookAndFeel : public juce::LookAndFeel_V4 {
     void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics&,
                                   const juce::Path&, juce::Image&) override;
     juce::Font regularFont(float height) const;
-    juce::Font font(TextRole role) const { return typography_.font(role); }
+    juce::Font font(TextRole role) const { return typography_->font(role); }
 
     void drawRotarySlider(juce::Graphics& g,
                           int x,
@@ -73,7 +73,7 @@ class SwaraXtLookAndFeel : public juce::LookAndFeel_V4 {
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
 
  private:
-    Typography typography_;
+    juce::SharedResourcePointer<Typography> typography_;
 };
 
 }  // namespace swaraxt::ui

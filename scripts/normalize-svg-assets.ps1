@@ -12,9 +12,7 @@ $assets = @{
     '04_svara_devanagari_mark.svg' = 'svara_mark.svg'
     '05_hybrid_monosynth_tagline.svg' = 'tagline.svg'
     'swara_xt_svg_graphics_library\01_separators\01_original_mutable_braid_single.svg' = 'braid.svg'
-    'swara_xt_svg_graphics_library\04_frames_ornaments\01_jam_mandala_original.svg' = 'jam_ornament.svg'
     'swara_xt_svg_graphics_library\04_frames_ornaments\02_visualizer_frame_with_corner_brackets.svg' = 'visualizer_frame.svg'
-    'swara_xt_svg_graphics_library\04_frames_ornaments\04_mod_matrix_frame_and_rules.svg' = 'mod_matrix_frame.svg'
 }
 
 New-Item -ItemType Directory -Path $DestinationRoot -Force | Out-Null
@@ -215,8 +213,6 @@ function Write-NeonVariant([string] $InputName, [string] $OutputName,
 }
 
 Write-NeonVariant 'braid.svg' 'neon_braid.svg' @{ '#e7ca83'='#318fdf'; '#8e6b29'='#318fdf' }
-Write-NeonVariant 'jam_ornament.svg' 'neon_jam_ornament.svg' @{ '#e7ca83'='#318fdf'; '#8e6b29'='#00c9ff' }
-Write-NeonVariant 'mod_matrix_frame.svg' 'neon_mod_matrix_frame.svg' @{ '#e7ca83'='#8d54ff'; '#8e6b29'='#00c9ff' }
 Write-NeonVariant 'visualizer_frame.svg' 'neon_visualizer_frame.svg' @{ '#e7ca83'='#8d54ff'; '#8e6b29'='#00c9ff' }
 
 Write-Utf8 (Join-Path $NeonDestinationRoot 'neon_backdrop.svg') @'

@@ -105,7 +105,7 @@ if (Get-ChildItem -LiteralPath $stageRoot -Recurse -Force | Where-Object { $_.Na
 foreach ($required in @("VST3/Swara XT.vst3", "Standalone/Swara XT.exe", "SOURCE.txt", "LICENSE.txt", "COPYRIGHT.txt", "THIRD_PARTY_NOTICES.txt", "Documentation/PANEL_ARTWORK_ATTRIBUTION.txt", "Documentation/CC-BY-SA-3.0.txt", "Documentation/FONT_OFL-1.1.txt", "Skin Examples/ATTRIBUTION.md", "Skin Examples/CC-BY-SA-3.0.txt")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageRoot $required))) { throw "Missing staged content: $required" }
 }
-foreach ($decoration in @("pcb_trace_separator", "greek_key_1turn", "greek_key_4turns", "roman_plait", "roman_intertwined", "roman_guilloche", "roman_interlace", "roman_wicker", "roman_meander", "roman_key_border")) {
+foreach ($decoration in @("pcb_trace", "square", "spiral", "plaits")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageRoot "Skin Examples/Decorations/$decoration.svg"))) { throw "Missing decoration: $decoration" }
 }
 

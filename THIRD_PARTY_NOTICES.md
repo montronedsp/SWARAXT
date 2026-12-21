@@ -58,12 +58,12 @@ notice requirements:
 The complete pinned source and notice inventory is authoritative; this table
 is not a replacement for bundled copyright/license files.
 
-## Adriatica Next 1.0
+## Adriatica Next 2P Fit
 
-- Files: `resources/Fonts/AdriaticaNext-Medium.ttf` and
-  `resources/Fonts/AdriaticaNext-CondensedBold.ttf`
-- Families/styles: Adriatica Next Medium; Adriatica Next Condensed Bold
-- Version: 1.000
+- Files: `resources/Fonts/AdriaticaNext2Fit-Medium.ttf` and
+  `resources/Fonts/AdriaticaNext2Fit-CondensedBold.ttf`
+- Families/styles: Adriatica Next 2P Fit Medium and Adriatica Next 2P Fit Condensed Bold
+- Version: 2.001 (letterfit)
 - Copyright: MontroneDSP (2026), with portions derived from Fira Sans,
   The Mozilla Foundation and Telefonica S.A. (2012--2015)
 - License: SIL Open Font License 1.1, included at `resources/Fonts/OFL-1.1.txt`

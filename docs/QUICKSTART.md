@@ -274,9 +274,7 @@ CPU/quality trade-off, and **MIDI Channel**):
 - **Skin** — **Pastel**, **Midnight Gold**, **Neon Cobalt**, **Jungle**,
   **Rossocorsa**
 - **GUI Size** — **Small**, **Medium**, **Large**
-- **Decoration** — **Legacy**, **PCB Trace**, **Square**, **Eurocrack**,
-  **Plait**, **Intertwined**, **Guilloche**, **Interlace**, **Wicker**,
-  **Meander**, **Key Border**, **Banner**, **Acanthus**, **Lion**
+- **Decoration** — **Braid**, **PCB Trace**, **Square**, **Spiral**, **Plaits**
 - **Manufacturer Mark** — **MontroneDSP Wordmark** or **Stones**
 
 ## A few useful starting points

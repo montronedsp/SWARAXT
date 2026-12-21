@@ -476,8 +476,7 @@ void testRendererButton()
     auto processor = std::make_unique<SwaraXtAudioProcessor>(avrlib_hd::SynthesisRenderer::hd);
     SwaraXtAudioProcessorEditor editor(*processor);
     auto& preset = editor.presetSelectorForTests();
-    auto* hd = dynamic_cast<juce::TextButton*>(
-        editor.mainPanelForTests().oscillatorForTests(0).findChildWithID(swaraxt::IDs::synthesisHd));
+    auto* hd = &editor.mainPanelForTests().synthesisButtonForTests();
     expect(hd != nullptr && hd->getToggleState(), "new editor shows HD selected");
     if (hd == nullptr) return;
 
@@ -494,14 +493,16 @@ void testRendererButton()
                    "the HD button is within the editor and clear of the preset selector");
             const auto active = hd->createComponentSnapshot(hd->getLocalBounds());
             hd->setToggleState(false, juce::sendNotificationSync);
-            expect(swaraxt::getParameterValue(processor->getApvts(), swaraxt::IDs::synthesisHd) == 0.0f,
+            expect(hd->getButtonText() == "ORIGINAL"
+                   && swaraxt::getParameterValue(processor->getApvts(), swaraxt::IDs::synthesisHd) == 0.0f,
                    "the HD control writes the renderer parameter");
             const auto inactive = hd->createComponentSnapshot(hd->getLocalBounds());
             expect(active.isValid() && inactive.isValid()
                        && active.getPixelAt(16, 5) != inactive.getPixelAt(16, 5),
                    "both renderer states paint distinctly with the active skin");
             processor->getApvts().getParameter(swaraxt::IDs::synthesisHd)->setValueNotifyingHost(1.0f);
-            expect(hd->getToggleState(), "parameter changes update the HD control");
+            expect(hd->getToggleState() && hd->getButtonText() == "HD",
+                   "parameter changes update the Global engine selector");
         }
     }
 }
@@ -752,7 +753,16 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
                swaraxt::ui::ManufacturerMark::stone)) == "Stones", "manufacturer display name");
     expect(juce::String(swaraxt::ui::ManufacturerMarkDefinition::stableId(
                swaraxt::ui::ManufacturerMark::stone)) == "stone", "manufacturer stable ID unchanged");
-    for (const auto decoration : swaraxt::ui::DecorationRegistry::all)
+    using swaraxt::ui::DecorationId;
+    using swaraxt::ui::DecorationRegistry;
+    expect(DecorationRegistry::all.size() == 5
+           && DecorationRegistry::fromStableId("greek_key_1turn") == DecorationId::square
+           && DecorationRegistry::fromStableId("greek_key_4turns") == DecorationId::spiral
+           && DecorationRegistry::fromStableId("roman_plait") == DecorationId::plaits
+           && DecorationRegistry::fromStableId("roman_wicker") == DecorationId::braid
+           && DecorationRegistry::fromStableId("unknown") == DecorationId::braid,
+           "five decorations retain saved choices and default to the skin braid");
+    for (const auto decoration : DecorationRegistry::all)
     {
         swaraxt::ui::UiPreferences::save(savedSkin, decoration, savedSize);
         expect(swaraxt::ui::UiPreferences::loadDecoration() == decoration,
@@ -763,7 +773,7 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
                                swaraxt::ui::SkinId::rossocorsa})
         {
             swaraxt::ui::DecorationAssetCache assets(decoration, swaraxt::ui::SkinRegistry::get(skin).palette);
-            expect(decoration == swaraxt::ui::DecorationId::legacy
+            expect(decoration == swaraxt::ui::DecorationId::braid
                        ? assets.get() == nullptr
                        : assets.get() != nullptr && !assets.get()->getDrawableBounds().isEmpty(),
                    "decoration vector loads with every skin");
@@ -772,7 +782,7 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
     }
     swaraxt::ui::UiPreferences::save(savedSkin, savedDecoration, savedSize);
 
-    editor.setDecorationForTests(swaraxt::ui::DecorationId::legacy);
+    editor.setDecorationForTests(swaraxt::ui::DecorationId::braid);
     editor.setSkinForTests(swaraxt::ui::SkinId::pastel);
     const auto pastelComboText = swaraxt::ui::Palette::skin().comboText;
     expect(pastelComboText == juce::Colour(0xfff7e8bd),

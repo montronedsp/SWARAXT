@@ -39,6 +39,7 @@ class MainPanel : public juce::Component {
     DualSvfPanel& dualSvfPanelForTests() noexcept { return *dualSvfView_; }
     SeqPanel& sequencerForTests() noexcept { return *sequencerView_; }
     juce::ComboBox& filterModelForTests() noexcept { return filterModel_; }
+    juce::TextButton& synthesisButtonForTests() noexcept { return synthesisButton_; }
     SvfSegments& filterQualityForTests() noexcept { return filterQuality_; }
     const juce::Label& filterQualityLabelForTests() const noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
@@ -177,7 +178,7 @@ class MainPanel : public juce::Component {
     SwaraXtModulePanel lfoModule_ { "LFO 1", "LFO 2", 136 };
     SwaraXtModulePanel perfModule_ { "GLOBAL" };
 
-    OscillatorPanel osc1_ { "OSC 1", false, true };
+    OscillatorPanel osc1_ { "OSC 1", false };
     OscillatorPanel osc2_ { "OSC 2", true };
 
     EnvelopeTrace env1Trace_;
@@ -187,6 +188,9 @@ class MainPanel : public juce::Component {
     juce::TextButton seqViewButton_ { "SEQ/ARP" };
     juce::TextButton boardViewButton_ { "FX" };
     juce::ComboBox filterModel_;
+    juce::Label synthesisLabel_;
+    juce::TextButton synthesisButton_ { "ORIGINAL" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     juce::Label filterQualityLabel_;
     SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" } };
     juce::TextButton dualSvfViewButton_ { "DUAL..." };

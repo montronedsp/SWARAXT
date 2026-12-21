@@ -13,7 +13,7 @@
 namespace swaraxt::ui {
 
 enum class SkinId { midnightGold, neonCobalt, pastel, jungle, rossocorsa };
-enum class DecorationId { legacy, pcbTrace, greekKey1Turn, greekKey4Turns, romanPlait, romanIntertwined, romanGuilloche, romanInterlace, romanWicker, romanMeander, romanKeyBorder };
+enum class DecorationId { braid, pcbTrace, square, spiral, plaits };
 enum class ManufacturerMark { montroneDspWordmark, stone };
 struct ManufacturerMarkDefinition {
     static constexpr ManufacturerMark defaultMark = ManufacturerMark::montroneDspWordmark;
@@ -31,11 +31,7 @@ enum class AssetRole : size_t {
     companyWordmark,
     productLockup,
     braid,
-    jamOrnament,
-    modulationFrame,
     visualizerFrame,
-    vco1Header,
-    vco2Header,
     stoneWordmark,
     count
 };
@@ -165,18 +161,11 @@ struct DecorationDefinition {
 
 class DecorationRegistry {
  public:
-    static constexpr std::array<DecorationId, 11> all {
-        DecorationId::legacy, DecorationId::pcbTrace,
-        DecorationId::greekKey1Turn,
-        DecorationId::greekKey4Turns,
-        DecorationId::romanPlait,
-        DecorationId::romanIntertwined,
-        DecorationId::romanGuilloche,
-        DecorationId::romanInterlace,
-        DecorationId::romanWicker,
-        DecorationId::romanMeander,
-        DecorationId::romanKeyBorder
+    static constexpr std::array<DecorationId, 5> all {
+        DecorationId::braid, DecorationId::pcbTrace, DecorationId::square,
+        DecorationId::spiral, DecorationId::plaits
     };
+    static DecorationId fromStableId(const juce::String& value);
     static const DecorationDefinition& get(DecorationId id);
 };
 

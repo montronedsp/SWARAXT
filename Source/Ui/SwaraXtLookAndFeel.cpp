@@ -9,29 +9,24 @@
 
 namespace swaraxt::ui {
 
-namespace {
-
-juce::Typeface::Ptr loadEmbeddedFont(const char* resourceName)
+Typography::Typography()
+    : medium_(juce::Typeface::createSystemTypefaceFor(
+          BinaryData::AdriaticaNext2FitMedium_ttf, BinaryData::AdriaticaNext2FitMedium_ttfSize)),
+      condensedBold_(juce::Typeface::createSystemTypefaceFor(
+          BinaryData::AdriaticaNext2FitCondensedBold_ttf, BinaryData::AdriaticaNext2FitCondensedBold_ttfSize))
 {
-    int size = 0;
-    if (const void* data = BinaryData::getNamedResource(resourceName, size))
-        if (size > 0)
-            return juce::Typeface::createSystemTypefaceFor(data, static_cast<size_t>(size));
-    return nullptr;
+    jassert(medium_ != nullptr && condensedBold_ != nullptr);
 }
 
-}  // namespace
-
 SwaraXtLookAndFeel::SwaraXtLookAndFeel()
-    : typography_(loadEmbeddedFont("AdriaticaNextMedium_ttf"),
-                  loadEmbeddedFont("AdriaticaNextCondensedBold_ttf"))
 {
+    setDefaultSansSerifTypeface(regularFont(12.0f).getTypefacePtr());
     applySkin();
 }
 
 juce::Font SwaraXtLookAndFeel::regularFont(float height) const
 {
-    return typography_.medium(height);
+    return typography_->medium(height);
 }
 
 void SwaraXtLookAndFeel::applySkin()

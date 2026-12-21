@@ -96,11 +96,26 @@ MainPanel::MainPanel()
     filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
     filterModel_.setScrollWheelEnabled(false);
     filterModule_.setName("Filter");
-    filterModule_.setTitleVisible(false);
-    filterModule_.addAndMakeVisible(filterQualityLabel_);
-    filterModule_.addAndMakeVisible(filterQuality_);
-    setTextRole(filterQualityLabel_, TextRole::smallIndex);
-    filterQualityLabel_.setJustificationType(juce::Justification::centredLeft);
+    auto& global = perfModule_.body();
+    global.addAndMakeVisible(synthesisLabel_);
+    global.addAndMakeVisible(synthesisButton_);
+    global.addAndMakeVisible(filterQualityLabel_);
+    global.addAndMakeVisible(filterQuality_);
+    for (auto* label : { &synthesisLabel_, &filterQualityLabel_ })
+    {
+        setTextRole(*label, TextRole::smallIndex);
+        label->setJustificationType(juce::Justification::centredLeft);
+    }
+    synthesisLabel_.setText("ENGINE", juce::dontSendNotification);
+    synthesisButton_.setComponentID(IDs::synthesisHd);
+    synthesisButton_.setTitle("HD synthesis");
+    synthesisButton_.setTooltip("Switch between Original and HD synthesis resolution. "
+                                "Classic filter quality is set separately.");
+    synthesisButton_.setClickingTogglesState(true);
+    synthesisButton_.getProperties().set("swaraxtSynthesisToggle", true);
+    synthesisButton_.onStateChange = [this] {
+        synthesisButton_.setButtonText(synthesisButton_.getToggleState() ? "HD" : "ORIGINAL");
+    };
     filterQualityLabel_.setTitle("Classic filter quality");
     filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
     filterModule_.addAndMakeVisible(dualSvfViewButton_);
@@ -170,6 +185,8 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     };
     refreshExperimentalSvf();
     auto& apvts = processor.getApvts();
+    synthesisAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, IDs::synthesisHd, synthesisButton_);
     const char* knobIds[] = {
         swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise, swaraxt::IDs::postMixer,
         swaraxt::IDs::filterCutoff, swaraxt::IDs::filterResonance, swaraxt::IDs::filterEnvDepth,
@@ -257,6 +274,7 @@ void MainPanel::setSkinAssets(const SkinAssetCache& assets)
 
 void MainPanel::lookAndFeelChanged()
 {
+    synthesisLabel_.setColour(juce::Label::textColourId, Palette::skin().primaryText);
     filterQualityLabel_.setColour(juce::Label::textColourId, Palette::skin().primaryText);
     env1Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     env2Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
@@ -405,10 +423,9 @@ void MainPanel::reflow()
     lfoModule_.setBounds(26, 209, 318, 298);
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 180, 347, showingSequencer_ ? 398 : 323);
     filterModule_.setBounds(769, 22, 318, 132);
-    filterModel_.setBounds(0, 1, 96, 20);
-    filterQualityLabel_.setBounds(99, 1, 39, 20);
-    filterQuality_.setBounds(141, 1, 135, 20);
-    dualSvfViewButton_.setBounds(279, 1, 39, 20);
+    filterModel_.setBounds(0, 1, 106, 20);
+    dualSvfViewButton_.setBounds(247, 1, 60, 18);
+    filterModule_.setPrimaryActionBounds(dualSvfViewButton_.getBounds());
     if (dualSvfView_) dualSvfView_->setBounds(769, 155, 318, 348);
     perfModule_.setBounds(769, 157, 318, 100);
     envModule_.setBounds(769, 260, 318, 243);
@@ -526,8 +543,21 @@ void MainPanel::reflow()
     knobs_[kGlide]->setVisible(!showingBoard_);
     selectors_[kLegato]->setVisible(!showingBoard_);
     selectors_[kInputTune]->setVisible(!showingBoard_);
-    layoutRow(perf, { knobs_[kMaster].get(), knobs_[kGlide].get(),
-                      selectors_[kLegato].get(), selectors_[kInputTune].get() }, 4);
+    synthesisLabel_.setVisible(!showingBoard_);
+    synthesisButton_.setVisible(!showingBoard_);
+    filterQualityLabel_.setVisible(!showingBoard_);
+    filterQuality_.setVisible(!showingBoard_);
+
+    layoutRow(perf.removeFromLeft(100), { knobs_[kMaster].get(), knobs_[kGlide].get() }, 4);
+    perf.removeFromLeft(4);
+    auto top = perf.removeFromTop(36);
+    layoutRow(top, { selectors_[kLegato].get(), selectors_[kInputTune].get() }, 4);
+    auto engine = perf.removeFromLeft(54);
+    perf.removeFromLeft(4);
+    synthesisLabel_.setBounds(engine.removeFromTop(13));
+    filterQualityLabel_.setBounds(perf.removeFromTop(13));
+    synthesisButton_.setBounds(engine.withHeight(18));
+    filterQuality_.setBounds(perf.withHeight(18));
 }
 
 }  // namespace swaraxt::ui

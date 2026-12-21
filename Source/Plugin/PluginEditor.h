@@ -189,12 +189,12 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     std::shared_ptr<swaraxt::ui::SwaraXtLookAndFeel> lookAndFeel_ =
         std::make_shared<swaraxt::ui::SwaraXtLookAndFeel>();
     swaraxt::ui::SkinId skinId_ = swaraxt::ui::SkinId::pastel;
-    swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::legacy;
+    swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::braid;
     swaraxt::ui::ManufacturerMark manufacturerMark_ = swaraxt::ui::ManufacturerMarkDefinition::defaultMark;
     swaraxt::ui::GuiSize guiSize_ = swaraxt::ui::GuiSize::medium;
     swaraxt::ui::SkinAssetCache assets_ { swaraxt::ui::SkinRegistry::pastel() };
     swaraxt::ui::DecorationAssetCache decorationAssets_ {
-        swaraxt::ui::DecorationId::legacy, swaraxt::ui::SkinRegistry::pastel().palette
+        swaraxt::ui::DecorationId::braid, swaraxt::ui::SkinRegistry::pastel().palette
     };
     DesignSurface designSurface_ { *this };
     std::unique_ptr<juce::FileChooser> fileChooser_;

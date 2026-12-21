@@ -114,34 +114,22 @@ set(SWARAXT_UI_SOURCES
 
 juce_add_binary_data(SwaraXTFonts
     SOURCES
-        resources/Fonts/AdriaticaNext-Medium.ttf
-        resources/Fonts/AdriaticaNext-CondensedBold.ttf
+        resources/Fonts/AdriaticaNext2Fit-Medium.ttf
+        resources/Fonts/AdriaticaNext2Fit-CondensedBold.ttf
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/braid.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/montronedsp_wordmark.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/stones_letters.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/jam_ornament.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/midnight_backdrop.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/midnight_product_lockup.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/mod_matrix_frame.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/visualizer_frame.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_backdrop.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_braid.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_jam_ornament.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_mod_matrix_frame.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_product_lockup.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/NeonCobalt/neon_visualizer_frame.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/vco1_header.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/vco2_header.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/pcb_trace_separator.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/greek_key_1turn.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/greek_key_4turns.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_plait.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_intertwined.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_guilloche.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_interlace.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_wicker.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_meander.svg"
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/roman_key_border.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/pcb_trace.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/square.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/spiral.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Decorations/plaits.svg"
 )
 
 set(SWARAXT_ALL_PLUGIN_SOURCES

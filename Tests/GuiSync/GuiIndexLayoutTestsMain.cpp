@@ -65,21 +65,35 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
     auto& panel = editor.mainPanelForTests();
     const auto& model = panel.filterModelForTests();
-    const auto& quality = panel.filterQualityForTests();
+    auto& quality = panel.filterQualityForTests();
     const auto& qualifier = panel.filterQualityLabelForTests();
     const auto& details = panel.dualSvfViewButtonForTests();
-    expect(hasPositiveArea(quality) && !quality.getBounds().intersects(model.getBounds())
-        && !quality.getBounds().intersects(qualifier.getBounds())
-        && !quality.getBounds().intersects(details.getBounds())
-        && !model.getBounds().intersects(qualifier.getBounds()),
-        named("filter model, quality and details share the header without overlap"));
-    auto& oscillator = panel.oscillatorForTests(0);
-    const auto* hd = oscillator.findChildWithID(swaraxt::IDs::synthesisHd);
-    expect(hd != nullptr && hd->isVisible() && oscillator.getLocalBounds().contains(hd->getBounds())
-        && hd->getBottom() <= 22 && hd->getX() >= oscillator.getWidth() / 2,
-        named("HD fits within the OSC 1 header"));
-    expect(editor.mainPanelForTests().oscillatorForTests(1).findChildWithID(swaraxt::IDs::synthesisHd) == nullptr,
-           named("OSC 2 has no duplicate HD control"));
+    auto& engine = panel.synthesisButtonForTests();
+    const auto* global = engine.getParentComponent();
+    expect(hasPositiveArea(model) && !model.getBounds().intersects(details.getBounds()),
+           named("filter model and details fit the header"));
+    expect(hasPositiveArea(quality) && hasPositiveArea(engine) && global != nullptr
+           && global == quality.getParentComponent()
+           && global->getLocalBounds().contains(engine.getBounds())
+           && global->getLocalBounds().contains(quality.getBounds())
+           && !quality.getBounds().intersects(engine.getBounds())
+           && !quality.getBounds().intersects(qualifier.getBounds())
+           && quality.getBottom() == engine.getBottom(),
+           named("Global engine and quality controls fit without overlap"));
+    const auto fits = [](juce::TextButton& button, const juce::String& text)
+    {
+        const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
+        return juce::GlyphArrangement::getStringWidthInt(font, text) <= button.getWidth() - 6;
+    };
+    expect(fits(engine, "ORIGINAL") && fits(engine, "HD"), named("both engine labels fit"));
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& option = quality.buttonForTests(i);
+        expect(fits(option, option.getButtonText()), named("quality label fits"));
+    }
+    for (int osc : {0, 1})
+        expect(panel.oscillatorForTests(osc).findChildWithID(swaraxt::IDs::synthesisHd) == nullptr,
+               named("no oscillator-local engine control"));
 }
 
 void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioProcessor& processor)
@@ -114,6 +128,12 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             snapshot(name + "-classic-original");
             hd->setValueNotifyingHost(1.0f);
             snapshot(name + "-classic-hd");
+            for (auto id : DecorationRegistry::all)
+            {
+                editor.setDecorationForTests(id);
+                snapshot(name + "-" + DecorationRegistry::get(id).stableId, 2.0f);
+            }
+            editor.setDecorationForTests(DecorationId::braid);
             processor.setFilterSelection({true, swaraxt::ShruthiSvfDualRouting::parallel,
                 swaraxt::ShruthiSvf2pMode::lowPass, swaraxt::ShruthiSvf2pMode::bandPass,
                 swaraxt::ShruthiSvfSection2Control::relative, 70, 32});
@@ -125,6 +145,8 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             editor.setModuleViewsForTests(false, false);
             fx->setValueNotifyingHost(fx->convertTo0to1(15));
             editor.setBoardEditorViewForTests(true);
+            expect(!main.synthesisButtonForTests().isVisible() && !main.filterQualityForTests().isVisible(),
+                   "FX view hides Global selectors");
             snapshot(name + "-fx-looper");
         }
 
@@ -148,8 +170,7 @@ int main()
     SwaraXtAudioProcessorEditor editor(processor);
     editor.setVisible(true);
 
-    auto* hd = dynamic_cast<juce::TextButton*>(
-        editor.mainPanelForTests().oscillatorForTests(0).findChildWithID(swaraxt::IDs::synthesisHd));
+    auto* hd = &editor.mainPanelForTests().synthesisButtonForTests();
     auto* synthesis = processor.getApvts().getParameter(swaraxt::IDs::synthesisHd);
     if (hd != nullptr && synthesis != nullptr)
     {
