@@ -7,12 +7,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <thread>
 
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Ui/SwaraXtModulationNames.h"
 #include "shruthi/patch.h"
+#include "shruthi/resources.h"
 
 namespace {
 
@@ -411,6 +413,127 @@ void writeScreenshot(SwaraXtAudioProcessorEditor& editor,
     outputFile.deleteFile();
     juce::FileOutputStream stream(outputFile);
     expect(stream.openedOk() && png.writeImageToStream(image, stream), "write GUI screenshot");
+}
+
+void testFmRatioDisplay(const std::filesystem::path& outputRoot)
+{
+    using namespace swaraxt;
+    constexpr std::array ratios {
+        "0.125", "0.25", "0.5", "0.504", "0.707", "0.785",
+        "1", "1.004", "1.414", "1.57", "1.75", "2", "2.008",
+        "2.25", "2.75", "2.828", "3", "3.141", "3.461", "4",
+        "4.242", "4.711", "5", "5.656", "8"
+    };
+    SwaraXtAudioProcessor processor;
+    const auto presetDirectory = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getNonexistentChildFile("swaraxt-fm-ratio-test", {}, false);
+    processor.setUserPresetDirectoryForTests(presetDirectory);
+    constexpr std::array shapeIds { IDs::osc1Shape, IDs::osc2Shape };
+    constexpr std::array rangeIds { IDs::osc1Range, IDs::osc2Range };
+    for (auto id : shapeIds)
+        setInt(processor, id, shruthi::WAVEFORM_SAW);
+
+    const auto expectDisplay = [](SwaraXtAudioProcessorEditor& editor, int osc,
+                                  const char* heading, const juce::String& text) {
+        auto& panel = editor.oscillatorForTests(osc);
+        expect(panel.pitchLabelForTests() == heading, "oscillator range heading follows model");
+        auto& slider = panel.pitchSlider();
+        juce::Label* valueBox = nullptr;
+        for (auto* child : slider.getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                valueBox = label;
+        expect(valueBox != nullptr && valueBox->getText() == text,
+               "oscillator value box shows the current range representation");
+    };
+
+    {
+        SwaraXtAudioProcessorEditor editor(processor);
+        for (int osc = 0; osc < 2; ++osc)
+        {
+            const auto index = static_cast<size_t>(osc);
+            auto& panel = editor.oscillatorForTests(osc);
+            auto& slider = panel.pitchSlider();
+            auto& model = panel.modelComboForTests();
+            setInt(processor, rangeIds[index], 48);
+            const auto pitchText = slider.getTextFromValue(48);
+            model.setSelectedId(shruthi::WAVEFORM_FM + 1, juce::sendNotificationSync);
+            expectDisplay(editor, osc, "RATIO", "8");
+            expect(editor.oscillatorForTests(1 - osc).pitchLabelForTests() == "PITCH",
+                   "model selection changes only its own oscillator");
+
+            for (int range = -48; range <= 48; ++range)
+            {
+                const auto ratioIndex = static_cast<size_t>(std::clamp(range + 12, 0, 24));
+                const juce::String expected(ratios[ratioIndex]);
+                expect(std::abs(expected.getDoubleValue()
+                               - shruthi::lut_res_fm_frequency_ratios[ratioIndex] / 256.0) <= 0.0005,
+                       "FM1 ratio agrees with the renderer table within display precision");
+                setInt(processor, rangeIds[index], range);
+                expectDisplay(editor, osc, "RATIO", expected);
+                expect(slider.getValue() == range && slider.getValueFromText(expected) == range,
+                       "ratio roundtrip preserves the stored range including saturated endpoints");
+            }
+
+            expect(slider.getValueFromText("0.504") == -9, "typed ratio selects the correct position");
+            expect(slider.getValueFromText("2.828") == 3, "typed ratio is interpreted in ratio units");
+            expect(slider.getValueFromText("12 st") == 48, "invalid ratio edit leaves the range intact");
+            model.setSelectedId(shruthi::WAVEFORM_SAW + 1, juce::sendNotificationSync);
+            expectDisplay(editor, osc, "PITCH", pitchText);
+            expect(slider.getValue() == 48, "model switching preserves stored transpose");
+        }
+
+        setInt(processor, IDs::osc1Shape, shruthi::WAVEFORM_FM);
+        setInt(processor, IDs::osc2Shape, shruthi::WAVEFORM_FM);
+        setInt(processor, IDs::osc1Range, -9);
+        setInt(processor, IDs::osc2Range, 9);
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+        juce::String error;
+        expect(processor.saveUserPreset("FM Ratio Display", false, error), "save FM ratio preset fixture");
+        const auto entries = processor.getPresetEntries();
+        const auto preset = std::find_if(entries.begin(), entries.end(), [](const auto& entry) {
+            return !entry.isFactory && entry.name == "FM Ratio Display";
+        });
+        setInt(processor, IDs::osc1Shape, shruthi::WAVEFORM_SAW);
+        setInt(processor, IDs::osc2Shape, shruthi::WAVEFORM_SAW);
+        expect(preset != entries.end() && processor.loadPresetEntry(*preset, error),
+               "recall FM ratio preset fixture");
+        expectDisplay(editor, 0, "RATIO", "0.504");
+        expectDisplay(editor, 1, "RATIO", "4.711");
+
+        setInt(processor, IDs::osc1Shape, shruthi::WAVEFORM_SAW);
+        setInt(processor, IDs::osc2Shape, shruthi::WAVEFORM_SAW);
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        expectDisplay(editor, 0, "RATIO", "0.504");
+        expectDisplay(editor, 1, "RATIO", "4.711");
+    }
+
+    SwaraXtAudioProcessorEditor reopened(processor);
+    expectDisplay(reopened, 0, "RATIO", "0.504");
+    expectDisplay(reopened, 1, "RATIO", "4.711");
+    reopened.setGuiSizeForTests(ui::GuiSize::small);
+    reopened.setSkinForTests(ui::SkinId::midnightGold);
+    writeScreenshot(reopened, outputRoot / "fm-ratio-midnight-gold.png", false, false);
+    reopened.setSkinForTests(ui::SkinId::neonCobalt);
+    writeScreenshot(reopened, outputRoot / "fm-ratio-neon-cobalt.png", false, false);
+    expect(presetDirectory.deleteRecursively(), "remove isolated FM preset fixture");
+
+    // Run this last so that stopping the message loop cannot affect other GUI tests.
+    std::thread hostAutomation([&] {
+        setInt(processor, IDs::osc1Range, 12);
+        setInt(processor, IDs::osc2Shape, shruthi::WAVEFORM_SAW);
+    });
+    hostAutomation.join();
+    auto* messages = juce::MessageManager::getInstance();
+    const bool verificationPosted = juce::MessageManager::callAsync([&] {
+        expectDisplay(reopened, 0, "RATIO", "8");
+        expect(reopened.oscillatorForTests(1).pitchLabelForTests() == "PITCH",
+               "off-thread host model automation restores the pitch heading");
+        messages->stopDispatchLoop();
+    });
+    expect(verificationPosted, "queue the off-thread automation verification");
+    if (verificationPosted)
+        messages->runDispatchLoop();
 }
 
 juce::Label* comboTextLabel(juce::ComboBox& combo)
@@ -876,6 +999,7 @@ int main(int argc, char** argv)
     testReplacingUserSvg();
     testRendererButton();
     testEditorAndScreenshots(outputRoot);
+    testFmRatioDisplay(outputRoot);
     std::printf(failures == 0 ? "Swara XT GUI/sync tests: PASSED\n"
                               : "Swara XT GUI/sync tests: FAILED (%d)\n",
                 failures);
