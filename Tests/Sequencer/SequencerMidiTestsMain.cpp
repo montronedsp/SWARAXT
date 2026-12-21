@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 
 #include <cmath>
 #include <cstdio>
@@ -1213,6 +1214,8 @@ void testHostRenderReprepare()
                 for (const bool midiOut : {false, true})
                 {
                     SwaraXtAudioProcessor p;
+                    // The stop contract uses the historical short-release test patch.
+                    swaraxt::test::setReferenceStimulus(p);
                     HostPlayHead host;
                     p.setPlayHead(&host);
                     const int size = rate == 44100.0 ? 512 : 64;
