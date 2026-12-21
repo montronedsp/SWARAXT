@@ -90,4 +90,4 @@ python -B scripts/ci/sonar_coverage_budget.py compare \
   --inventory "$BASELINE_INVENTORY" --baseline "$BASELINE_ARTIFACT"
 ```
 
-The archived baseline is optional when comparing against the live official inventory. The archive is required to replay the exact imported baseline and check mapping uncertainty. Inspect missing files, mapping differences, lost execution and the conservative projection before requesting merge. A report-only result cannot establish the main Quality Gate. See [the closure audit](audits/SONAR_CLOSURE.md) for calibration and evidence.
+The archived baseline is optional when comparing against the live official inventory. The archive is required to replay the exact imported baseline and check mapping uncertainty. Inspect missing files, mapping differences, lost execution and the conservative projection before requesting merge. A report-only result cannot establish the main Quality Gate.

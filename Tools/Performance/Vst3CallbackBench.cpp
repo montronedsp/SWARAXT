@@ -1,6 +1,5 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
-// Linux measurement host for the production VST3 callback. See
-// docs/audits/OPT_EXACT_PERFORMANCE.md.
+// Linux measurement host for the production VST3 callback.
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/base/ipluginbase.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
