@@ -14,10 +14,11 @@ flowchart LR
   Host[Host MIDI / parameters / transport] --> Processor[PluginProcessor]
   Processor --> Voice[Part / Original or HD synthesis and mixer]
   Voice --> Bank[Selected filter / VCA]
-  Bank --> FX[Shared board FX / post-DAC]
-  FX --> Gain[Quality / board / master gains]
+  Bank --> FX[Legacy board and post-DAC or unmastered Fine input]
+  FX --> Gain[Quality and board gains / Legacy and dry master]
   Gain --> SRC[Native-to-host rate conversion]
-  SRC --> DC[Host DC protection]
+  SRC --> Fine[Fine board / response / master when selected]
+  Fine --> DC[Host DC protection]
   DC --> Output[Host output]
   Editor[Editor / panels] <--> Processor
 ```
@@ -85,17 +86,25 @@ Classic quality fades.
 
 ## Shared output, latency and dormancy
 
-The selected post-VCA signal feeds one `BoardProcessor`. `BoardEffects`
-implements sixteen programs plus Off: distortion, crush, comb, ring modulation,
-delay variants, looper and pitch processing. Post-DAC coloration and existing
-quality/board/master gains precede host-rate conversion and DC blocking.
-Classic FX-Off may bypass that blocker. Dual and every FX program keep the
-0.7 Hz host blocker. Bank switching preserves the shared effects and
-output-conversion histories. CC120 clears the selected filter's sounding
-history, the Dual delay, the FX sounding state and queued SRC samples. It
-keeps the SRC phase and continues applying host protection. A one-millisecond
-decay of the last conditioned host sample smooths the boundary. CC123 uses
-the normal envelope release.
+The selected post-VCA signal feeds one of two mono FX paths. Legacy uses the
+native fixed-point board and post-DAC response, followed by master gain and
+host conversion. Fine sends the unmastered signal through the same converter,
+then uses a floating-point board, a rate-matched Chebyshev response and a
+four-millisecond master ramp. FX Off bypasses both boards.
+
+Fine selects HD processing for the three standard free delays and four
+synchronized delays. The audible tap uses four-point Lagrange interpolation.
+The independent feedback tap uses convex linear interpolation. Delay and looper
+memory is prepared at the host rate and invalidated by cursor and age on reset.
+FX changes reuse the native program fade. A change involving Fine waits for
+the faded SRC history and old Fine output to settle before adopting the new
+route. There is one converter timeline and one output protection stage.
+
+Classic FX-Off can bypass the 0.7 Hz host blocker. Dual and active FX use it.
+Filter bank switching preserves shared effects and output-conversion history.
+CC120 clears sounding filter, FX and converter history while keeping the SRC
+phase. The last conditioned host sample decays over one millisecond. CC123
+uses the normal envelope release.
 
 Classic uses cascaded 2× allpass halfbands around the oversampled circuit.
 Dual's `DualOutputDelay` matches the six-native-sample Classic
@@ -196,7 +205,11 @@ without `synthesis.hd` restores Original. New host states and user presets
 restore the renderer they contain. A project restores its own Classic quality.
 Legacy projects without a quality field restore Normal. Project restoration
 leaves the persistent quality preference intact. Sequence Lock protects the
-existing sequence-related state.
+existing sequence-related state. The appended `fx.renderer` choice defaults to
+Fine on fresh instances and remains selected through factory browsing and
+FX Off. A historical state or user preset without the choice restores Legacy.
+Explicit renderer values restore through the same transaction as the patch.
+Delay and loop histories are transient.
 
 `StateWriterScope` serializes writers. Restore validates and stages incoming
 data, reserves tuning publication before mutation, then applies APVTS,

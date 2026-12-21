@@ -98,8 +98,7 @@ pitch range apply; imports are validated before the active tuning changes.
 
 ### Effects, presets and customization
 
-- Sixteen DSP-board effects plus **Off**, including distortion, crush, comb,
-  ring modulation, delay and feedback variants, looper and pitch processing.
+- Sixteen DSP-board effects from distortion and comb filtering to pitch and looper. **Fine** runs at the host rate with seven HD delays. **Legacy** retains the original fixed-point board. New instances select Fine and start with FX Off.
 - **40 original Shruthi factory programs** and user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
   a customizable manufacturer mark. Midnight Gold is the default skin. Distribution packages include skin examples and decorations

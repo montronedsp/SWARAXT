@@ -704,14 +704,17 @@ class ReviewedSourceCompatibilityTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'checksum'):
             current.checked_file(self.source, self.CONTRACT, '0' * 64)
 
-    def test_hd_layout_append_reverses_to_the_sealed_fixture(self):
+    def test_reviewed_layout_append_is_authenticated(self):
         relative = current.HD_LAYOUT_FILE
         data = (self.source / relative).read_bytes()
-        historical = current.checked_file(
-            self.source, relative, current.HD_LAYOUT_HISTORICAL_SHA256)
-        self.assertEqual(current.digest(historical), current.HD_LAYOUT_HISTORICAL_SHA256)
+        self.assertEqual(current.checked_file(
+            self.source, relative, current.HD_LAYOUT_HISTORICAL_SHA256), data)
+        self.assertEqual(current.checked_file(
+            self.source, relative, current.HD_LAYOUT_R05_SHA256), data)
 
-        for changed in (data + b'\n', data.replace(b'"HD Synthesis", true', b'"HD Synthesis", false')):
+        for changed in (data + b'\n',
+                        data.replace(b'"HD Synthesis", true', b'"HD Synthesis", false'),
+                        data.replace(b'{ "Legacy", "Fine" }, 1', b'{ "Legacy", "Fine" }, 0')):
             self._write(relative, changed)
             with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
                 current.checked_file(self.root, relative, current.HD_LAYOUT_HISTORICAL_SHA256)

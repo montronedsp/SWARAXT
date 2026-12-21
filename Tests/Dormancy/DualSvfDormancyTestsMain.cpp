@@ -77,6 +77,7 @@ void setup(SwaraXtAudioProcessor& p, int route, int fx = 0) {
     set(p, IDs::filterCutoff, 8000); set(p, IDs::filterResonance, 1); set(p, IDs::filterKeyTracking, .5f);
     set(p, IDs::filterEnvDepth, 0); set(p, IDs::filterLfoDepth, 0); set(p, IDs::perfGlide, 0);
     set(p, IDs::postMixer, 0); set(p, IDs::master, .5f); set(p, IDs::seqMode, 0);
+    set(p, IDs::fxRenderer, 0);
     set(p, IDs::dspFxProgram, static_cast<float>(fx)); set(p, IDs::dspFxParam1, 64); set(p, IDs::dspFxParam2, 32);
     for (const auto* id : {IDs::env1Attack, IDs::env1Decay, IDs::env1Release, IDs::env2Attack, IDs::env2Decay, IDs::env2Release}) set(p, id, 0);
     set(p, IDs::env1Sustain, 127); set(p, IDs::env2Sustain, 127);

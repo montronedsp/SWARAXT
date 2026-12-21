@@ -61,6 +61,7 @@ static constexpr const char* filterLfoDepth = "filter.shruthi_lfo";
 static constexpr const char* midiChannel = "midi.channel";
 static constexpr const char* midiInputTuning = "midi.inputTuning";
 static constexpr const char* synthesisHd = "synthesis.hd";
+static constexpr const char* fxRenderer = "fx.renderer";
 static constexpr const char* filterModel = "filter.model";
 static constexpr const char* dspFxProgram = "dsp.fx";
 static constexpr const char* dspFxParam1 = "dsp.param1";

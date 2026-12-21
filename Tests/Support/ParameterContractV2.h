@@ -70,23 +70,31 @@ inline constexpr ParameterContract parameterContractV2[] {
 };
 static_assert(std::size(parameterContractV2) == 95);
 inline constexpr ParameterContract hdRendererContract {"synthesis.hd", 0, 1, 1, 1, 3, false, true};
+inline constexpr ParameterContract fxRendererContract {"fx.renderer", 0, 1, 1, 1, 4};
 
 template <typename Check>
 void checkParameterContract(const juce::AudioProcessor& processor, Check check)
 {
     const auto& parameters = processor.getParameters();
     constexpr int historicalCount = static_cast<int>(std::size(parameterContractV2));
-    check(parameters.size() == historicalCount + 1, "95 historical parameters and one HD append");
+    check(parameters.size() == historicalCount + 2, "95 historical parameters followed by HD Synthesis and FX Renderer");
     std::set<std::string> ids;
     for (int index = 0; index < parameters.size(); ++index) {
         const auto* p = dynamic_cast<const juce::RangedAudioParameter*>(parameters[index]);
         check(p != nullptr, "parameter retains ranged identity");
         if (p == nullptr) continue;
         check(ids.insert(p->paramID.toStdString()).second, "no duplicate parameter IDs");
-        if (index > historicalCount) continue;
-        const auto& expected = index == historicalCount ? hdRendererContract : parameterContractV2[index];
+        if (index > historicalCount + 1) continue;
+        const auto& expected = index < historicalCount ? parameterContractV2[index]
+            : index == historicalCount ? hdRendererContract : fxRendererContract;
         if (index == historicalCount)
             check(p->isBoolean() && !p->isAutomatable(), "HD is a non-automatable boolean");
+        if (index == historicalCount + 1)
+        {
+            const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(p);
+            check(choice != nullptr && p->isAutomatable() && choice->choices == juce::StringArray { "Legacy", "Fine" },
+                  "FX Renderer has two automation choices in stable order");
+        }
         const auto field = [&](bool valid, const char* label, double actual, double current) {
             if (!valid)
                 std::fprintf(stderr, "parameter=%s %s actual=%.9g expected=%.9g\n",

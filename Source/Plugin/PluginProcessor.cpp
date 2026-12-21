@@ -416,6 +416,9 @@ juce::AudioProcessorEditor* SwaraXtAudioProcessor::createEditor()
 double SwaraXtAudioProcessor::getTailLengthSeconds() const
 {
     const auto controls = parameterCache_.boardControls();
+    if (controls.effect != swaraxt::board::Effect::off
+        && swaraxt::ParameterCache::loadInt(parameterCache_.fxRenderer) == 1)
+        return std::numeric_limits<double>::infinity();
     return swaraxt::SwaraXtEngine::kOutputLatencyNativeSamples / swaraxt::SwaraXtEngine::kInternalSampleRate
         + std::max(swaraxt::board::BoardProcessor::tailSeconds(controls), engine_.boardTailSeconds());
 }
@@ -496,6 +499,7 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     {
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
             if (ranged->paramID != swaraxt::IDs::synthesisHd
+                && ranged->paramID != swaraxt::IDs::fxRenderer
                 && (!preserveSequence || !swaraxt::isSequenceParameter(ranged->paramID)))
                 ranged->setValueNotifyingHost(ranged->getDefaultValue());
     }
@@ -1025,6 +1029,31 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
             renderer.setProperty("value", fromPreset
                 ? swaraxt::getParameterValue(apvts_, swaraxt::IDs::synthesisHd) : 0.0f, nullptr);
             tree.addChild(renderer, -1, nullptr);
+        }
+        // Older projects and user presets always used the native FX board.
+        juce::ValueTree fxRenderer;
+        for (const auto& child : tree)
+        {
+            if (child.getProperty("id") != swaraxt::IDs::fxRenderer)
+                continue;
+            if (fxRenderer.isValid() || !child.hasType("PARAM"))
+                return reject(RestoreResult::invalid, "Invalid FX Renderer parameter record.");
+            fxRenderer = child;
+        }
+        if (fxRenderer.isValid())
+        {
+            const auto value = fxRenderer.getProperty("value").toString().trim();
+            const bool fine = value == "1" || value == "1.0";
+            if (!fine && value != "0" && value != "0.0")
+                return reject(RestoreResult::invalid, "Invalid FX Renderer parameter value.");
+            fxRenderer.setProperty("value", fine ? 1.0 : 0.0, nullptr);
+        }
+        else
+        {
+            fxRenderer = juce::ValueTree("PARAM");
+            fxRenderer.setProperty("id", swaraxt::IDs::fxRenderer, nullptr);
+            fxRenderer.setProperty("value", 0.0, nullptr);
+            tree.addChild(fxRenderer, -1, nullptr);
         }
         const bool preserveSequence = fromPreset && sequenceLocked();
         if (preserveSequence)

@@ -7,6 +7,9 @@ namespace swaraxt::ui {
 BoardPanel::BoardPanel()
 {
     addAndMakeVisible(fx_);
+    addAndMakeVisible(renderer_);
+    renderer_.setOptionHelp(0, "Original fixed-point board character.");
+    renderer_.setOptionHelp(1, "Floating-point board with high-definition delays.");
     for (auto* control : { &control1_, &control2_ }) addAndMakeVisible(*control);
     addChildComponent(replay_);
     replay_.setTooltip("Unchecked: record. Checked: replay. Recorded audio is transient and is cleared on preset/state load.");
@@ -31,6 +34,14 @@ void BoardPanel::attach(juce::AudioProcessorValueTreeState& apvts)
         return std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, id, combo);
     };
     fxAttachment_ = attachChoice(fx_.combo(), IDs::dspFxProgram);
+    rendererAttachment_ = std::make_unique<juce::ParameterAttachment>(
+        *apvts.getParameter(IDs::fxRenderer), [this](float value) {
+            renderer_.setSelectedIndex(static_cast<int>(value));
+        });
+    renderer_.onSelect = [this](int index) {
+        rendererAttachment_->setValueAsCompleteGesture(static_cast<float>(index));
+    };
+    rendererAttachment_->sendInitialUpdate();
     control1Attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, IDs::dspFxParam1, control1_.slider());
     control2Attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, IDs::dspFxParam2, control2_.slider());
     // ParameterAttachment uses RAW values. The existing 0..63 domain maps to
@@ -51,7 +62,10 @@ void BoardPanel::attach(juce::AudioProcessorValueTreeState& apvts)
 void BoardPanel::resized()
 {
     auto area = getLocalBounds();
-    fx_.setBounds(area.removeFromLeft(124).removeFromTop(35));
+    auto choices = area.removeFromLeft(124);
+    fx_.setBounds(choices.removeFromTop(35));
+    choices.removeFromTop(4);
+    renderer_.setBounds(choices.removeFromTop(16));
     area.removeFromLeft(6);
     control1_.setBounds(area.removeFromLeft((area.getWidth() - 4) / 2));
     area.removeFromLeft(4);

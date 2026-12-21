@@ -129,6 +129,7 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
     dcBlocker_.prepare(hostSampleRate_);
     terminalFxBias_.reset();
     const double boundedRate = std::isfinite(hostSampleRate_) ? hostSampleRate_ : 44100.0;
+    fineFx_.prepare(std::clamp(boundedRate, 8000.0, 384000.0));
     panicDeclickLength_ = std::max(1, static_cast<int>(std::ceil(0.001 * boundedRate)));
     panicDeclickRemaining_ = 0;
     lastHostSample_ = 0.0f;
@@ -317,7 +318,10 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     }
     const float master = ParameterCache::load(parameterCache_->master);
     const bool biasGainChanged = terminalFxBias_.has_value() && !dormant_ && master != masterGainTarget_;
-    if (snapMasterOnApply_ || dormant_)
+    const bool snapMaster = snapMasterOnApply_ || dormant_;
+    if (activeFineFx_)
+        fineFx_.setMaster(master, snapMaster);
+    if (snapMaster)
     {
         snapMasterGain(master);
         snapMasterOnApply_ = false;
@@ -374,15 +378,21 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     sequencerSwing_ = juce::jlimit(0, 127, ParameterCache::loadInt(parameterCache_->seqSwing));
 
     const auto nextBoard = parameterCache_->boardControls();
+    const bool nextFine = nextBoard.effect != board::Effect::off
+        && ParameterCache::loadInt(parameterCache_->fxRenderer) == 1;
     if (!requestedBoard_.sameTopology(nextBoard) || requestedBoard_.cv1 != nextBoard.cv1
-        || requestedBoard_.cv2 != nextBoard.cv2)
+        || requestedBoard_.cv2 != nextBoard.cv2 || nextFine != requestedFineFx_)
         boardWake_ = nextBoard.effect != board::Effect::off
-            || !activeBoard_.sameTopology(nextBoard);
+            || !activeBoard_.sameTopology(nextBoard) || activeFineFx_ != nextFine;
     boardWake_ = boardWake_ || biasGainChanged;
     requestedBoard_ = nextBoard;
+    requestedFineFx_ = nextFine;
     if (snapBoardOnApply_)
     {
         activeBoard_ = requestedBoard_;
+        activeFineFx_ = requestedFineFx_;
+        if (activeFineFx_)
+            fineFx_.activate(master, master, false);
         boardProcessor_.reset(activeBoard_.effect);
         postDacFilter_.reset();
         boardFadePhase_ = BoardFadePhase::stable;
@@ -390,7 +400,7 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
         boardFadeRemaining_ = 0;
         snapBoardOnApply_ = false;
     }
-    boardTailSeconds_.store(board::BoardProcessor::tailSeconds(activeBoard_), std::memory_order_relaxed);
+    publishBoardTail();
     const bool enabled = parameterCache_ != nullptr
         && ParameterCache::loadInt(parameterCache_->seqMidiOut) != 0;
     const int mode = parameterCache_ != nullptr
@@ -405,8 +415,17 @@ void SwaraXtEngine::applyParameters(const SequenceSnapshot& sequence, uint32_t r
     sequencerMidiAllowed_ = allowed;
 }
 
+void SwaraXtEngine::publishBoardTail() noexcept
+{
+    const double seconds = activeFineFx_ ? std::numeric_limits<double>::infinity()
+                                        : board::BoardProcessor::tailSeconds(activeBoard_);
+    boardTailSeconds_.store(seconds, std::memory_order_relaxed);
+}
+
 void SwaraXtEngine::resetBoardState() noexcept
 {
+    fineFx_.reset();
+    activeFineFx_ = requestedFineFx_ = false;
     boardProcessor_.reset();
     postDacFilter_.reset();
     activeBoard_ = {};
@@ -424,6 +443,19 @@ void SwaraXtEngine::updateBoardAtBlockBoundary() noexcept
     constexpr int ramp = 120; // Approximately 3ms each side, native-rate invariant.
     if (boardFadePhase_ == BoardFadePhase::switchPending)
     {
+        // Keep the old gain/FX routing until the single converter has drained
+        // the faded native stream. Never reprocess mastered Legacy history
+        // through Fine or expose an unmastered Fine frame after the switch.
+        if ((activeFineFx_ || requestedFineFx_)
+            && (!internalQueue_.historyBelow(kDcSettlementThreshold)
+                || (activeFineFx_ && !fineFx_.muted())))
+            return;
+
+        if (requestedFineFx_)
+            fineFx_.activate(masterGainCurrent_, masterGainTarget_, true);
+        else if (activeFineFx_)
+            fineFx_.reset();
+        activeFineFx_ = requestedFineFx_;
         activeBoard_ = requestedBoard_;
         boardProcessor_.reset(activeBoard_.effect);
         postDacFilter_.reset();
@@ -431,8 +463,11 @@ void SwaraXtEngine::updateBoardAtBlockBoundary() noexcept
         boardFadeRemaining_ = ramp;
         boardGainIncrement_ = 1.0f / static_cast<float>(ramp);
     }
-    if (!activeBoard_.sameTopology(requestedBoard_) && boardFadePhase_ != BoardFadePhase::fadeOut)
+    if ((!activeBoard_.sameTopology(requestedBoard_) || activeFineFx_ != requestedFineFx_)
+        && boardFadePhase_ != BoardFadePhase::fadeOut)
     {
+        if (activeFineFx_)
+            fineFx_.startFadeOut();
         boardFadePhase_ = BoardFadePhase::fadeOut;
         boardFadeRemaining_ = ramp;
         boardGainIncrement_ = -boardGain_ / static_cast<float>(ramp);
@@ -465,6 +500,7 @@ float SwaraXtEngine::nextBoardGain() noexcept
 bool SwaraXtEngine::boardRequiresAudio() const noexcept
 {
     return boardWake_ || boardFadePhase_ != BoardFadePhase::stable
+        || activeFineFx_ || requestedFineFx_
         || !activeBoard_.sameTopology(requestedBoard_)
         || boardProcessor_.needsAudio(activeBoard_);
 }
@@ -854,8 +890,10 @@ void SwaraXtEngine::updateFilterFromShruthi()
         activeBoard_.cv1 = board::BoardControl::nativeCv(voice.cv_1());
         activeBoard_.cv2 = board::BoardControl::nativeCv(voice.cv_2());
         activeBoard_.tempo = boardTempo_;
+        if (activeFineFx_)
+            fineFx_.configure(activeBoard_);
     }
-    boardTailSeconds_.store(board::BoardProcessor::tailSeconds(activeBoard_), std::memory_order_relaxed);
+    publishBoardTail();
 }
 
 void SwaraXtEngine::dispatchMidi(const PendingMidi& event)
@@ -930,6 +968,8 @@ void SwaraXtEngine::applyEmergencySilence() noexcept
     dualOutputDelay_.reset();
     internalQueue_.silenceQueuedAudio();
     boardProcessor_.silenceSoundingState(activeBoard_.effect);
+    if (activeFineFx_)
+        fineFx_.panic();
     postDacFilter_.reset();
     // The SRC window is now silent. Reset the blocker without feeding it
     // pre-panic history or bypassing protection on a subsequent attack.
@@ -1294,14 +1334,15 @@ void SwaraXtEngine::renderInternalBlock()
             capture.vcaTarget[i] = vcaTarget;
 #endif
         }
-        boardProcessor_.processClassicFx(processed, activeBoard_);
+        if (!activeFineFx_)
+            boardProcessor_.processClassicFx(processed, activeBoard_);
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
         capture.activeFx = activeBoard_.effect != board::Effect::off;
         std::copy_n(processed.begin(), read, capture.rawFx);
 #endif
         // v03 post-DAC baseband model. FX Off never reaches this branch while stable,
         // and processClassicFx itself stays the 12-bit firmware path.
-        if (activeBoard_.effect != board::Effect::off)
+        if (!activeFineFx_ && activeBoard_.effect != board::Effect::off)
             postDacFilter_.process(processed, static_cast<std::size_t>(read));
         else
             postDacFilter_.reset();
@@ -1317,8 +1358,8 @@ void SwaraXtEngine::renderInternalBlock()
             const auto index = static_cast<std::size_t>(i);
             const float masterGain = nextMasterGain();
             const float qualityGain = nextQualityGain();
-            const float out = processed[index] * masterGain
-                * qualityGain * nextBoardGain();
+            const float input = activeFineFx_ ? processed[index] : processed[index] * masterGain;
+            const float out = input * qualityGain * nextBoardGain();
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.filterOutput[i] = processed[index];
             capture.postVca[i] = out;
@@ -1731,6 +1772,9 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                     || dcDrainSamples_ >= maxDcDrainSamples_))
                 enterDormant();
         }
+
+        if (activeFineFx_)
+            sample = fineFx_.process(sample);
 
 #if SWARAXT_ENABLE_DC_AUDIT_TAPS
         const float preBlocker = sample;
