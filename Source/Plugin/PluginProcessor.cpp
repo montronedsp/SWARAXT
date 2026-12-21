@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Plugin/PluginProcessor.h"
+#include "Plugin/SequenceParameters.h"
 
 #include "Plugin/PluginEditor.h"
-#include "Plugin/ApvtsFactoryPresets.h"
 #include "Plugin/ShruthiFactoryPresetData.h"
 #include "Plugin/ShruthiFactoryPresets.h"
 
@@ -99,11 +99,6 @@ constexpr std::array<const char*, 7> kFilterSelectionFields {
     "model", "mode1", "mode2", "routing", "control2", "cutoff2", "resonance2"
 };
 constexpr std::array<int, 7> kFilterSelectionMaxima { 1, 2, 2, 2, 2, 127, 63 };
-
-// Indexed by the existing program order. All current patches use the canonical
-// Classic configuration, including latent Dual settings.
-constexpr std::array<swaraxt::ExperimentalSvfSelection,
-    swaraxt::kUserFactoryPresetStart + swaraxt::kUserFactoryPresetCount> kFactoryFilterSelections {};
 
 juce::ValueTree encodeFilterSelection(const swaraxt::ExperimentalSvfSelection& selection)
 {
@@ -451,28 +446,8 @@ void SwaraXtAudioProcessor::setCurrentProgram(int index)
 
 const juce::String SwaraXtAudioProcessor::getProgramName(int index)
 {
-    static const char* nativeNames[] = {
-        "Saw Bass",
-        "Pulse Lead",
-        "Wavetable Tone",
-        "CZ Metallic",
-        "FM Bell",
-        "Vowel Formant",
-        "8-Bit Land",
-        "Noise Perc",
-        "Sequenced Motion",
-        "Resonant Bass",
-        "Self-Osc Filter"
-    };
-    if (index >= 0 && index < swaraxt::kSwaraNativeFactoryPresets)
-        return nativeNames[index];
-    const int shruthiIndex = index - swaraxt::kShruthiFactoryPresetStart;
-    if (shruthiIndex >= 0
-        && shruthiIndex < static_cast<int>(swaraxt::kShruthiFactoryPresetCount))
-        return swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(shruthiIndex)].displayName;
-    const int userIndex = index - swaraxt::kUserFactoryPresetStart;
-    if (userIndex >= 0 && userIndex < static_cast<int>(swaraxt::kUserFactoryPresetCount))
-        return swaraxt::kUserFactoryPresets[static_cast<std::size_t>(userIndex)].displayName;
+    if (index >= 0 && index < getNumPrograms())
+        return swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(index)].displayName;
     return {};
 }
 
@@ -511,10 +486,9 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     // Snapshot above still carries the previous program and user-preset name.
     currentUserPresetName_.clear();
     currentProgram_ = index;
-    engine_.requestFilterSelection(kFactoryFilterSelections[static_cast<std::size_t>(index)]);
+    engine_.requestFilterSelection({});
 
-    // Start from APVTS defaults while retaining the selected renderer.
-    const bool hdSelected = swaraxt::getParameterValue(apvts_, swaraxt::IDs::synthesisHd) >= 0.5f;
+    // Reset patch controls while retaining the selected renderer and any locked sequence.
     const bool preserveSequence = sequenceLocked();
     // Do not publish transient preset values for the protected subsystem.
     if (!preserveSequence) sequenceState_.resetToDefault();
@@ -526,151 +500,10 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
                 ranged->setValueNotifyingHost(ranged->getDefaultValue());
     }
 
-    auto setInt = [this, preserveSequence](const char* id, int value) {
-        if (preserveSequence && swaraxt::isSequenceParameter(id)) return;
-        if (auto* p = dynamic_cast<juce::AudioParameterInt*>(apvts_.getParameter(id)))
-            *p = value;
-    };
-    auto setFloat = [this](const char* id, float value) {
-        if (auto* p = dynamic_cast<juce::AudioParameterFloat*>(apvts_.getParameter(id)))
-            *p = value;
-    };
-
-    if (index >= swaraxt::kUserFactoryPresetStart)
-    {
-        const int userIndex = index - swaraxt::kUserFactoryPresetStart;
-        const auto& record = swaraxt::kUserFactoryPresets[static_cast<std::size_t>(userIndex)];
-        swaraxt::ApvtsFactoryPresets::applyParams(record.params, record.paramCount, apvts_, preserveSequence);
-        if (!preserveSequence) requestEngineReset_.store(true, std::memory_order_release);
-        return;
-    }
-
-    if (index >= swaraxt::kShruthiFactoryPresetStart)
-    {
-        const int shruthiIndex = index - swaraxt::kShruthiFactoryPresetStart;
-        const auto& record = swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(shruthiIndex)];
-        shruthi::Patch patch {};
-        if (swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(),
-                                                        record.bytes.size(), patch))
-            swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, apvts_, preserveSequence);
-        if (!preserveSequence) requestEngineReset_.store(true, std::memory_order_release);
-        return;
-    }
-
-    switch (index)
-    {
-        case 0: // Saw bass
-            setInt(swaraxt::IDs::filterEnvDepth, 45);
-            setInt(swaraxt::IDs::osc1Shape, 1);
-            setInt(swaraxt::IDs::osc2Shape, 1);
-            setInt(swaraxt::IDs::osc2Range, -12);
-            setInt(swaraxt::IDs::mixSub, 64);
-            setInt(swaraxt::IDs::env2Attack, 0);
-            setInt(swaraxt::IDs::env2Decay, 40);
-            setInt(swaraxt::IDs::env2Sustain, 100);
-            setInt(swaraxt::IDs::env2Release, 40);
-            setFloat(swaraxt::IDs::filterCutoff, 600.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.35f);
-            setFloat(swaraxt::IDs::filterKeyTracking, 0.4f);
-            break;
-        case 1: // Pulse lead
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 2);
-            setInt(swaraxt::IDs::osc1Param, 64);
-            setInt(swaraxt::IDs::osc2Shape, 2);
-            setInt(swaraxt::IDs::osc2Param, 80);
-            setInt(swaraxt::IDs::osc2Range, 0);
-            setInt(swaraxt::IDs::mixBalance, 64);
-            setFloat(swaraxt::IDs::filterCutoff, 3500.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.25f);
-            break;
-        case 2: // Wavetable
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 11);
-            setInt(swaraxt::IDs::osc1Param, 40);
-            setInt(swaraxt::IDs::osc2Shape, 12);
-            setInt(swaraxt::IDs::osc2Param, 70);
-            setFloat(swaraxt::IDs::filterCutoff, 5000.0f);
-            break;
-        case 3: // CZ metallic
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 4);
-            setInt(swaraxt::IDs::osc1Param, 90);
-            setInt(swaraxt::IDs::osc2Shape, 5);
-            setInt(swaraxt::IDs::osc2Param, 100);
-            setFloat(swaraxt::IDs::filterCutoff, 7000.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.4f);
-            break;
-        case 4: // FM
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 10);
-            setInt(swaraxt::IDs::osc1Param, 48);
-            setInt(swaraxt::IDs::osc2Shape, 1);
-            setInt(swaraxt::IDs::mixBalance, 20);
-            setFloat(swaraxt::IDs::filterCutoff, 9000.0f);
-            break;
-        case 5: // Vowel
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 24);
-            setInt(swaraxt::IDs::osc1Param, 64);
-            setInt(swaraxt::IDs::osc2Shape, 0);
-            setInt(swaraxt::IDs::mixBalance, 0);
-            setFloat(swaraxt::IDs::filterCutoff, 2500.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.2f);
-            break;
-        case 6: // 8-bit
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 20);
-            setInt(swaraxt::IDs::osc1Param, 32);
-            setInt(swaraxt::IDs::osc2Shape, 21);
-            setInt(swaraxt::IDs::osc1Option, 5);
-            setFloat(swaraxt::IDs::filterCutoff, 6000.0f);
-            break;
-        case 7: // Noise perc
-            setInt(swaraxt::IDs::filterEnvDepth, 52);
-            setInt(swaraxt::IDs::osc1Shape, 23);
-            setInt(swaraxt::IDs::osc1Param, 80);
-            setInt(swaraxt::IDs::mixNoise, 100);
-            setInt(swaraxt::IDs::mixBalance, 0);
-            setInt(swaraxt::IDs::env2Attack, 0);
-            setInt(swaraxt::IDs::env2Decay, 30);
-            setInt(swaraxt::IDs::env2Sustain, 0);
-            setInt(swaraxt::IDs::env2Release, 20);
-            setFloat(swaraxt::IDs::filterCutoff, 1800.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.55f);
-            break;
-        case 8: // Sequenced
-            setInt(swaraxt::IDs::filterEnvDepth, 41);
-            setInt(swaraxt::IDs::osc1Shape, 1);
-            setInt(swaraxt::IDs::osc2Shape, 3);
-            setInt(swaraxt::IDs::seqMode, 1);
-            setInt(swaraxt::IDs::arpDirection, 1);
-            setInt(swaraxt::IDs::arpOctaves, 2);
-            setFloat(swaraxt::IDs::filterCutoff, 2200.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.45f);
-            break;
-        case 9: // Resonant bass
-            setInt(swaraxt::IDs::filterEnvDepth, 48);
-            setInt(swaraxt::IDs::osc1Shape, 1);
-            setInt(swaraxt::IDs::mixSub, 80);
-            setFloat(swaraxt::IDs::filterCutoff, 280.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.72f);
-            setFloat(swaraxt::IDs::filterKeyTracking, 0.6f);
-            break;
-        case 10: // Self-oscillating filter tone
-            setInt(swaraxt::IDs::filterEnvDepth, 32);
-            setInt(swaraxt::IDs::osc1Shape, 0);
-            setInt(swaraxt::IDs::mixBalance, 0);
-            // Excite the HD filter through the visible Noise control on factory load.
-            setInt(swaraxt::IDs::mixNoise, hdSelected ? 2 : 0);
-            setInt(swaraxt::IDs::mixSub, 0);
-            setFloat(swaraxt::IDs::filterCutoff, 880.0f);
-            setFloat(swaraxt::IDs::filterResonance, 0.96f);
-            setFloat(swaraxt::IDs::filterKeyTracking, 1.0f);
-            break;
-        default:
-            break;
-    }
+    const auto& record = swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(index)];
+    shruthi::Patch patch {};
+    if (swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch))
+        swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, apvts_, preserveSequence);
 
     if (!preserveSequence) requestEngineReset_.store(true, std::memory_order_release);
 }
@@ -1328,18 +1161,23 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
         int programIndex = juce::jlimit(0,
                                        getNumPrograms() - 1,
                                        static_cast<int>(tree.getProperty("currentProgram", 0)));
-        // Saved parameter state stays authoritative when factory numbering changes.
-        // Names remap retained programs without substituting the current bank sound.
-        if (tree.getProperty("presetKind") == "factory")
+        // Older sessions number the imported bank from 11. Keep the saved sound
+        // and display a retired patch as a named session, never as an unrelated factory.
+        const auto savedName = tree.getProperty("presetName").toString().trim();
+        auto userName = fromPreset ? presetName : juce::String {};
+        if (!fromPreset && tree.getProperty("presetKind") == "user")
+            userName = savedName;
+        if (tree.getProperty("presetKind") == "factory" && savedName.isNotEmpty())
+        {
             for (int program = 0; program < getNumPrograms(); ++program)
-                if (getProgramName(program) == tree.getProperty("presetName").toString())
+                if (getProgramName(program) == savedName)
                 {
                     programIndex = program;
                     break;
                 }
-        const auto userName = fromPreset ? presetName
-            : (tree.getProperty("presetKind") == "user" ? tree.getProperty("presetName").toString().trim()
-                                                      : juce::String {});
+            if (!fromPreset && getProgramName(programIndex) != savedName)
+                userName = savedName;
+        }
 #if defined(SWARAXT_JUCE_RESTORE_COMPLETION)
         const juce::String notificationError = error != nullptr
             ? juce::String("The sound was loaded, but some controls could not refresh. Reopen the instrument window.")

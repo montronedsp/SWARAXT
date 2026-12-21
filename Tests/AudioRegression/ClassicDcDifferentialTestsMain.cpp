@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 // Proves the Classic audio-parity delta is the host 0.7 Hz blocker transfer.
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 
 #include "Engine/SampleRate/HostResampler.h"
 #include "Engine/SwaraXtEngine.h"
@@ -115,6 +116,7 @@ void setFloat(SwaraXtAudioProcessor& proc, const char* id, float value)
 void configure(SwaraXtAudioProcessor& proc, int osc1, int osc2, int balance, int noise,
                float cutoff, float resonance)
 {
+    swaraxt::test::setReferenceStimulus(proc);
     setFloat(proc, swaraxt::IDs::master, 0.85f);
     setInt(proc, swaraxt::IDs::osc1Shape, osc1);
     setInt(proc, swaraxt::IDs::osc1Param, osc1 == shruthi::WAVEFORM_SQUARE ? 64 : 0);

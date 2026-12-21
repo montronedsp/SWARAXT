@@ -29,11 +29,11 @@ save the filter model and both sections, including Dual settings held while
 Classic is selected. Factory patches and older states open in Classic. Filter
 model changes use a brief fade through silence.
 
-The **HD** switch sits in the OSC 1 header. **Mixer Out** sets the level
-feeding the filter. New instances start in HD with Eco quality unless a
-quality preference has been saved. The FILTER header offers Eco, Normal and
-High for Classic IR3109. Projects save their instance quality. Selecting a
-quality also sets the default for new instances.
+**Global** selects the Original or HD engine and the Classic filter quality
+(Eco, Normal or High). New instances start in HD with Eco quality unless a
+quality preference has been saved. Projects retain their own quality setting.
+Choosing a quality also sets the default for new instances. **Mixer Out**
+sets the level feeding the filter.
 
 <table>
   <tr>
@@ -100,9 +100,9 @@ pitch range apply; imports are validated before the active tuning changes.
 
 - Sixteen DSP-board effects plus **Off**, including distortion, crush, comb,
   ring modulation, delay and feedback variants, looper and pitch processing.
-- **57 factory programs**, including 40 Shruthi patches, and user-preset save/load.
+- **40 original Shruthi factory programs** and user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
-  manufacturer marks. Distribution packages include skin examples and decorations
+  a customizable manufacturer mark. Distribution packages include skin examples and decorations
   for direct loading in the synthesizer. The separate **Skin Editor** remains
   available in source but its application is not distributed.
 - VST3 and Standalone on Windows and Linux; macOS source builds also include AU.
@@ -194,9 +194,9 @@ See:
 - [COPYRIGHT](COPYRIGHT)
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
-The MontroneDSP and STONES outlined brand SVGs are copyright 2026 Andrea
-Montrone and retain their existing CC BY-SA 3.0 grants;
-the software GPL notice does not independently license brand assets.
+The outlined MontroneDSP wordmark is copyright 2026 Andrea Montrone and
+retains its existing CC BY-SA 3.0 grant.
+The software GPL notice does not independently license brand assets.
 
 Adapted panel artwork has separate CC BY-SA 3.0 terms and attribution documented in:
 

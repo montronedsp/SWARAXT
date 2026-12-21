@@ -72,10 +72,10 @@ MainPanel::MainPanel()
     addSelector("DIVISION", beatDivisionNames());
     addSelector("VOICE", legatoNames());
     addSelector("INPUT TUNE", juce::StringArray { "OFF", "TUNED", "QUANTIZED" });
-    selectors_.back()->combo().setTooltip(
-        "OFF: original MIDI keyboard tuning. "
-        "TUNED: incoming MIDI notes follow the active SWT1 keyboard mapping. "
-        "QUANTIZED: incoming MIDI notes snap to the nearest pitch of the active tuning.");
+    voice_.setOptionHelp(0, "Retrigger");
+    inputTuning_.setOptionHelp(0, "Off: original MIDI keyboard tuning.");
+    inputTuning_.setOptionHelp(1, "Tuned: incoming MIDI notes follow the active SWT1 keyboard mapping.");
+    inputTuning_.setOptionHelp(2, "Quantized: incoming MIDI notes snap to the nearest pitch of the active tuning.");
 
     sourceModule_.body().addAndMakeVisible(osc1_);
     sourceModule_.body().addAndMakeVisible(osc2_);
@@ -96,11 +96,37 @@ MainPanel::MainPanel()
     filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
     filterModel_.setScrollWheelEnabled(false);
     filterModule_.setName("Filter");
-    filterModule_.setTitleVisible(false);
-    filterModule_.addAndMakeVisible(filterQualityLabel_);
-    filterModule_.addAndMakeVisible(filterQuality_);
-    setTextRole(filterQualityLabel_, TextRole::smallIndex);
-    filterQualityLabel_.setJustificationType(juce::Justification::centredLeft);
+    auto& global = perfModule_.body();
+    // Keep the existing ComboBoxAttachments as the sole parameter bindings.
+    // The inline buttons share their choice order and never write directly to the host.
+    const auto inlineChoices = [](SwaraXtSelector& selector, SvfSegments& choices)
+    {
+        auto& box = selector.combo();
+        box.setVisible(false);
+        selector.addAndMakeVisible(choices);
+        choices.onSelect = [&box](int index) { box.setSelectedItemIndex(index, juce::sendNotificationSync); };
+        box.onChange = [&box, &choices] { choices.setSelectedIndex(box.getSelectedItemIndex()); };
+    };
+    inlineChoices(*selectors_[kLegato], voice_);
+    inlineChoices(*selectors_[kInputTune], inputTuning_);
+    global.addAndMakeVisible(synthesisLabel_);
+    global.addAndMakeVisible(synthesis_);
+    global.addAndMakeVisible(filterQualityLabel_);
+    global.addAndMakeVisible(filterQuality_);
+    for (auto* label : { &synthesisLabel_, &filterQualityLabel_ })
+    {
+        setTextRole(*label, TextRole::parameterLabel);
+        label->setJustificationType(juce::Justification::centredLeft);
+    }
+    synthesisLabel_.setText("ENGINE", juce::dontSendNotification);
+    synthesis_.setOptionHelp(0, "Original synthesis");
+    synthesis_.setOptionHelp(1, "HD synthesis");
+    synthesis_.option(1).setComponentID(IDs::synthesisHd);
+    synthesis_.setSelectedIndex(0);
+    // The host attaches only to HD. Selecting Original turns HD off via the radio group.
+    synthesis_.option(1).onStateChange = [this] {
+        synthesis_.option(0).setToggleState(! synthesis_.option(1).getToggleState(), juce::dontSendNotification);
+    };
     filterQualityLabel_.setTitle("Classic filter quality");
     filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
     filterModule_.addAndMakeVisible(dualSvfViewButton_);
@@ -170,6 +196,8 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     };
     refreshExperimentalSvf();
     auto& apvts = processor.getApvts();
+    synthesisAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, IDs::synthesisHd, synthesis_.option(1));
     const char* knobIds[] = {
         swaraxt::IDs::mixBalance, swaraxt::IDs::mixSub, swaraxt::IDs::mixNoise, swaraxt::IDs::postMixer,
         swaraxt::IDs::filterCutoff, swaraxt::IDs::filterResonance, swaraxt::IDs::filterEnvDepth,
@@ -257,7 +285,8 @@ void MainPanel::setSkinAssets(const SkinAssetCache& assets)
 
 void MainPanel::lookAndFeelChanged()
 {
-    filterQualityLabel_.setColour(juce::Label::textColourId, Palette::skin().primaryText);
+    synthesisLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
+    filterQualityLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
     env1Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     env2Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOffId,
@@ -405,10 +434,9 @@ void MainPanel::reflow()
     lfoModule_.setBounds(26, 209, 318, 298);
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 180, 347, showingSequencer_ ? 398 : 323);
     filterModule_.setBounds(769, 22, 318, 132);
-    filterModel_.setBounds(0, 1, 96, 20);
-    filterQualityLabel_.setBounds(99, 1, 39, 20);
-    filterQuality_.setBounds(141, 1, 135, 20);
-    dualSvfViewButton_.setBounds(279, 1, 39, 20);
+    filterModel_.setBounds(0, 1, 106, 20);
+    dualSvfViewButton_.setBounds(247, 1, 60, 18);
+    filterModule_.setPrimaryActionBounds(dualSvfViewButton_.getBounds());
     if (dualSvfView_) dualSvfView_->setBounds(769, 155, 318, 348);
     perfModule_.setBounds(769, 157, 318, 100);
     envModule_.setBounds(769, 260, 318, 243);
@@ -526,8 +554,27 @@ void MainPanel::reflow()
     knobs_[kGlide]->setVisible(!showingBoard_);
     selectors_[kLegato]->setVisible(!showingBoard_);
     selectors_[kInputTune]->setVisible(!showingBoard_);
-    layoutRow(perf, { knobs_[kMaster].get(), knobs_[kGlide].get(),
-                      selectors_[kLegato].get(), selectors_[kInputTune].get() }, 4);
+    synthesisLabel_.setVisible(!showingBoard_);
+    synthesis_.setVisible(!showingBoard_);
+    filterQualityLabel_.setVisible(!showingBoard_);
+    filterQuality_.setVisible(!showingBoard_);
+
+    layoutRow(perf.removeFromLeft(96), { knobs_[kMaster].get(), knobs_[kGlide].get() }, 4);
+    perf.removeFromLeft(6);
+    auto left = perf.removeFromLeft(80);
+    perf.removeFromLeft(6);
+    const auto column = [](juce::Rectangle<int> area, SwaraXtSelector& selector, SvfSegments& choices,
+                           juce::Label& label, juce::Component& control)
+    {
+        constexpr int row = Layout::selectorLabelHeight + 20;
+        selector.setBounds(area.removeFromTop(row));
+        choices.setBounds(selector.getLocalBounds().withTrimmedTop(Layout::selectorLabelHeight));
+        auto lower = area.removeFromBottom(row);
+        label.setBounds(lower.removeFromTop(Layout::selectorLabelHeight));
+        control.setBounds(lower);
+    };
+    column(left, *selectors_[kLegato], voice_, synthesisLabel_, synthesis_);
+    column(perf, *selectors_[kInputTune], inputTuning_, filterQualityLabel_, filterQuality_);
 }
 
 }  // namespace swaraxt::ui

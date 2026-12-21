@@ -1,7 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Plugin/PluginEditor.h"
 #include "Plugin/SequenceParameters.h"
-#include "Plugin/ApvtsFactoryPresets.h"
 #include "Ui/SwaraXtBoardPanel.h"
 #include "Ui/SwaraXtText.h"
 #include "Ui/SwaraXtLookAndFeel.h"
@@ -57,7 +56,7 @@ void lockChecks(const juce::File& output) {
     };
     p.setRandomNoteRange({ -24, 0 });
     for (int program : {1, swaraxt::kShruthiFactoryPresetStart,
-                         swaraxt::kShruthiFactoryPresetStart + 28, swaraxt::kUserFactoryPresetStart}) {
+                         swaraxt::kShruthiFactoryPresetStart + 28, p.getNumPrograms() - 1}) {
         set(p, swaraxt::IDs::osc1Param, 113);
         p.setCurrentProgram(program); preserved();
         check(get(p, swaraxt::IDs::osc1Param) != 113, "unrelated timbre changes while locked");
@@ -84,7 +83,7 @@ void lockChecks(const juce::File& output) {
         check(!p.sequenceLocked(), "old host session defaults lock off");
         check(p.randomNoteRange().lower == -12 && p.randomNoteRange().upper == 12, "old session defaults symmetric range");
     }
-    std::puts("Lock: native/imported/APVTS factory, user, GUI load, host state and engine publication checked");
+    std::puts("Lock: Shruthi factory, user, GUI load, host state and engine publication checked");
 }
 juce::Slider* rangeControl(juce::Component& c) {
     if (auto* slider = dynamic_cast<juce::Slider*>(&c); slider && slider->getSliderStyle() == juce::Slider::TwoValueHorizontal) return slider;
@@ -264,27 +263,22 @@ void uiChecks(const juce::File& output) {
         }
     }
     e.setBoardEditorViewForTests(false);
-    const auto savedMark = swaraxt::ui::UiPreferences::loadManufacturerMark();
-    for (auto mark : {swaraxt::ui::ManufacturerMark::montroneDspWordmark, swaraxt::ui::ManufacturerMark::stone}) {
-        swaraxt::ui::UiPreferences::saveManufacturerMark(mark);
-        check(swaraxt::ui::UiPreferences::loadManufacturerMark() == mark, "manufacturer mark preference persists");
-        e.setManufacturerMarkForTests(mark);
-        for (auto skin : {swaraxt::ui::SkinId::pastel, swaraxt::ui::SkinId::midnightGold, swaraxt::ui::SkinId::neonCobalt,
-                          swaraxt::ui::SkinId::jungle, swaraxt::ui::SkinId::rossocorsa}) {
-            e.setSkinForTests(skin);
-            swaraxt::ui::SkinAssetCache assets(swaraxt::ui::SkinRegistry::get(skin));
-            const auto* artwork = assets.get(mark == swaraxt::ui::ManufacturerMark::stone
-                ? swaraxt::ui::AssetRole::stoneWordmark : swaraxt::ui::AssetRole::companyWordmark);
-            check(artwork && !artwork->getDrawableBounds().isEmpty(), "skin manufacturer vector parses");
-            for (auto size : {swaraxt::ui::GuiSize::small, swaraxt::ui::GuiSize::medium, swaraxt::ui::GuiSize::large}) {
-                e.setGuiSizeForTests(size);
-                check(e.manufacturerMarkForTests() == mark, "skin/size preserves mark selection");
-                writeImage(e, output.getChildFile(juce::String(swaraxt::ui::ManufacturerMarkDefinition::stableId(mark))
-                    + "-" + swaraxt::ui::SkinRegistry::get(skin).stableId + "-" + swaraxt::ui::GuiGeometry::stableId(size) + ".png"));
-            }
+    for (auto skin : {swaraxt::ui::SkinId::pastel, swaraxt::ui::SkinId::midnightGold, swaraxt::ui::SkinId::neonCobalt,
+                      swaraxt::ui::SkinId::jungle, swaraxt::ui::SkinId::rossocorsa}) {
+        e.setSkinForTests(skin);
+        swaraxt::ui::SkinAssetCache assets(swaraxt::ui::SkinRegistry::get(skin));
+        const auto* artwork = assets.get(swaraxt::ui::AssetRole::companyWordmark);
+        check(artwork && !artwork->getDrawableBounds().isEmpty(), "skin manufacturer vector parses");
+        check(assets.manufacturerMark() == (assets.getManufacturerOverride() ? assets.getManufacturerOverride() : artwork),
+              "custom artwork takes precedence over the built-in wordmark");
+        for (auto size : {swaraxt::ui::GuiSize::small, swaraxt::ui::GuiSize::medium, swaraxt::ui::GuiSize::large}) {
+            e.setGuiSizeForTests(size);
+            const auto* mark = e.manufacturerMarkForTests();
+            check(mark && !mark->getDrawableBounds().isEmpty(), "skin/size preserves visible manufacturer artwork");
+            writeImage(e, output.getChildFile(juce::String("montronedsp_wordmark-")
+                + swaraxt::ui::SkinRegistry::get(skin).stableId + "-" + swaraxt::ui::GuiGeometry::stableId(size) + ".png"));
         }
     }
-    swaraxt::ui::UiPreferences::saveManufacturerMark(savedMark);
     std::puts("UI: unified controls, lock, random actions, 17 FX choices; rendered 5 skins x 3 sizes x 2 modes and HiDPI");
 }
 }

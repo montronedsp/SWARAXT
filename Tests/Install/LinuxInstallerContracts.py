@@ -77,7 +77,7 @@ for case in ['fresh','upgrade','checksum','missing-checksum','api-fallback','leg
     hashes=lambda:{str(p.relative_to(home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in home.rglob('*') if p.is_file()}
     before_hashes=hashes()
     env=dict(os.environ,TMPDIR=str(downloads),HOME=str(home),PATH=str(bin)+':/usr/bin:/bin',ASSET=str(asset),SHA=hashlib.sha256(asset.read_bytes()).hexdigest(),FAULT=case,
-             FIXTURE_TAG='v1.2.3' if case in ('legacy-only', 'api-fallback') else 'v1.4.2')
+             FIXTURE_TAG='v1.2.3' if case in ('legacy-only', 'api-fallback') else 'v1.5.0')
     result=subprocess.run(['bash',str(script)],env=env,capture_output=True,text=True);log=result.stdout+result.stderr
     oldcopies=lambda:[str(p.relative_to(home)) for p in home.rglob('plugin.so') if p.read_text()=='old-vst']
     before=oldcopies();again=None
@@ -113,9 +113,9 @@ def run_archive_upgrade(previous, current):
         'VST3/' + plugin + 'Resources/moduleinfo.json': '.vst3/' + plugin + 'Resources/moduleinfo.json',
         'Standalone/Swara XT': '.local/bin/swara-xt',
     }
-    for case, tag, archive in (('archive-fresh', 'v1.4.1', previous),
-                               ('archive-upgrade', 'v1.4.2', current),
-                               ('archive-repeat', 'v1.4.2', current)):
+    for case, tag, archive in (('archive-fresh', 'v1.4.2', previous),
+                               ('archive-upgrade', 'v1.5.0', current),
+                               ('archive-repeat', 'v1.5.0', current)):
         if archive.name != f'SwaraXT-Linux-x86_64-{tag}.tar.gz':
             raise ValueError(f'Unexpected archive filename: {archive.name}')
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()

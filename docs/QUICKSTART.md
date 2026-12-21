@@ -16,7 +16,7 @@ note, and change one control at a time.
 
 1. Open **SWARA XT** in a VST3 host, or launch the Standalone app.
 2. Choose a factory preset from the selector at the top (the arrows step through
-   the list). **Saw Bass** is a reliable first stop.
+   the list). **Flo bass** is a reliable first stop.
 3. Send MIDI notes to the track, and make sure that track is routed to an
    audible output.
 4. In **OSC 1**, try another **MODEL**. Raise or lower **PITCH**.
@@ -67,8 +67,10 @@ You do not need every model on day one. **Analog Saw**, **Analog Square**, and
 The lower half of the same module is the **MOD MATRIX**. Press **SEQ/ARP** to
 swap this centre module into the sequencer. Press **SYNTH** to return.
 
-**GLOBAL** (right column) holds **MASTER** level, **GLIDE**, and **VOICE**
-(**Retrigger** or **Legato**). Press **FX** there to open the effects page.
+**GLOBAL** groups **MASTER** and **GLIDE** with two rows of switches.
+Choose **RETRIG** or **LEGATO** under **VOICE**, then set **INPUT TUNE**
+to **OFF**, **TUNED** or **QUANT** (quantized). The lower row selects
+**ORIG** (Original) or **HD** and the Classic filter quality. Press **FX** to open the effects page.
 
 ## 4. Filter
 
@@ -214,7 +216,7 @@ your hands).
 
 ### Try this: generate a sequence in 60 seconds
 
-1. Load **Saw Bass** or **1996 Sub Bass**.
+1. Load **Flo bass**.
 2. Open **SEQ/ARP**.
 3. Set **MODE** to **Sequence**.
 4. Set **LENGTH** to 16 (or 8 for a tighter loop).
@@ -233,11 +235,7 @@ your hands).
 
 The selector lists factory programs, then any user presets you have saved.
 
-Factory material includes:
-
-- SWARA-designed starting points (including **Saw Bass** and related inits)
-- a bank derived from the official Shruthi factory patches
-- additional SWARA factory sounds such as **1996 Sub Bass** and **Ibiza Bass**
+The factory bank contains the 40 original Shruthi patches, starting with **Flo bass**.
 
 **SAVE** writes a **user preset**: the complete instrument, including the
 current sequence. You will be asked for a name. User files live beside the
@@ -269,19 +267,13 @@ loop is temporary and is cleared when you load a preset or host state.
 
 ## Interface
 
-Right-click the panel (or use the host’s plugin menu where it forwards to the
-editor) for appearance and MIDI.
-
-These choices do not change the sound (except **Filter Quality**, which is a
-CPU/quality trade-off, and **MIDI Channel**):
+Right-click the panel for Classic filter quality and appearance settings.
 
 - **Skin** — **Pastel**, **Midnight Gold**, **Neon Cobalt**, **Jungle**,
   **Rossocorsa**
 - **GUI Size** — **Small**, **Medium**, **Large**
-- **Decoration** — **Legacy**, **PCB Trace**, **Square**, **Eurocrack**,
-  **Plait**, **Intertwined**, **Guilloche**, **Interlace**, **Wicker**,
-  **Meander**, **Key Border**, **Banner**, **Acanthus**, **Lion**
-- **Manufacturer Mark** — **MontroneDSP Wordmark** or **Stones**
+- **Decoration** — **Braid**, **PCB Trace**, **Square**, **Spiral**, **Plaits**
+- **Manufacturer Mark** — **MontroneDSP Wordmark** or a custom SVG
 
 ## A few useful starting points
 
@@ -300,8 +292,8 @@ CPU/quality trade-off, and **MIDI Channel**):
 **No sound**
 
 - The host track must receive MIDI and feed an output.
-- Right-click → **MIDI Channel**: **Omni** hears all channels.
-- Try **Saw Bass** and play a mid-range note.
+- Check the track routing. The default **Omni** setting accepts all MIDI channels.
+- Try **Flo bass** and play a mid-range note.
 - If **MODE** is **Sequence** or **Arp**, hold notes (or start the host
   transport when **CLOCK** is **Host sync**).
 
@@ -320,4 +312,4 @@ CPU/quality trade-off, and **MIDI Channel**):
 
 ---
 
-SWARA XT 1.4.0 release candidate — MontroneDSP
+SWARA XT 1.5.0 release candidate — MontroneDSP

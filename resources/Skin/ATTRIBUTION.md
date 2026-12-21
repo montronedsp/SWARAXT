@@ -19,10 +19,9 @@ or affiliated with Mutable Instruments.
 - Swara XT software code: GPL-3.0-or-later
 - Adapted panel artwork: CC BY-SA 3.0
 
-## Original brand marks
+## Original brand mark
 
-The outlined vector files `Shared/montronedsp_wordmark.svg` and
-`Shared/stones_letters.svg` are copyright 2026 Andrea Montrone, as confirmed
-by the rights holder. They have no embedded-font dependency. Their existing
-CC-BY-SA-3.0 grants remain in effect. This asset-specific attribution does not
+The outlined vector file `Shared/montronedsp_wordmark.svg` is copyright
+2026 Andrea Montrone, as confirmed by the rights holder. It has no embedded-font
+dependency. The existing CC-BY-SA-3.0 grant remains in effect. This asset-specific attribution does not
 change the licenses of the other panel artwork, decorations, examples or fonts.

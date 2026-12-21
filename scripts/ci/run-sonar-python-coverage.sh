@@ -26,7 +26,6 @@ export OPENBLAS_NUM_THREADS=1
     test_sonar_coverage_budget test_qualification_gate test_linux_reference_stage Tools.SrcQuality.test_pivot \
     Tools.SrcQuality.test_analysis_tools Tools.test_factory_audit
 "$python" -m coverage run Tests/Presets/FactoryGeneratorTests.py
-"$python" -m coverage run Tests/Presets/ApvtsFactoryGeneratorTests.py
 "$python" -m coverage run Tests/Diagnostics/VerifyQualificationTests.py
 "$python" -m coverage combine
 "$python" -m coverage xml -o "$evidence/python-coverage.xml"

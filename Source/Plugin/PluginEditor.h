@@ -47,8 +47,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void setGuiSizeForTests(swaraxt::ui::GuiSize size);
     void setSkinForTests(swaraxt::ui::SkinId skin);
     void setDecorationForTests(swaraxt::ui::DecorationId decoration);
-    void setManufacturerMarkForTests(swaraxt::ui::ManufacturerMark mark) { applyManufacturerMark(mark, false); }
-    swaraxt::ui::ManufacturerMark manufacturerMarkForTests() const noexcept { return manufacturerMark_; }
+    const juce::Drawable* manufacturerMarkForTests() const noexcept { return assets_.manufacturerMark(); }
     swaraxt::ui::GuiSize guiSizeForTests() const noexcept { return guiSize_; }
     const swaraxt::ui::OscillatorPanel& oscillatorForTests(int index) const noexcept
     {
@@ -172,7 +171,6 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void showAboutPopup();
     void applySkin(swaraxt::ui::SkinId skin, bool persist);
     void applyDecoration(swaraxt::ui::DecorationId decoration, bool persist);
-    void applyManufacturerMark(swaraxt::ui::ManufacturerMark mark, bool persist);
     void applyGuiSize(swaraxt::ui::GuiSize size, bool persist);
     void promptLoadManufacturerMarkSvg();
     void clearManufacturerMarkSvg();
@@ -189,12 +187,11 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     std::shared_ptr<swaraxt::ui::SwaraXtLookAndFeel> lookAndFeel_ =
         std::make_shared<swaraxt::ui::SwaraXtLookAndFeel>();
     swaraxt::ui::SkinId skinId_ = swaraxt::ui::SkinId::pastel;
-    swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::legacy;
-    swaraxt::ui::ManufacturerMark manufacturerMark_ = swaraxt::ui::ManufacturerMarkDefinition::defaultMark;
+    swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::braid;
     swaraxt::ui::GuiSize guiSize_ = swaraxt::ui::GuiSize::medium;
     swaraxt::ui::SkinAssetCache assets_ { swaraxt::ui::SkinRegistry::pastel() };
     swaraxt::ui::DecorationAssetCache decorationAssets_ {
-        swaraxt::ui::DecorationId::legacy, swaraxt::ui::SkinRegistry::pastel().palette
+        swaraxt::ui::DecorationId::braid, swaraxt::ui::SkinRegistry::pastel().palette
     };
     DesignSurface designSurface_ { *this };
     std::unique_ptr<juce::FileChooser> fileChooser_;

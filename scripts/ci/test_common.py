@@ -265,6 +265,29 @@ class WindowsAuditFixtureAuthentication(unittest.TestCase):
                 authority.checked_fixture(root, contract, historical)
 
 
+    def test_reviewed_startup_drivers_reject_mutations_with_a_valid_stimulus(self):
+        import windows_current_reference as authority
+        from reference_fixture_admission import REVIEWED_FIXTURES, STIMULUS_HEADER
+        source = Path(__file__).resolve().parents[2]
+        package = authority.load_package(source)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            header = root / STIMULUS_HEADER
+            header.parent.mkdir(parents=True, exist_ok=True)
+            header.write_bytes((source / STIMULUS_HEADER).read_bytes())
+            for relative in REVIEWED_FIXTURES:
+                with self.subTest(relative=relative):
+                    target = root / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    data = (source / relative).read_bytes()
+                    target.write_bytes(data)
+                    sealed = package['fixtures'][relative]
+                    self.assertEqual(authority.checked_fixture(root, relative, sealed), data)
+                    target.write_bytes(data + b'// unreviewed driver edit\n')
+                    with self.assertRaisesRegex(RuntimeError, 'checksum mismatch: ' + relative):
+                        authority.checked_fixture(root, relative, sealed)
+
+
 class WindowsCompilerAdmission(unittest.TestCase):
     def test_verified_hosted_identity(self):
         import windows_current_reference as authority

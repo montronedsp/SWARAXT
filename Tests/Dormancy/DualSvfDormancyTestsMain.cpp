@@ -1,5 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 #include "Plugin/PluginProcessor.h"
 #include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/SwaraXtParameterLayout.h"
@@ -618,7 +619,8 @@ void retriggerDuringTerminalBias()
 void feedbackDelayRetirement()
 {
     auto processor = makeLegacyProcessor();
-    processor->setCurrentProgram(0);
+    // The delay retirement contract uses the historical Saw Bass stimulus.
+    swaraxt::test::setReferenceStimulus(*processor);
     set(*processor, IDs::dspFxProgram, 7);
     set(*processor, IDs::dspFxParam1, 127);
     set(*processor, IDs::dspFxParam2, 63);

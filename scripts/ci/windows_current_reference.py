@@ -10,6 +10,7 @@ import re
 import subprocess
 import windows_reference_policy as paths
 from current_reference import historical_hd_layout
+from reference_fixture_admission import check_fixture_override
 
 POLICY = 'windows-current-msvc-v1'
 PACKAGE_SHA256 = '94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3'
@@ -53,8 +54,14 @@ def checked(root, relative, expected):
     return data
 
 
+def _trusted_fixture_bytes(root, relative):
+    return paths.trusted_file(root, relative).read_bytes()
+
+
 def checked_fixture(root, relative, expected):
-    data = paths.trusted_file(root, relative).read_bytes()
+    data = _trusted_fixture_bytes(root, relative)
+    if check_fixture_override(_trusted_fixture_bytes, root, relative, expected, data):
+        return data
     normalized = data.replace(b'\r\n', b'\n')
     if digest(normalized) == expected:
         return data

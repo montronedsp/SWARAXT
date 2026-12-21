@@ -12,11 +12,7 @@ namespace swaraxt {
 
 inline constexpr std::size_t kShruthiFactoryPresetCount = 40;
 inline constexpr std::size_t kShruthiFactoryPresetBytes = 92;
-inline constexpr int kSwaraNativeFactoryPresets = 11;
-inline constexpr int kShruthiFactoryPresetStart = kSwaraNativeFactoryPresets;
-// User-designed factory presets are appended after the Mutable bank (see ApvtsFactoryPresetData.h).
-inline constexpr int kUserFactoryPresetStart =
-    kSwaraNativeFactoryPresets + static_cast<int>(kShruthiFactoryPresetCount);
+inline constexpr int kShruthiFactoryPresetStart = 0;
 
 struct ShruthiFactoryPresetRecord {
     const char* displayName;

@@ -80,30 +80,35 @@ void transitions() {
 }
 void oldPrograms() {
     SwaraXtAudioProcessor p; Host host; configure(p, host);
-    const char* names[] = {"1996 Sub Bass", "Ibiza Bass", "Pong Fun", "Sport Sub", "Unwanted Truths", "Vowel drone"};
-    const int oldIndices[] = {51, 63, 71, 72, 74, 75};
-    for (int i = 0; i < 6; ++i) {
-        check(p.getProgramName(51+i) == names[i], "retained deterministic index");
-        SwaraXtAudioProcessor::PresetEntry entry;
-        entry.isFactory = true;
-        entry.factoryIndex = 51+i;
+    for (int i = 0; i < p.getNumPrograms(); ++i) {
         juce::String error;
-        check(p.loadPresetEntry(entry, error), "explicit retained factory selection succeeds"); render(p, host, 1);
+        check(p.loadPresetEntry({p.getProgramName(i), {}, i, true}, error), "retained program loads");
         juce::MemoryBlock saved; p.getStateInformation(saved);
         auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-        xml->setAttribute("currentProgram", oldIndices[i]);
+        xml->setAttribute("currentProgram", 11 + i);
         juce::MemoryBlock legacy; juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
         p.setStateInformation(legacy.getData(), static_cast<int>(legacy.getSize()));
-        check(p.getCurrentProgram() == 51+i, "old retained index remaps by saved name");
-        p.setCurrentProgram((52+i) % p.getNumPrograms());
-        check(p.getCurrentProgram() == 51+i, "host program reassertion preserves the restored session");
-        xml->setAttribute("currentProgram", 9000); xml->setAttribute("presetName", "Deleted factory preset");
-        juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
-        p.setStateInformation(legacy.getData(), static_cast<int>(legacy.getSize())); render(p, host, 1);
-        check(p.getCurrentProgram() >= 0 && p.getCurrentProgram() < 57, "obsolete/out-of-range session index is safe");
+        check(p.getCurrentProgram() == i && !p.currentPresetIsUser(), "old imported index remaps by name");
+        p.setCurrentProgram((i+1) % p.getNumPrograms());
+        check(p.getCurrentProgram() == i, "host reassertion preserves the restored session");
     }
-    check(p.getProgramName(50) == "lazrBird", "canonical factory boundary unchanged");
-    check(p.getProgramName(-1).isEmpty() && p.getProgramName(57).isEmpty(), "bank boundaries safe");
+    for (int index : {0, 10, 51, 52, 53, 54, 55, 56, 63, 71, 72, 74, 75, 9000}) {
+        set(p, swaraxt::IDs::osc1Param, 107);
+        juce::MemoryBlock saved; p.getStateInformation(saved);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+        xml->setAttribute("currentProgram", index);
+        xml->setAttribute("presetKind", "factory");
+        xml->setAttribute("presetName", "Retired patch");
+        juce::MemoryBlock legacy; juce::AudioProcessor::copyXmlToBinary(*xml, legacy);
+        SwaraXtAudioProcessor fresh;
+        fresh.setStateInformation(legacy.getData(), static_cast<int>(legacy.getSize()));
+        fresh.setCurrentProgram(1);
+        check(fresh.getCurrentProgram() >= 0 && fresh.getCurrentProgram() < fresh.getNumPrograms()
+              && fresh.currentPresetName() == "Retired patch"
+              && fresh.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 107.0f,
+              "retired factory session retains edits and label without selecting a new sound");
+    }
+    check(p.getProgramName(-1).isEmpty() && p.getProgramName(40).isEmpty(), "bank boundaries safe");
 }
 }
 int main() { juce::ScopedJuceInitialiser_GUI gui; zeroPitch(); transitions(); oldPrograms();

@@ -16,7 +16,7 @@ $version = (Select-String -Path (Join-Path $repoRoot "CMakeLists.txt") `
 if ([string]::IsNullOrWhiteSpace($version)) {
     throw "Unable to read project version from CMakeLists.txt"
 }
-if ($version -ne "1.4.2") { throw "This release requires PROJECT_VERSION 1.4.2" }
+if ($version -ne "1.5.0") { throw "This release requires PROJECT_VERSION 1.5.0" }
 function Assert-PackageDocumentation([string]$Directory, [string]$ExpectedVersion) {
     $readmeVersion = '^Swara XT ' + [regex]::Escape($ExpectedVersion) + '\r?\n'
     $readme = Get-Content -Raw (Join-Path $Directory "README.txt")
@@ -41,7 +41,7 @@ $workspace = Join-Path $artifactsDir "windows-package"
 $stageRoot = Join-Path $workspace "Swara XT"
 $packageName = "SwaraXT-Windows-x64-v$version.zip"
 $packagePath = Join-Path $artifactsDir $packageName
-if ($packageName -ne "SwaraXT-Windows-x64-v1.4.2.zip") { throw "Invalid package filename" }
+if ($packageName -ne "SwaraXT-Windows-x64-v1.5.0.zip") { throw "Invalid package filename" }
 
 if (-not (Test-Path (Join-Path $artefacts "VST3/Swara XT.vst3"))) {
     throw "Release VST3 not found under $artefacts"
@@ -105,7 +105,7 @@ if (Get-ChildItem -LiteralPath $stageRoot -Recurse -Force | Where-Object { $_.Na
 foreach ($required in @("VST3/Swara XT.vst3", "Standalone/Swara XT.exe", "SOURCE.txt", "LICENSE.txt", "COPYRIGHT.txt", "THIRD_PARTY_NOTICES.txt", "Documentation/PANEL_ARTWORK_ATTRIBUTION.txt", "Documentation/CC-BY-SA-3.0.txt", "Documentation/FONT_OFL-1.1.txt", "Skin Examples/ATTRIBUTION.md", "Skin Examples/CC-BY-SA-3.0.txt")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageRoot $required))) { throw "Missing staged content: $required" }
 }
-foreach ($decoration in @("pcb_trace_separator", "greek_key_1turn", "greek_key_4turns", "roman_plait", "roman_intertwined", "roman_guilloche", "roman_interlace", "roman_wicker", "roman_meander", "roman_key_border")) {
+foreach ($decoration in @("pcb_trace", "square", "spiral", "plaits")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageRoot "Skin Examples/Decorations/$decoration.svg"))) { throw "Missing decoration: $decoration" }
 }
 

@@ -3,6 +3,7 @@
 // Exact end-to-end plugin output with production DSP FX after Classic.
 
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
@@ -70,6 +71,7 @@ void setFloat(SwaraXtAudioProcessor& proc, const char* id, float value)
 
 void configureSaw(SwaraXtAudioProcessor& proc)
 {
+    swaraxt::test::setReferenceStimulus(proc);
     setFloat(proc, swaraxt::IDs::master, 0.85f);
     setInt(proc, swaraxt::IDs::osc1Shape, shruthi::WAVEFORM_SAW);
     setInt(proc, swaraxt::IDs::osc1Param, 0);

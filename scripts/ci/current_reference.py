@@ -14,6 +14,8 @@ import re
 import stat
 import subprocess
 
+from reference_fixture_admission import check_fixture_override
+
 POLICY = 'linux-current-phase3-v2'
 PACKAGE_SHA256 = 'be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d2485264'
 PACKAGE_FILE = 'Tests/References/native-current-' + PACKAGE_SHA256 + '.json'
@@ -124,6 +126,8 @@ def historical_hd_layout(relative, data, expected):
 
 def checked_file(root, relative, expected):
     data = safe_bytes(root, relative)
+    if check_fixture_override(safe_bytes, root, relative, expected, data):
+        return data
     if not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected) or digest(data) != expected:
         historical = historical_hd_layout(relative, data, expected)
         if historical is not None:

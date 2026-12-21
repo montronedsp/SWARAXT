@@ -3,8 +3,6 @@
 
 #include <JuceHeader.h>
 
-#include "Plugin/ApvtsFactoryPresetData.h"
-#include "Plugin/ApvtsFactoryPresets.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/ShruthiFactoryPresetData.h"
 #include "Plugin/ShruthiFactoryPresets.h"
@@ -17,7 +15,6 @@
 #include <cstring>
 #include <set>
 #include <string>
-#include <unordered_set>
 
 namespace {
 
@@ -88,7 +85,10 @@ void verifyOfficialImportParity()
         {
             const auto& record = swaraxt::kShruthiFactoryPresets[i];
             SwaraXtAudioProcessor actual(renderer);
-            actual.setCurrentProgram(swaraxt::kShruthiFactoryPresetStart + static_cast<int>(i));
+            juce::String error;
+            expect(actual.loadPresetEntry({record.displayName, {}, static_cast<int>(i), true}, error),
+                   "explicit factory load succeeds");
+            renderSmoke(actual, 60);
             SwaraXtAudioProcessor expected;
             for (auto* p : expected.getParameters()) p->setValueNotifyingHost(p->getDefaultValue());
             auto* selection = expected.getApvts().getParameter("synthesis.hd");
@@ -118,63 +118,6 @@ void verifyOfficialImportParity()
                     expect(nearlyEqual(getFloat(actual, ranged->paramID.toRawUTF8()),
                                        getFloat(restored, ranged->paramID.toRawUTF8())), "official preset state roundtrip");
         }
-}
-
-void verifyUserFactoryParity()
-{
-    expect(static_cast<int>(swaraxt::kUserFactoryPresetCount) == 6,
-           "six retained user-designed factory presets");
-    std::unordered_set<std::string> names;
-    for (std::size_t i = 0; i < swaraxt::kUserFactoryPresetCount; ++i)
-    {
-        const auto& record = swaraxt::kUserFactoryPresets[i];
-        expect(record.displayName != nullptr && std::strlen(record.displayName) > 0,
-               "user factory name non-empty");
-        expect(names.insert(record.displayName).second, "user factory names unique");
-        const juce::String lower = juce::String(record.displayName).toLowerCase();
-        expect(! lower.contains("fixed"), "user factory names are not corrections");
-        expect(! lower.contains("finalfix"), "user factory names are not corrections");
-        expect(lower != "lfo mod" && ! lower.contains("lfo mod"), "LFO MOD excluded");
-        expect(! lower.contains("duo pong"), "duo pong excluded");
-        expect(! lower.contains("voweano"), "voweano excluded");
-
-        SwaraXtAudioProcessor proc;
-        proc.setCurrentProgram(swaraxt::kUserFactoryPresetStart + static_cast<int>(i));
-        expect(proc.getProgramName(proc.getCurrentProgram()) == record.displayName,
-               "user factory program name");
-
-        for (std::size_t p = 0; p < record.paramCount; ++p)
-        {
-            const float actual = getFloat(proc, record.params[p].id);
-            if (! nearlyEqual(actual, static_cast<float>(record.params[p].value)))
-            {
-                std::printf("FAIL: user %s param %s expected %g got %g\n",
-                            record.displayName, record.params[p].id,
-                            record.params[p].value, actual);
-                ++failures;
-            }
-        }
-        for (const int note : { 36, 48, 60 })
-            renderSmoke(proc, note);
-
-        juce::MemoryBlock saved;
-        proc.getStateInformation(saved);
-        SwaraXtAudioProcessor restored;
-        restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-        for (std::size_t p = 0; p < record.paramCount; ++p)
-        {
-            const float expected = getFloat(proc, record.params[p].id);
-            const float actual = getFloat(restored, record.params[p].id);
-            if (! nearlyEqual(actual, expected))
-            {
-                std::printf("FAIL: roundtrip %s param %s expected %g got %g\n",
-                            record.displayName, record.params[p].id, expected, actual);
-                ++failures;
-            }
-        }
-        expect(restored.getCurrentProgram() == proc.getCurrentProgram(),
-               "user factory program index roundtrip");
-    }
 }
 
 void verifyMutableBank()
@@ -232,28 +175,22 @@ void verifyMainOperatorIsIndependentFromModOperators()
 void verifyProgramLayout()
 {
     SwaraXtAudioProcessor proc;
-    const int expected = swaraxt::kUserFactoryPresetStart
-        + static_cast<int>(swaraxt::kUserFactoryPresetCount);
-    expect(proc.getNumPrograms() == expected, "total factory program count");
-    expect(expected == 57, "11 native + 40 Mutable + 6 user = 57");
-    expect(std::strcmp(proc.getProgramName(0).toRawUTF8(), "Saw Bass") == 0,
-           "native indices preserved");
-    expect(std::strcmp(proc.getProgramName(swaraxt::kShruthiFactoryPresetStart).toRawUTF8(),
-                       "Flo bass") == 0,
-           "Mutable bank starts at Flo bass");
-    expect(std::strcmp(proc.getProgramName(swaraxt::kUserFactoryPresetStart).toRawUTF8(),
-                       "1996 Sub Bass") == 0,
-           "user bank starts after Mutable");
-
-    for (int i = 0; i < proc.getNumPrograms(); ++i)
+    expect(proc.getNumPrograms() == 40, "only the imported bank is exposed to hosts");
+    expect(proc.getProgramName(0) == "Flo bass" && proc.getProgramName(39) == "lazrBird",
+           "first and last original programs");
+    const auto entries = proc.getPresetEntries();
+    std::set<juce::String> names;
+    int count = 0;
+    for (const auto& entry : entries)
     {
-        const auto name = proc.getProgramName(i).toLowerCase();
-        expect(name != "lfo mod", "LFO MOD not in programs");
-        expect(! name.contains("duo pong"), "duo pong not in programs");
-        expect(! name.contains("voweano"), "voweano not in programs");
-        expect(! name.endsWithIgnoreCase("fixed"), "FIXED suffix not in programs");
-        expect(! name.endsWithIgnoreCase("finalfix"), "FINALFIX suffix not in programs");
+        if (!entry.isFactory) continue;
+        expect(count < proc.getNumPrograms() && entry.factoryIndex == count
+               && proc.getProgramName(count) == entry.name
+               && entry.name == swaraxt::kShruthiFactoryPresets[count].displayName
+               && names.insert(entry.name).second, "unique ordered host and browser program");
+        ++count;
     }
+    expect(count == proc.getNumPrograms(), "factory browser matches the complete manifest");
 }
 
 }  // namespace
@@ -264,7 +201,6 @@ int main(int argc, char* argv[])
     juce::ignoreUnused(argc, argv);
     verifyProgramLayout();
     verifyOfficialImportParity();
-    verifyUserFactoryParity();
     verifyMutableBank();
     verifyMainOperatorIsIndependentFromModOperators();
 

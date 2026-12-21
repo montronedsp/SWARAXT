@@ -67,7 +67,6 @@ SPDX-License-Identifier = "CC-BY-SA-3.0"
 [[annotations]]
 path = [
   "resources/Skin/Shared/montronedsp_wordmark.svg",
-  "resources/Skin/Shared/stones_letters.svg",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Andrea Montrone"

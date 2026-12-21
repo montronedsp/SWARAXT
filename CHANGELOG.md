@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (Unreleased)
+
+- The factory bank now contains the 40 original Shruthi patches. Existing projects and saved user presets retain their settings.
+- Global brings engine selection and Classic filter quality together.
+- Refined About text and retained five decorations and the MontroneDSP wordmark.
+
 ## 1.4.2
 
 - Share the Classic IR3109 cutoff coefficients across all four stages and streamline the existing production OTA path.

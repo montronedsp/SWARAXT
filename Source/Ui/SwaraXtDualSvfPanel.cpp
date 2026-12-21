@@ -16,7 +16,17 @@ class SegmentButton final : public juce::TextButton {
     explicit SegmentButton(const juce::String& caption) : juce::TextButton(caption) {}
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
-        juce::TextButton::paintButton(g, over, down);
+        if (isConnectedOnLeft() || isConnectedOnRight())
+        {
+            if (getToggleState() || over || down)
+            {
+                g.setColour(getToggleState() ? Palette::accent() : Palette::skin().hover.withAlpha(0.25f));
+                g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 3.0f);
+            }
+            getLookAndFeel().drawButtonText(g, *this, over, down);
+        }
+        else
+            juce::TextButton::paintButton(g, over, down);
         if (hasKeyboardFocus(false))
         {
             g.setColour(Palette::skin().focus);
@@ -33,7 +43,8 @@ constexpr std::array<ShruthiSvfDualRouting, 3> routes {
 };
 }
 
-SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choices)
+SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choices, Style style)
+    : style_(style)
 {
     setName(name);
     for (int i = 0; i < choices.size(); ++i)
@@ -45,6 +56,9 @@ SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choi
         button->setWantsKeyboardFocus(true);
         button->setClickingTogglesState(true);
         button->setRadioGroupId(1);
+        if (style_ == Style::joined)
+            button->setConnectedEdges((i > 0 ? static_cast<int>(juce::Button::ConnectedOnLeft) : 0)
+                                      | (i + 1 < choices.size() ? static_cast<int>(juce::Button::ConnectedOnRight) : 0));
         button->onClick = [this, i] {
             // JUCE also notifies the radio button that is being switched off.
             if (buttons_[static_cast<size_t>(i)]->getToggleState() && onSelect) onSelect(i);
@@ -55,24 +69,47 @@ SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choi
     lookAndFeelChanged();
 }
 
+void SvfSegments::paint(juce::Graphics& g)
+{
+    if (style_ != Style::joined) return;
+    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(Palette::skin().displayBackground);
+    g.fillRoundedRectangle(bounds, 4.0f);
+    g.setColour(Palette::skin().displayBorder);
+    g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+}
+
 void SvfSegments::resized()
 {
     const int count = static_cast<int>(buttons_.size());
+    const bool joined = style_ == Style::joined;
+    int left = 0;
     for (int i = 0; i < count; ++i)
     {
-        const int left = getWidth() * i / count;
-        const int right = getWidth() * (i + 1) / count;
-        buttons_[static_cast<size_t>(i)]->setBounds(left, 0, right - left - (i + 1 < count ? 3 : 0), getHeight());
+        int right = getWidth() * (i + 1) / count;
+        // Align the three-way Global rows, with room for NORMAL in the middle.
+        if (joined && count == 3 && i < 2)
+            right = getWidth() * (i == 0 ? 30 : 68) / 100;
+        const int gap = !joined && i + 1 < count ? 3 : 0;
+        buttons_[static_cast<size_t>(i)]->setBounds(left, 0, right - left - gap, getHeight());
+        left = right;
     }
 }
 
 void SvfSegments::lookAndFeelChanged()
 {
+    const bool joined = style_ == Style::joined;
     for (auto& button : buttons_)
     {
-        button->setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText);
-        button->setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
+        button->setColour(juce::TextButton::textColourOffId, joined ? Palette::skin().displayText : Palette::skin().primaryText);
+        button->setColour(juce::TextButton::textColourOnId, joined ? Palette::accent().contrasting() : Palette::skin().primaryText);
     }
+}
+
+void SvfSegments::setOptionHelp(int index, const juce::String& text)
+{
+    option(index).setTitle(text);
+    option(index).setTooltip(text);
 }
 
 void SvfSegments::setSelectedIndex(int index)

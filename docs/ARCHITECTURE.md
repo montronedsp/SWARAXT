@@ -178,8 +178,7 @@ Filter 2 mode, routing, Filter 2 control mode, cutoff and resonance. A present
 record must specify all seven validated fields. A duplicate or malformed record
 rejects the restore. A missing record selects Classic with the canonical latent
 Dual settings. Historical sessions never serialized manual filter selection.
-Current factory programs use the same canonical filter selection across the 11
-native programs, 40 imported Shruthi patches and six authored APVTS records.
+All 40 imported Shruthi factory patches use the same canonical filter selection.
 
 Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
 preset identity and embedded tuning data. Musical presets preserve the
@@ -213,17 +212,17 @@ has no role in admitting or restoring a filter configuration.
 ## Interface
 
 `PluginEditor` and `Source/Ui` compose oscillator, LFO, Mixer/filter, envelope,
-Global/FX and Seq/Arp areas with local views. The OSC 1 header holds the HD
-parameter attachment, and the MIXER row holds the existing post-mixer gain
-attachment. The matrix stays in Mixer with
+Global/FX and Seq/Arp areas with local views. Global holds the HD parameter
+attachment and the Classic quality selector. The MIXER row holds the
+post-mixer gain attachment. The matrix stays in Mixer with
 twelve routes, three visible rows and four pages; slot 12 retains Mod Wheel
 scaling. Dual routing and mode controls occupy the front-panel details view, rather
 than duplicate right-click entries.
 
-Five skins, three sizes, colours, SVG artwork, decorations and manufacturer
-marks use local UI preferences, separate from musical parameters. The right-click
-menu exposes MIDI channel, Classic quality and interface customization. The
-FILTER header and menu read the same requested Classic quality, including while
+Five skins, three sizes, colours, SVG artwork, decorations and the custom
+manufacturer mark use local UI preferences, separate from musical parameters. The right-click
+menu exposes Classic quality and interface customization. The
+Global selector and menu read the same requested Classic quality, including while
 Dual is active.
 `SwaraXtSkinEditor` is a separate palette preview/edit/save/load utility.
 

@@ -25,11 +25,7 @@ inline TextRole textRole(const juce::Component& component, TextRole fallback)
 
 class Typography {
  public:
-    Typography(juce::Typeface::Ptr medium, juce::Typeface::Ptr condensedBold)
-        : medium_(std::move(medium)), condensedBold_(std::move(condensedBold))
-    {
-        jassert(medium_ != nullptr && condensedBold_ != nullptr);
-    }
+    Typography();
 
     juce::Font medium(float height) const
     {

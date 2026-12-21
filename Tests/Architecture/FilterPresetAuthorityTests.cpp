@@ -53,7 +53,6 @@ void capture(const std::filesystem::path& folder, int only=-1, int env=-1, int l
     SwaraXtAudioProcessor catalog;
     for(int program=0;program<catalog.getNumPrograms();++program) {
         if(only>=0 && program!=only) continue;
-        if(only==-2 && program>=11 && program<51) continue;
         SwaraXtAudioProcessor p; p.setCurrentProgram(program);
         if(env>=0) set(p,"filter.shruthi_env",static_cast<float>(env));
         if(lfo>=0) set(p,"filter.shruthi_lfo",static_cast<float>(lfo));
@@ -152,7 +151,7 @@ void factoryVisibilityAndState() {
 }
 std::vector<float> renderDepths(int env,int lfo) {
     using namespace swaraxt;
-    SwaraXtAudioProcessor p; p.setCurrentProgram(14); // woblbass: ENV 26 / LFO 40.
+    SwaraXtAudioProcessor p; p.setCurrentProgram(3); // woblbass: ENV 26 / LFO 40.
     set(p,IDs::filterEnvDepth,static_cast<float>(env)); set(p,IDs::filterLfoDepth,static_cast<float>(lfo));
     p.prepareToPlay(48000,128);
     publish(p);

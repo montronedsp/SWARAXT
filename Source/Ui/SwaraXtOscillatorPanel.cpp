@@ -7,7 +7,7 @@
 
 namespace swaraxt::ui {
 
-OscillatorPanel::OscillatorPanel(const juce::String& title, bool hasDetune, bool hasSynthesisSwitch)
+OscillatorPanel::OscillatorPanel(const juce::String& title, bool hasDetune)
     : title_(title),
       model_("MODEL", oscillatorNames(), true),
       pitch_("PITCH"),
@@ -37,17 +37,6 @@ OscillatorPanel::OscillatorPanel(const juce::String& title, bool hasDetune, bool
     addAndMakeVisible(timbre_);
     if (hasDetune_)
         addAndMakeVisible(detune_);
-    if (hasSynthesisSwitch)
-    {
-        synthesisButton_ = std::make_unique<juce::TextButton>("HD");
-        synthesisButton_->setComponentID(IDs::synthesisHd);
-        synthesisButton_->setTitle("HD synthesis");
-        synthesisButton_->setTooltip("Switch between Original and HD synthesis resolution. "
-                                     "Classic filter quality is set separately.");
-        synthesisButton_->setClickingTogglesState(true);
-        synthesisButton_->getProperties().set("swaraxtSynthesisToggle", true);
-        addAndMakeVisible(*synthesisButton_);
-    }
 }
 
 void OscillatorPanel::attach(juce::AudioProcessorValueTreeState& apvts,
@@ -56,9 +45,6 @@ void OscillatorPanel::attach(juce::AudioProcessorValueTreeState& apvts,
                              const char* timbreId,
                              const char* detuneId)
 {
-    if (synthesisButton_)
-        synthesisAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            apvts, IDs::synthesisHd, *synthesisButton_);
     setSliderDefault(apvts, pitchId, pitch_.slider());
     setSliderDefault(apvts, timbreId, timbre_.slider());
     modelAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
@@ -77,15 +63,12 @@ void OscillatorPanel::attach(juce::AudioProcessorValueTreeState& apvts,
 
 void OscillatorPanel::paint(juce::Graphics& g)
 {
-    paintSplitDivider(g, static_cast<float>(getWidth()), titleLabel_.getBounds().toFloat(),
-        synthesisButton_ ? synthesisButton_->getBounds().toFloat() : juce::Rectangle<float> {});
+    paintSplitDivider(g, static_cast<float>(getWidth()), titleLabel_.getBounds().toFloat());
 }
 
 void OscillatorPanel::resized()
 {
     titleLabel_.setBounds((getWidth() - 64) / 2, 1, 64, 20);
-    if (synthesisButton_)
-        synthesisButton_->setBounds(getWidth() - 44, 1, 36, 20);
     auto area = getLocalBounds().withTrimmedTop(24);
     const int modelWidth = 104;
     model_.setBounds(area.removeFromLeft(modelWidth));

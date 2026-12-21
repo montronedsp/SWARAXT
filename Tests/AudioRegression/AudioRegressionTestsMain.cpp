@@ -3,6 +3,7 @@
 // Deterministic audio-regression tests and listening artifact renderer.
 
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 
 #include <algorithm>
 #include <cmath>
@@ -276,6 +277,7 @@ void configureBasicPatch(SwaraXtAudioProcessor& proc,
                          float cutoff,
                          float resonance)
 {
+    swaraxt::test::setReferenceStimulus(proc);
     setFloat(proc, swaraxt::IDs::master, 0.85f);
     setInt(proc, swaraxt::IDs::osc1Shape, osc1Shape);
     setInt(proc, swaraxt::IDs::osc1Param, osc1Shape == shruthi::WAVEFORM_SQUARE ? 64 : 0);

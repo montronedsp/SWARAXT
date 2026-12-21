@@ -212,7 +212,7 @@ void testExplicitPresetSelectionAfterPrepare()
            "explicit preset selection after prepare succeeds");
 
     const float cutoff = swaraxt::getParameterValue(restored.getApvts(), swaraxt::IDs::filterCutoff);
-    expect(std::abs(cutoff - 3500.0f) < 0.1f,
+    expect(std::abs(cutoff - 234.11048f) < 0.1f,
            "explicit preset selection after prepare loads target factory preset");
 
     restoreState(restored, saved);
@@ -226,7 +226,7 @@ void testMultiplePresetRoundtrips()
         0,
         2,
         swaraxt::kShruthiFactoryPresetStart + 5,
-        swaraxt::kUserFactoryPresetStart
+        39
     };
 
     for (const int program : programs)
@@ -725,7 +725,7 @@ void testBulkPublicationKeepsPreviousEngineState()
     processor.setCurrentProgram(1);
     listen(false);
     processControlState(processor);
-    expect(processor.engineForTests().shruthiPart().patch().osc[0].shape == shruthi::WAVEFORM_SQUARE,
+    expect(processor.engineForTests().shruthiPart().patch().osc[0].shape == shruthi::WAVEFORM_QUAD_SAW_PAD,
            "completed factory publication reaches engine on next callback");
     establishPrevious(); listen(true);
     restoreState(processor, destination);
