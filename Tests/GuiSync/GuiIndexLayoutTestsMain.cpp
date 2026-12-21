@@ -100,7 +100,7 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
     auto& panel = editor.mainPanelForTests();
     auto& model = panel.filterModelForTests();
     auto& quality = panel.filterQualityForTests();
-    const auto& qualifier = panel.filterQualityLabelForTests();
+    auto& qualifier = panel.filterQualityLabelForTests();
     auto& details = panel.dualSvfViewButtonForTests();
     auto& engine = panel.synthesisForTests();
     const auto* global = engine.getParentComponent();
@@ -110,16 +110,20 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
            && details.getParentComponent() == filterBody && hasPositiveArea(model) && hasPositiveArea(details)
            && filterBody->getLocalBounds().contains(model.getBounds().getUnion(details.getBounds()))
            && model.getRight() < details.getX() && model.getY() == details.getY()
-           && model.getBottom() == details.getBottom() && model.getBottom() < keyTrack.getY(),
-           named("filter model and setup share a row below the title and above the knobs"));
+           && model.getBottom() == details.getBottom() && model.getY() >= keyTrack.getBottom() + 4
+           && model.getHeight() <= 16 && model.getWidth() + details.getWidth() < filterBody->getWidth() - 60,
+           named("compact filter model and setup row clears the value boxes"));
     expect(hasPositiveArea(quality) && hasPositiveArea(engine) && global != nullptr
            && global == quality.getParentComponent()
            && global->getLocalBounds().contains(engine.getBounds())
            && global->getLocalBounds().contains(quality.getBounds())
            && !quality.getBounds().intersects(engine.getBounds())
            && !quality.getBounds().intersects(qualifier.getBounds())
-           && quality.getBottom() == engine.getBottom(),
+           && quality.getY() > engine.getBottom(),
            named("Global engine and quality controls fit without overlap"));
+    const auto labelFont = qualifier.getLookAndFeel().getLabelFont(qualifier);
+    expect(juce::GlyphArrangement::getStringWidthInt(labelFont, qualifier.getText()) <= qualifier.getWidth(),
+           named("quality label fits for the selected filter model"));
     const auto fits = [](juce::TextButton& button, const juce::String& text)
     {
         const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
@@ -135,9 +139,11 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
            && !panel.legatoComboForTests().isVisible() && !panel.inputTuneBoxForTests().isVisible()
            && voiceArea.getX() == engine.getX() && voiceArea.getWidth() == engine.getWidth()
            && tuningArea.getX() == quality.getX() && tuningArea.getWidth() == quality.getWidth()
-           && voiceArea.getBottom() == tuningArea.getBottom() && voiceArea.getBottom() < engine.getY()
-           && !voiceArea.intersects(tuningArea) && !tuningArea.intersects(qualifier.getBounds()),
-           named("Global rows share columns without overlapping controls"));
+           && voiceArea.getBottom() < tuningArea.getY() && tuningArea.getBottom() < engine.getY()
+           && voiceArea.getHeight() <= 16 && tuningArea.getHeight() == voiceArea.getHeight()
+           && engine.getHeight() == voiceArea.getHeight() && quality.getHeight() == voiceArea.getHeight()
+           && qualifier.getRight() <= quality.getX(),
+           named("Global settings use aligned compact rows with separate labels"));
     for (auto* strip : { &voice, &tuning })
         for (int i = 0; i < (strip == &voice ? 2 : 3); ++i)
         {
@@ -209,8 +215,8 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             fx->setValueNotifyingHost(fx->convertTo0to1(15));
             editor.setBoardEditorViewForTests(true);
             expect(!main.synthesisForTests().isVisible() && !main.filterQualityForTests().isVisible()
-                       && !main.voiceForTests().getParentComponent()->isVisible()
-                       && !main.inputTuningForTests().getParentComponent()->isVisible(),
+                       && !main.voiceForTests().isVisible()
+                       && !main.inputTuningForTests().isVisible(),
                    "FX view hides Global selectors");
             snapshot(name + "-fx-looper");
         }
@@ -232,7 +238,14 @@ int main()
     juce::ScopedJuceInitialiser_GUI juce;
     SwaraXtAudioProcessor processor;
     processor.prepareToPlay(48000.0, 64);
+    using namespace swaraxt::ui;
+    {
+        SwaraXtAudioProcessorEditor freshEditor(processor);
+        expect(SkinRegistry::active().id == SkinId::midnightGold, "fresh editor opens in Midnight Gold");
+    }
+    UiPreferences::save(SkinId::pastel, DecorationId::braid, GuiSize::medium);
     SwaraXtAudioProcessorEditor editor(processor);
+    expect(SkinRegistry::active().id == SkinId::pastel, "saved Pastel choice overrides the default");
     editor.setVisible(true);
 
     auto* hd = &editor.mainPanelForTests().synthesisButtonForTests();
@@ -260,6 +273,10 @@ int main()
     processor.getStateInformation(state);
     processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     checkLayout(editor, "restore");
+
+    processor.setExperimentalSvfEnabled(true);
+    editor.refreshExperimentalSvfForTests();
+    checkLayout(editor, "Dual with Global visible");
 
     captureIntegrationViews(editor, processor);
     std::printf("GUI index layout failures=%d\n", gFailures);

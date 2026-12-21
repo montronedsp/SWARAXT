@@ -33,7 +33,7 @@ Long native-stage traces show exact filter closure during distortion and pitch t
 
 The physical trial eliminated the Classic step at the drainage handoff and reached exact final silence in all six twelve-second test cases. The slower C1 decay raised the two-to-three-second peak in Dual and increased native rendering time in Classic. Its effects on the approved FX sound and lifecycle still require separate admission. The draft contains the panic lifecycle correction with the existing DAC reconstruction and final protection.
 
-The candidate removes the raw bypass branch and its per-sample blocker reset. The one-millisecond de-click stores the previous host value and uses a countdown while active. It adds no buffer and introduces no host delay. [Acceptance contract](../audits/OUTPUT_SAFETY_CONTRACT.md)
+The candidate removes the raw bypass branch and its per-sample blocker reset. The one-millisecond de-click stores the previous host value and uses a countdown while active. It adds no buffer and introduces no host delay.
 
 ## Retiring a constant effect output
 

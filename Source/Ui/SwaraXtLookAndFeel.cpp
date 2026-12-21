@@ -128,6 +128,19 @@ void SwaraXtLookAndFeel::drawButtonBackground(juce::Graphics& g,
 {
     juce::ignoreUnused(backgroundColour);
     auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
+    if (button.getProperties().getWithDefault("swaraxtCompactAction", false))
+    {
+        const auto ink = Palette::skin().primaryText;
+        if (button.getToggleState() || shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)
+        {
+            g.setColour(ink.withAlpha(shouldDrawButtonAsDown ? 0.17f : 0.09f));
+            g.fillRoundedRectangle(bounds, 4.0f);
+        }
+        g.setColour(button.hasKeyboardFocus(false) || button.getToggleState()
+                        ? Palette::skin().focus : ink.withAlpha(0.28f));
+        g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+        return;
+    }
     const bool presetNavigation = button.getProperties().getWithDefault(
         "swaraxtPresetNavigation", false);
     const bool secondaryAction = button.getProperties().getWithDefault(

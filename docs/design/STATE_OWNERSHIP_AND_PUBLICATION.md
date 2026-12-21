@@ -1,8 +1,8 @@
 # State ownership and publication
 
-This document compares main revision `175739c671859b84334a47845748b960058ba6f6`
-with the CLEAN implementation. The [CLEAN audit](../audits/CLEAN_ARCHITECTURAL_CONSOLIDATION.md)
-records the decisions, retained mechanisms and qualification evidence.
+This design describes ownership across the processor, engine and editor.
+The [architecture overview](../ARCHITECTURE.md) describes the production
+processing pipeline.
 
 ## Sequence payload
 
@@ -168,7 +168,7 @@ envelopes, modulation and output samples.
 | NoteOff | Import pending modulation sources, release the HD voice, then export. This preserves edits such as STEP made between renders. |
 | Control and audio blocks | Import sources, volume and bass note, transfer the RNG state, convert patch/system settings, run the matching HD entry, export RNG, sources, destinations, filter deltas and current volume. Only the audio path writes the HD output bytes to the firmware ring. |
 | Initialization | Oscillator and envelope table descriptors are local to initialization because their setters copy the descriptors. The HD voice retains the instance-owned voice table descriptor by pointer. The Classic gate and pitch registers now compile only for the Classic variant. The mirrored 14-bit destinations are built only for Classic and debug-tap targets. Shipping HD still exports the firmware-facing destinations and filter deltas. |
-| Independent test variants | Classic voice and oscillator are compiled by explicitly enrolled test targets. The generated board reference has a separate target-local arithmetic header. The [reachability inventory](../audits/CLEAN_REACHABILITY_INVENTORY.md) records these compile boundaries. |
+| Independent test variants | Classic voice and oscillator are compiled by explicitly enrolled test targets. The generated board reference has a separate target-local arithmetic header. |
 
 `ParameterCache` exposes public controls and `PatchBridge` translates
 them for Part. The engine owns the applied sequence, tuning installation,

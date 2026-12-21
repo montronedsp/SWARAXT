@@ -73,6 +73,7 @@ struct SwaraXtSkin {
 
 class SkinRegistry {
  public:
+    static constexpr SkinId defaultSkin = SkinId::midnightGold;
     static const SwaraXtSkin& midnightGold();
     static const SwaraXtSkin& neonCobalt();
     static const SwaraXtSkin& pastel();

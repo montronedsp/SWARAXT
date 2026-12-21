@@ -12,11 +12,11 @@ transport and passes an admitted control cohort, MIDI and output buffer to the e
 ```mermaid
 flowchart LR
   Host[Host MIDI / parameters / transport] --> Processor[PluginProcessor]
-  Processor --> Voice[Part / HD voice / mixer]
+  Processor --> Voice[Part / Original or HD synthesis and mixer]
   Voice --> Bank[Selected filter / VCA]
   Bank --> FX[Shared board FX / post-DAC]
   FX --> Gain[Quality / board / master gains]
-  Gain --> SRC[Native-to-host FIR SRC]
+  Gain --> SRC[Native-to-host rate conversion]
   SRC --> DC[Host DC protection]
   DC --> Output[Host output]
   Editor[Editor / panels] <--> Processor
@@ -30,11 +30,18 @@ accepted by `supportsHostSampleRate()` are 8–384 kHz.
 
 `PatchBridge` translates cached public parameters into firmware patch/system
 fields, including the public 0–127 to firmware 0–63 Sub/Noise mixer conversion.
-Production uses the adapted `avrlib_hd` voice facade in
-`Source/Engine/ShruthiPort`: two oscillator sources, mixer, sub/noise,
-envelopes, LFOs and modulation. The classic oscillator implementation remains
-a parity oracle rather than a selectable production renderer. Dedicated
-filter ENV/LFO fields coexist with the twelve-slot modulation matrix.
+The adapted voice in `Source/Engine/ShruthiPort` shares one firmware control
+transaction across Original and HD. Both paths use the same pitch, envelopes,
+LFOs and modulation destinations. Original retains the byte-domain mixer and
+converts its output to bipolar float at the audio ring read. HD sends a
+floating-point oscillator and mixer signal through the ring. Both feed the
+same analog filter paths. The downstream board effects retain their own
+quantization. Dedicated filter envelope and LFO depths coexist with the
+twelve-slot modulation matrix.
+
+The `synthesis.hd` parameter requests the renderer. The audio thread switches
+at a native block boundary when the ring is empty and the input gain is at
+zero. It can adopt the new renderer directly at a silent boundary.
 
 ## Selected filter paths
 
@@ -81,14 +88,14 @@ Classic quality fades.
 The selected post-VCA signal feeds one `BoardProcessor`. `BoardEffects`
 implements sixteen programs plus Off: distortion, crush, comb, ring modulation,
 delay variants, looper and pitch processing. Post-DAC coloration and existing
-quality/board/master gains precede `PolyphaseFirResampler` and host DC blocking.
+quality/board/master gains precede host-rate conversion and DC blocking.
 Classic FX-Off may bypass that blocker. Dual and every FX program keep the
 0.7 Hz host blocker. Bank switching preserves the shared effects and
 output-conversion histories. CC120 clears the selected filter's sounding
 history, the Dual delay, the FX sounding state and queued SRC samples. It
 keeps the SRC phase and continues applying host protection. A one-millisecond
 decay of the last conditioned host sample smooths the boundary. CC123 uses
-the normal envelope release. [Output safety contract](audits/OUTPUT_SAFETY_CONTRACT.md)
+the normal envelope release.
 
 Classic uses cascaded 2× allpass halfbands around the oversampled circuit.
 Dual's `DualOutputDelay` matches the six-native-sample Classic
@@ -105,15 +112,14 @@ Classic compensation and 128-sample host FIR are retained with their
 historical reference values. The native firmware clock, circuit rates and
 solver limits are shared by both builds.
 
-Dormancy combines voice/modulation/clock conditions, selected-filter output,
-effect tails and SRC/DC drainage. Dual requires exact V2164 closure, exhaustion
-of the compensation FIFO and a valid envelope/modulation silence proof. Closure
-does not erase the output amplifier on the same sample: C14/R12 memory falls
-through the 1e-20 flush within eight native samples inside +/-10 V, and those
-samples are ordinary FIFO input. FX terminal output is checked as well as its
-tail flag. Active switching prevents sleep; control edits that invalidate
-silence can wake processing. Queued SRC output drains before native rendering
-resumes when more input is needed.
+Production preserves firmware transactions and the rate converter timeline
+through silence. The engine can skip work where the selected circuit and its
+input are exactly zero, and consume silent SRC history while advancing the
+converter. Dual includes the output amplifier and compensation FIFO in its
+silence checks. Active FX and audible tails continue to render. For eligible
+terminal FX bias, the engine requires a closed VCA, settled controls and an
+exactly constant live SRC history before feeding the constant to the host DC
+blocker. Complete engine dormancy is available to legacy comparison tests.
 
 ## Control admission, sequencing and MIDI
 
@@ -184,10 +190,13 @@ Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
 preset identity and embedded tuning data. Musical presets preserve the
 instance's processing quality even when a legacy file carries a quality field.
 Explicit quality selection updates the persistent default for new processors.
-With no saved preference, new instances use Eco. The plugin factory starts in HD.
-A project restores its own quality and a legacy project without a quality field
-restores Normal. Neither operation changes the persistent default. Sequence
-Lock continues to protect the existing sequence-related state.
+With no saved preference, new instances use Eco. New plugin instances start
+in HD. Factory browsing preserves the renderer, and a legacy host state
+without `synthesis.hd` restores Original. New host states and user presets
+restore the renderer they contain. A project restores its own Classic quality.
+Legacy projects without a quality field restore Normal. Project restoration
+leaves the persistent quality preference intact. Sequence Lock protects the
+existing sequence-related state.
 
 `StateWriterScope` serializes writers. Restore validates and stages incoming
 data, reserves tuning publication before mutation, then applies APVTS,
@@ -212,18 +221,21 @@ has no role in admitting or restoring a filter configuration.
 ## Interface
 
 `PluginEditor` and `Source/Ui` compose oscillator, LFO, Mixer/filter, envelope,
-Global/FX and Seq/Arp areas with local views. Global holds the HD parameter
-attachment and the Classic quality selector. The MIXER row holds the
-post-mixer gain attachment. The matrix stays in Mixer with
-twelve routes, three visible rows and four pages; slot 12 retains Mod Wheel
-scaling. Dual routing and mode controls occupy the front-panel details view, rather
-than duplicate right-click entries.
+Global/FX and Seq/Arp areas with local views. The FILTER footer selects Classic
+IR3109 or Dual SVF and opens SVF Setup for routing, section modes and Filter 2
+controls. Global groups Voice, Input Tune, Engine and Classic quality
+alongside Master and Glide.
+The quality control and its right-click entry share the same processor
+setting, including while Dual is active. Mixer holds the post-mixer gain
+attachment and the twelve-slot matrix. Three slots appear per page, and slot
+12 scales its depth with Mod Wheel.
 
-Five skins, three sizes, colours, SVG artwork, decorations and the custom
-manufacturer mark use local UI preferences, separate from musical parameters. The right-click
-menu exposes Classic quality and interface customization. The
-Global selector and menu read the same requested Classic quality, including while
-Dual is active.
+The editor scales one layout to three sizes. Five skins share embedded
+fonts and artwork through the skin asset cache. Midnight Gold is the default
+when a skin preference is absent. Pastel uses solid lettering and warm
+diamond facets for the embedded manufacturer mark. Size, skin, colours,
+decorations and custom artwork use local UI preferences independently of
+project and preset state.
 `SwaraXtSkinEditor` is a separate palette preview/edit/save/load utility.
 
 ## Platform builds and real-time boundaries

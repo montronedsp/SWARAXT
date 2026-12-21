@@ -92,24 +92,22 @@ MainPanel::MainPanel()
         filterModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
     filterModule_.body().addAndMakeVisible(filterModel_);
     filterModule_.body().addAndMakeVisible(dualSvfViewButton_);
-    dualSvfViewButton_.getProperties().set("swaraxtSecondaryAction", true);
+    dualSvfViewButton_.getProperties().set("swaraxtCompactAction", true);
     dualSvfViewButton_.setTooltip("Show or hide Dual SVF routing, modes and Filter 2 controls");
     dualSvfViewButton_.onClick = [this] {
         if (dualSvfView_) setDualSvfView(! dualSvfView_->isVisible());
     };
     filterModel_.setOptionHelp(0, "Select the Classic IR3109 filter");
     filterModel_.setOptionHelp(1, "Select the Dual SVF filter");
-    for (auto* button : { &filterModel_.option(0), &filterModel_.option(1), &dualSvfViewButton_ })
-        setTextRole(*button, TextRole::sectionHeader);
     filterModule_.setName("Filter");
     auto& global = perfModule_.body();
     // Keep the existing ComboBoxAttachments as the sole parameter bindings.
     // The inline buttons share their choice order and never write directly to the host.
-    const auto inlineChoices = [](SwaraXtSelector& selector, SvfSegments& choices)
+    const auto inlineChoices = [&global](SwaraXtSelector& selector, SvfSegments& choices)
     {
         auto& box = selector.combo();
         box.setVisible(false);
-        selector.addAndMakeVisible(choices);
+        global.addAndMakeVisible(choices);
         choices.onSelect = [&box](int index) { box.setSelectedItemIndex(index, juce::sendNotificationSync); };
         box.onChange = [&box, &choices] { choices.setSelectedIndex(box.getSelectedItemIndex()); };
     };
@@ -136,7 +134,7 @@ MainPanel::MainPanel()
     filterQualityLabel_.setTitle("Classic filter quality");
     filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
     perfModule_.addAndMakeVisible(boardViewButton_);
-    boardViewButton_.getProperties().set("swaraxtSecondaryAction", true);
+    boardViewButton_.getProperties().set("swaraxtCompactAction", true);
     boardViewButton_.setTooltip("Effects after the selected filter");
     perfModule_.body().addChildComponent(*boardView_);
     boardViewButton_.onClick = [this] { setBoardEditorView(!showingBoard_); };
@@ -287,8 +285,11 @@ void MainPanel::lookAndFeelChanged()
                              Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOnId,
                              Palette::skin().primaryText);
-    boardViewButton_.setColour(juce::TextButton::textColourOffId, Palette::skin().secondaryText);
-    boardViewButton_.setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
+    for (auto* button : { &boardViewButton_, &dualSvfViewButton_ })
+    {
+        button->setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText.withAlpha(0.84f));
+        button->setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
+    }
 }
 
 void MainPanel::refreshExperimentalSvf()
@@ -297,7 +298,7 @@ void MainPanel::refreshExperimentalSvf()
     const auto requested = processor_->experimentalSvfSelection();
     const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
     filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
-    filterQualityLabel_.setText(requested.enabled ? "CLASSIC" : "QUALITY", juce::dontSendNotification);
+    filterQualityLabel_.setText(requested.enabled ? "CLASSIC QUALITY" : "QUALITY", juce::dontSendNotification);
     // A restore can decline a click. Always reflect the processor's accepted model.
     filterModel_.setSelectedIndex(requested.enabled ? 1 : 0);
     const auto packed = ExperimentalSvfSelection::pack(requested);
@@ -467,13 +468,16 @@ void MainPanel::reflow()
     layoutRow(mix, { selectors_[kMixOperator].get(), selectors_[kSubShape].get() }, 5);
 
     auto filter = filterModule_.body().getLocalBounds();
-    auto modelRow = filter.removeFromTop(20);
-    dualSvfViewButton_.setBounds(modelRow.removeFromRight(100));
-    modelRow.removeFromRight(8);
-    filterModel_.setBounds(modelRow);
-    filter.removeFromTop(4);
-    // Pair FX with the title like SEQ/ARP, leaving an uninterrupted outer rule.
-    boardViewButton_.setBounds(203, 2, actionWidth, actionHeight);
+    constexpr int compactRowHeight = 16;
+    constexpr int modelWidth = 154;
+    constexpr int setupWidth = 64;
+    constexpr int setupGap = 6;
+    auto modelRow = filter.removeFromBottom(compactRowHeight)
+                          .withSizeKeepingCentre(modelWidth + setupGap + setupWidth, compactRowHeight);
+    filter.removeFromBottom(5);
+    filterModel_.setBounds(modelRow.removeFromLeft(modelWidth));
+    dualSvfViewButton_.setBounds(modelRow.removeFromRight(setupWidth));
+    boardViewButton_.setBounds(203, 3, 47, compactRowHeight);
     perfModule_.setPrimaryActionBounds(boardViewButton_.getBounds());
     layoutRow(filter, { knobs_[kFilterCutoff].get(), knobs_[kFilterResonance].get(),
                         knobs_[kFilterEnv].get(), knobs_[kFilterKey].get(),
@@ -559,23 +563,23 @@ void MainPanel::reflow()
     synthesis_.setVisible(!showingBoard_);
     filterQualityLabel_.setVisible(!showingBoard_);
     filterQuality_.setVisible(!showingBoard_);
+    voice_.setVisible(!showingBoard_);
+    inputTuning_.setVisible(!showingBoard_);
 
-    layoutRow(perf.removeFromLeft(96), { knobs_[kMaster].get(), knobs_[kGlide].get() }, 4);
-    perf.removeFromLeft(6);
-    auto left = perf.removeFromLeft(80);
-    perf.removeFromLeft(6);
-    const auto column = [](juce::Rectangle<int> area, SwaraXtSelector& selector, SvfSegments& choices,
-                           juce::Label& label, juce::Component& control)
+    layoutRow(perf.removeFromLeft(94), { knobs_[kMaster].get(), knobs_[kGlide].get() }, 4);
+    perf.removeFromLeft(10);
+    const auto row = [&perf](juce::Component& label, SvfSegments& choices)
     {
-        constexpr int row = Layout::selectorLabelHeight + 20;
-        selector.setBounds(area.removeFromTop(row));
-        choices.setBounds(selector.getLocalBounds().withTrimmedTop(Layout::selectorLabelHeight));
-        auto lower = area.removeFromBottom(row);
-        label.setBounds(lower.removeFromTop(Layout::selectorLabelHeight));
-        control.setBounds(lower);
+        auto line = perf.removeFromTop(compactRowHeight);
+        perf.removeFromTop(1);
+        auto labelBounds = line.removeFromLeft(92);
+        label.setBounds(labelBounds.withSizeKeepingCentre(labelBounds.getWidth(), Layout::selectorLabelHeight));
+        choices.setBounds(line);
     };
-    column(left, *selectors_[kLegato], voice_, synthesisLabel_, synthesis_);
-    column(perf, *selectors_[kInputTune], inputTuning_, filterQualityLabel_, filterQuality_);
+    row(*selectors_[kLegato], voice_);
+    row(*selectors_[kInputTune], inputTuning_);
+    row(synthesisLabel_, synthesis_);
+    row(filterQualityLabel_, filterQuality_);
 }
 
 }  // namespace swaraxt::ui

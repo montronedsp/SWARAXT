@@ -178,7 +178,7 @@ SkinPalette rossocorsaPalette()
     return p;
 }
 
-SkinId activeSkin = SkinId::pastel;
+SkinId activeSkin = SkinRegistry::defaultSkin;
 
 }  // namespace
 
@@ -624,7 +624,38 @@ void SkinAssetCache::load(const SwaraXtSkin& skin)
                 .replace("#c8c8c8", facet(0.25f))
                 .replace("#6a6a6a", facet(0.55f))
                 .replace("#121212", facet(0.84f));
-            assets_[i] = parseSvgBytes(svg.toRawUTF8(), static_cast<size_t>(svg.getNumBytesAsUTF8()));
+            if (skin.id == SkinId::pastel)
+            {
+                // A solid ink wordmark and darker gold facets stay defined on cream at header size.
+                auto xml = juce::parseXML(svg);
+                if (auto* lockup = xml != nullptr ? xml->getChildByAttribute("id", "lockup") : nullptr)
+                {
+                    if (auto* wordmark = lockup->getChildByAttribute("id", "wordmark"))
+                    {
+                        for (const auto* layer : { "wm-shadow", "wm-outline", "wm-light" })
+                            if (auto* overlay = wordmark->getChildByAttribute("id", layer))
+                                wordmark->removeChildElement(overlay, true);
+                        if (auto* face = wordmark->getChildByAttribute("id", "wm-face"))
+                            if (auto* dsp = face->getChildByAttribute("id", "face-dsp"))
+                                dsp->setAttribute("fill", hexColour(palette.primaryText));
+                    }
+                    if (auto* diamond = lockup->getChildByAttribute("id", "icon-diamond"))
+                    {
+                        const std::array<const char*, 4> names {
+                            "facet-upper-left", "facet-upper-right", "facet-lower-left", "facet-lower-right"
+                        };
+                        const std::array<float, 4> inkMix { 0.15f, 0.35f, 0.58f, 0.92f };
+                        for (size_t j = 0; j < names.size(); ++j)
+                            if (auto* face = diamond->getChildByAttribute("id", names[j]))
+                                face->setAttribute("fill", hexColour(
+                                    palette.moduleHeaderBackground.interpolatedWith(palette.primaryText, inkMix[j])));
+                    }
+                }
+                const auto artwork = xml != nullptr ? xml->toString() : svg;
+                assets_[i] = parseSvgBytes(artwork.toRawUTF8(), static_cast<size_t>(artwork.getNumBytesAsUTF8()));
+            }
+            else
+                assets_[i] = parseSvgBytes(svg.toRawUTF8(), static_cast<size_t>(svg.getNumBytesAsUTF8()));
         }
         else
             assets_[i] = data != nullptr && size > 0
@@ -995,13 +1026,13 @@ juce::File UiPreferences::userDataDirectory()
 SkinId UiPreferences::loadSkin()
 {
     const auto properties = open();
-    const auto value = properties->getValue("skin", "pastel");
+    const auto value = properties->getValue("skin");
     if (value == "midnight_gold") return SkinId::midnightGold;
     if (value == "neon_cobalt") return SkinId::neonCobalt;
     if (value == "pastel") return SkinId::pastel;
     if (value == "jungle") return SkinId::jungle;
     if (value == "rossocorsa") return SkinId::rossocorsa;
-    return SkinId::pastel;
+    return SkinRegistry::defaultSkin;
 }
 
 DecorationId UiPreferences::loadDecoration()

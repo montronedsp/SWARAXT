@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/montronedsp/SWARAXT/releases">
-    <img src="docs/images/swara/hero-jungle-1600.webp" alt="SWARA XT synthesizer interface — Jungle / PCB Trace finish" width="960">
+    <img src="docs/images/swara/hero-midnight-gold-1600.webp" alt="SWARA XT interface in Midnight Gold with PCB Trace decoration" width="960">
   </a>
 </p>
 
@@ -46,7 +46,7 @@ sets the level feeding the filter.
     <br><sub>Classic IR3109 filter</sub>
   </td>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/update-130-dual-svf-832.webp"><img src="docs/images/swara/update-130-dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
+    <a href="docs/images/swara/dual-svf-832.webp"><img src="docs/images/swara/dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
     <br><sub>Dual SVF</sub>
   </td>
   </tr>
@@ -92,7 +92,7 @@ input in TUNED or QUANTIZED mode. Keyboard mappings and the voice's playable
 pitch range apply; imports are validated before the active tuning changes.
 
 <p align="center">
-  <a href="docs/images/swara/update-130-microtuning-524.webp"><img src="docs/images/swara/update-130-microtuning-524.webp" alt="SWARA XT microtuning menu with factory temperament choices and 19-EDO selected" width="300"></a>
+  <a href="docs/images/swara/tuning-menu-524.webp"><img src="docs/images/swara/tuning-menu-524.webp" alt="SWARA XT microtuning menu with factory temperament choices and 19-EDO selected" width="300"></a>
   <br><sub>Factory tunings and alternative temperaments</sub>
 </p>
 
@@ -102,13 +102,13 @@ pitch range apply; imports are validated before the active tuning changes.
   ring modulation, delay and feedback variants, looper and pitch processing.
 - **40 original Shruthi factory programs** and user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
-  a customizable manufacturer mark. Distribution packages include skin examples and decorations
+  a customizable manufacturer mark. Midnight Gold is the default skin. Distribution packages include skin examples and decorations
   for direct loading in the synthesizer. The separate **Skin Editor** remains
   available in source but its application is not distributed.
 - VST3 and Standalone on Windows and Linux; macOS source builds also include AU.
 
 <p align="center">
-  <a href="docs/images/swara/update-130-custom-detail-1048.webp"><img src="docs/images/swara/update-130-custom-detail-1048.webp" alt="SWARA XT custom SVG decoration in the Jungle skin" width="390"></a>
+  <a href="docs/images/swara/jungle-pcb-trace-detail-1048.webp"><img src="docs/images/swara/jungle-pcb-trace-detail-1048.webp" alt="SWARA XT in Jungle with PCB Trace panel decoration" width="390"></a>
   <br><sub>Custom skins, artwork and decorations</sub>
 </p>
 
