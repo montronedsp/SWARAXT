@@ -2,10 +2,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Ui/SwaraXtOscillatorPanel.h"
-#include "Plugin/SwaraXtParameterLayout.h"
+
+#include <algorithm>
+#include <cmath>
+
 #include "Ui/SwaraXtTypography.h"
+#include "shruthi/resources.h"
 
 namespace swaraxt::ui {
+namespace {
+
+constexpr int fmRangeLimit = 12;
+
+double fmRatio(int range)
+{
+    const auto index = std::clamp(range, -fmRangeLimit, fmRangeLimit) + fmRangeLimit;
+    return shruthi::lut_res_fm_frequency_ratios[index] / 256.0;
+}
+
+int rangeFromFmText(const juce::String& text, int currentRange)
+{
+    const auto input = text.trim();
+    if (!input.containsOnly("0123456789.")
+        || input.indexOfChar('.') != input.lastIndexOfChar('.'))
+        return currentRange;
+
+    const auto ratio = input.getDoubleValue();
+    if (ratio < fmRatio(-fmRangeLimit) || ratio > fmRatio(fmRangeLimit))
+        return currentRange;
+
+    int closest = std::clamp(currentRange, -fmRangeLimit, fmRangeLimit);
+    for (int range = -fmRangeLimit; range <= fmRangeLimit; ++range)
+        if (std::abs(fmRatio(range) - ratio) < std::abs(fmRatio(closest) - ratio))
+            closest = range;
+
+    // Re-entering an endpoint leaves any wider stored transpose intact.
+    return closest == std::clamp(currentRange, -fmRangeLimit, fmRangeLimit)
+        ? currentRange : closest;
+}
+
+}  // namespace
 
 OscillatorPanel::OscillatorPanel(const juce::String& title, bool hasDetune)
     : title_(title),
@@ -51,6 +87,36 @@ void OscillatorPanel::attach(juce::AudioProcessorValueTreeState& apvts,
         apvts, modelId, model_.combo());
     pitchAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         apvts, pitchId, pitch_.slider());
+    // JUCE installs the parameter's text handling when the slider is attached.
+    auto& pitchSlider = pitch_.slider();
+    pitchSlider.textFromValueFunction =
+        [this, semitones = std::move(pitchSlider.textFromValueFunction)](double value) {
+            if (!linearFm_)
+                return semitones(value);
+            return juce::String(fmRatio(juce::roundToInt(value)), 3)
+                .trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+        };
+    pitchSlider.valueFromTextFunction =
+        [this, semitones = std::move(pitchSlider.valueFromTextFunction)](const juce::String& text) {
+            if (!linearFm_)
+                return semitones(text);
+            return static_cast<double>(rangeFromFmText(text, juce::roundToInt(pitch_.slider().getValue())));
+        };
+    if (auto* model = apvts.getParameter(modelId))
+    {
+        pitchDisplayAttachment_ = std::make_unique<juce::ParameterAttachment>(
+            *model, [this](float shape) {
+                const bool linearFm = static_cast<int>(shape) == shruthi::WAVEFORM_FM;
+                if (linearFm_ == linearFm)
+                    return;
+                linearFm_ = linearFm;
+                pitch_.setLabel(linearFm_ ? "RATIO" : "PITCH");
+                auto& slider = pitch_.slider();
+                slider.hideTextBox(true);
+                slider.updateText();
+            });
+        pitchDisplayAttachment_->sendInitialUpdate();
+    }
     timbreAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         apvts, timbreId, timbre_.slider());
     if (hasDetune_ && detuneId != nullptr)
