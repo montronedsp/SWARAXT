@@ -129,17 +129,17 @@ DualSvfPanel::DualSvfPanel(SwaraXtAudioProcessor& processor) : processor_(proces
 {
     setName("Dual SVF controls");
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
-    for (auto* label : { &title_, &requested_, &path_, &filter1Title_, &filter2Title_,
+    for (auto* label : { &requested_, &path_, &filter1Title_, &filter2Title_, &control2Title_,
                          &section2Note_ })
     {
         addAndMakeVisible(*label);
         setTextRole(*label, TextRole::parameterLabel);
         label->setJustificationType(juce::Justification::centred);
     }
-    for (auto* label : { &title_, &filter1Title_, &filter2Title_ })
+    for (auto* label : { &requested_, &filter1Title_, &filter2Title_, &control2Title_ })
         setTextRole(*label, TextRole::sectionHeader);
-    title_.setText("DUAL SVF", juce::dontSendNotification);
-    title_.setJustificationType(juce::Justification::centredLeft);
+    requested_.setJustificationType(juce::Justification::centredLeft);
+    control2Title_.setText("FILTER 2 CONTROL", juce::dontSendNotification);
     filter1Title_.setText("FILTER 1", juce::dontSendNotification);
     filter2Title_.setText("FILTER 2", juce::dontSendNotification);
     for (auto* segments : { &routing_, &mode1_, &mode2_, &control2_ })
@@ -205,7 +205,7 @@ void DualSvfPanel::sync(const ExperimentalSvfSelection& requested)
     mode2_.setSelectedIndex(static_cast<int>(requested.mode2));
     control2_.setSelectedIndex(static_cast<int>(requested.control2));
     const bool relative = requested.control2 == ShruthiSvfSection2Control::relative;
-    cutoff2_->setLabel(relative ? "OFFSET (64 = 0)" : "CUTOFF 2");
+    cutoff2_->setLabel(relative ? "CUTOFF OFFSET" : "CUTOFF 2");
     cutoff2_->slider().textFromValueFunction = [relative](double value) {
         const int v = juce::roundToInt(value) - (relative ? 64 : 0);
         return (relative && v > 0 ? "+" : "") + juce::String(v) + (relative ? " st" : "");
@@ -221,7 +221,7 @@ void DualSvfPanel::sync(const ExperimentalSvfSelection& requested)
     resonance2_->setEnabled(independent);
     cutoff2_->setAlpha(independent ? 1.0f : 0.45f);
     resonance2_->setAlpha(independent ? 1.0f : 0.45f);
-    requested_.setText(requested.enabled ? "REQUESTED: DUAL SVF" : "REQUESTED: CLASSIC IR3109",
+    requested_.setText(requested.enabled ? "DUAL SVF ROUTING" : "CLASSIC IR3109  /  SELECT DUAL SVF TO EDIT",
                        juce::dontSendNotification);
     const bool section2Active = requested.routing != ShruthiSvfDualRouting::section1;
     section2Note_.setText(! section2Active ? "Filter 2 outside audible path"
@@ -242,20 +242,21 @@ void DualSvfPanel::sync(const ExperimentalSvfSelection& requested)
 
 void DualSvfPanel::resized()
 {
-    title_.setBounds(16, 8, 110, 24);
-    close_.setBounds(getWidth() - 66, 12, 50, 22);
-    requested_.setBounds(16, 34, getWidth() - 32, 18);
-    routing_.setBounds(16, 58, getWidth() - 32, 24);
-    path_.setBounds(16, 87, getWidth() - 32, 18);
-    const int half = (getWidth() - 44) / 2;
-    filter1Title_.setBounds(16, 110, half, 18);
-    filter2Title_.setBounds(28 + half, 110, half, 18);
-    mode1_.setBounds(16, 132, half, 24);
-    mode2_.setBounds(28 + half, 132, half, 24);
-    control2_.setBounds(16, 166, getWidth() - 32, 24);
-    cutoff2_->setBounds(16, 198, half, 70);
-    resonance2_->setBounds(28 + half, 198, half, 70);
-    section2Note_.setBounds(16, 271, getWidth() - 32, 16);
+    const int width = getWidth() - 32;
+    const int half = (width - 12) / 2;
+    requested_.setBounds(16, 11, width - 64, 22);
+    close_.setBounds(getWidth() - 70, 11, 54, 22);
+    routing_.setBounds(16, 55, width, 24);
+    path_.setBounds(16, 84, width, 18);
+    filter1Title_.setBounds(16, 112, half, 18);
+    filter2Title_.setBounds(28 + half, 112, half, 18);
+    mode1_.setBounds(16, 134, half, 24);
+    mode2_.setBounds(28 + half, 134, half, 24);
+    control2Title_.setBounds(16, 182, width, 18);
+    control2_.setBounds(16, 206, width, 24);
+    cutoff2_->setBounds(16, 245, half, 78);
+    resonance2_->setBounds(28 + half, 245, half, 78);
+    section2Note_.setBounds(16, 329, width, 18);
 }
 
 void DualSvfPanel::paint(juce::Graphics& g)
@@ -264,15 +265,15 @@ void DualSvfPanel::paint(juce::Graphics& g)
     g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
     g.setColour(Palette::line());
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.75f), 6.0f, 1.5f);
-    for (float y : { 54.0f, 160.0f })
+    for (float y : { 43.0f, 170.0f })
         g.drawHorizontalLine(juce::roundToInt(y), 16.0f, static_cast<float>(getWidth() - 16));
 }
 
 void DualSvfPanel::lookAndFeelChanged()
 {
-    for (auto* label : { &title_, &filter1Title_, &filter2Title_ })
+    for (auto* label : { &requested_, &filter1Title_, &filter2Title_, &control2Title_ })
         label->setColour(juce::Label::textColourId, Palette::skin().primaryText);
-    for (auto* label : { &requested_, &path_, &section2Note_ })
+    for (auto* label : { &path_, &section2Note_ })
         label->setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     close_.setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText);
     repaint();

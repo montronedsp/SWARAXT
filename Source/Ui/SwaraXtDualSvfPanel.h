@@ -57,13 +57,13 @@ class DualSvfPanel final : public juce::Component {
  private:
     void published();
     SwaraXtAudioProcessor& processor_;
-    juce::Label title_, requested_, path_, filter1Title_, filter2Title_;
+    juce::Label requested_, path_, filter1Title_, filter2Title_, control2Title_;
     juce::Label section2Note_;
     juce::TextButton close_ { "CLOSE" };
-    SvfSegments routing_ { "Filter path", { "SECTION 1", "SERIAL", "PARALLEL" } };
-    SvfSegments mode1_ { "Filter 1 mode", { "LP", "BP", "HP" } };
-    SvfSegments mode2_ { "Filter 2 mode", { "LP", "BP", "HP" } };
-    SvfSegments control2_ { "Filter 2 control", { "FOLLOW", "INDEP", "RELATIVE" } };
+    SvfSegments routing_ { "Filter path", { "SECTION 1", "SERIAL", "PARALLEL" }, SvfSegments::Style::joined };
+    SvfSegments mode1_ { "Filter 1 mode", { "LP", "BP", "HP" }, SvfSegments::Style::joined };
+    SvfSegments mode2_ { "Filter 2 mode", { "LP", "BP", "HP" }, SvfSegments::Style::joined };
+    SvfSegments control2_ { "Filter 2 control", { "FOLLOW", "INDEPENDENT", "RELATIVE" }, SvfSegments::Style::joined };
     std::unique_ptr<SwaraXtKnob> cutoff2_, resonance2_;
 };
 

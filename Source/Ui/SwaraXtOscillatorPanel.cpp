@@ -69,7 +69,8 @@ void OscillatorPanel::paint(juce::Graphics& g)
 void OscillatorPanel::resized()
 {
     titleLabel_.setBounds((getWidth() - 64) / 2, 1, 64, 20);
-    auto area = getLocalBounds().withTrimmedTop(24);
+    auto area = getLocalBounds().reduced(Layout::moduleInnerPad, 0)
+                                .withTrimmedTop(Layout::moduleHeaderRow + Layout::moduleInnerPad);
     const int modelWidth = 104;
     model_.setBounds(area.removeFromLeft(modelWidth));
     area.removeFromLeft(4);

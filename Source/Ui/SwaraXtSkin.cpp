@@ -615,7 +615,15 @@ void SkinAssetCache::load(const SwaraXtSkin& skin)
         {
             // Recolour presentation attributes before parsing to preserve the
             // artwork's independent outline, shadow and highlight opacities.
-            const auto svg = recolourManufacturerSvg(juce::String::fromUTF8(data, size), palette);
+            // Keep the four facets legible on dark and light skins. These greys
+            // belong to the built-in diamond only, not to custom manufacturer SVGs.
+            const auto facet = [&palette](float shade) {
+                return hexColour(palette.primaryText.interpolatedWith(palette.editorBackground, shade));
+            };
+            const auto svg = recolourManufacturerSvg(juce::String::fromUTF8(data, size), palette)
+                .replace("#c8c8c8", facet(0.25f))
+                .replace("#6a6a6a", facet(0.55f))
+                .replace("#121212", facet(0.84f));
             assets_[i] = parseSvgBytes(svg.toRawUTF8(), static_cast<size_t>(svg.getNumBytesAsUTF8()));
         }
         else

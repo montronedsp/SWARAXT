@@ -62,14 +62,16 @@ MainPanel::MainPanel()
     };
     addSelector("OPERATOR", operatorNames(), true);
     addSelector("SHAPE", subShapeNames());
-    addSelector("LFO 1 WAVE", lfoWaveformNames());
+    addSelector("WAVEFORM", lfoWaveformNames());
     addSelector("RETRIGGER", lfoModeNames());
     addSelector("TIMING", timingModeNames());
     addSelector("DIVISION", beatDivisionNames());
-    addSelector("LFO 2 WAVE", lfoWaveformNames());
+    addSelector("WAVEFORM", lfoWaveformNames());
     addSelector("RETRIGGER", lfoModeNames());
     addSelector("TIMING", timingModeNames());
     addSelector("DIVISION", beatDivisionNames());
+    selectors_[kLfo1Wave]->combo().setTitle("LFO 1 waveform");
+    selectors_[kLfo2Wave]->combo().setTitle("LFO 2 waveform");
     addSelector("VOICE", legatoNames());
     addSelector("INPUT TUNE", juce::StringArray { "OFF", "TUNED", "QUANTIZED" });
     voice_.setOptionHelp(0, "Retrigger");
@@ -88,13 +90,17 @@ MainPanel::MainPanel()
 
     for (int i = kFilterCutoff; i <= kFilterLfo; ++i)
         filterModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
-    filterModule_.addAndMakeVisible(filterModel_);
-    filterModel_.addItem("Classic IR3109", 1);
-    filterModel_.addItem("Dual SVF", 2);
-    filterModel_.setName("Filter model");
-    filterModel_.setTitle("Filter model");
-    filterModel_.setTooltip("Select Classic IR3109 or Dual SVF");
-    filterModel_.setScrollWheelEnabled(false);
+    filterModule_.body().addAndMakeVisible(filterModel_);
+    filterModule_.body().addAndMakeVisible(dualSvfViewButton_);
+    dualSvfViewButton_.getProperties().set("swaraxtSecondaryAction", true);
+    dualSvfViewButton_.setTooltip("Show or hide Dual SVF routing, modes and Filter 2 controls");
+    dualSvfViewButton_.onClick = [this] {
+        if (dualSvfView_) setDualSvfView(! dualSvfView_->isVisible());
+    };
+    filterModel_.setOptionHelp(0, "Select the Classic IR3109 filter");
+    filterModel_.setOptionHelp(1, "Select the Dual SVF filter");
+    for (auto* button : { &filterModel_.option(0), &filterModel_.option(1), &dualSvfViewButton_ })
+        setTextRole(*button, TextRole::sectionHeader);
     filterModule_.setName("Filter");
     auto& global = perfModule_.body();
     // Keep the existing ComboBoxAttachments as the sole parameter bindings.
@@ -129,11 +135,6 @@ MainPanel::MainPanel()
     };
     filterQualityLabel_.setTitle("Classic filter quality");
     filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
-    filterModule_.addAndMakeVisible(dualSvfViewButton_);
-    dualSvfViewButton_.setTooltip("Open routing, section modes and Filter 2 control");
-    dualSvfViewButton_.onClick = [this] {
-        if (dualSvfView_) setDualSvfView(! dualSvfView_->isVisible());
-    };
     perfModule_.addAndMakeVisible(boardViewButton_);
     boardViewButton_.getProperties().set("swaraxtSecondaryAction", true);
     boardViewButton_.setTooltip("Effects after the selected filter");
@@ -144,13 +145,6 @@ MainPanel::MainPanel()
     envModule_.body().addAndMakeVisible(env2Trace_);
     for (int i = kEnv1Attack; i <= kEnv2Release; ++i)
         envModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
-    for (auto* role : { &env1Role_, &env2Role_ })
-    {
-        role->setJustificationType(juce::Justification::centred);
-        envModule_.body().addAndMakeVisible(*role);
-    }
-    env1Role_.setText("VCF", juce::dontSendNotification);
-    env2Role_.setText("VCA", juce::dontSendNotification);
 
     lfoModule_.body().addAndMakeVisible(lfo1Trace_);
     lfoModule_.body().addAndMakeVisible(lfo2Trace_);
@@ -186,8 +180,10 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     addChildComponent(*dualSvfView_);
     dualSvfView_->closeRequested = [this] { setDualSvfView(false); };
     dualSvfView_->selectionChanged = [this] { refreshExperimentalSvf(); };
-    filterModel_.onChange = [this] {
-        processor_->setExperimentalSvfEnabled(filterModel_.getSelectedId() == 2);
+    filterModel_.onSelect = [this](int index) {
+        const bool dual = index == 1;
+        if (processor_->experimentalSvfSelection().enabled != dual)
+            processor_->setExperimentalSvfEnabled(dual);
         refreshExperimentalSvf();
     };
     filterQuality_.onSelect = [this](int index) {
@@ -287,16 +283,12 @@ void MainPanel::lookAndFeelChanged()
 {
     synthesisLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
     filterQualityLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
-    env1Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
-    env2Role_.setColour(juce::Label::textColourId, Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOffId,
                              Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOnId,
                              Palette::skin().primaryText);
     boardViewButton_.setColour(juce::TextButton::textColourOffId, Palette::skin().secondaryText);
     boardViewButton_.setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
-    dualSvfViewButton_.setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText);
-    dualSvfViewButton_.setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
 }
 
 void MainPanel::refreshExperimentalSvf()
@@ -306,10 +298,11 @@ void MainPanel::refreshExperimentalSvf()
     const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
     filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
     filterQualityLabel_.setText(requested.enabled ? "CLASSIC" : "QUALITY", juce::dontSendNotification);
+    // A restore can decline a click. Always reflect the processor's accepted model.
+    filterModel_.setSelectedIndex(requested.enabled ? 1 : 0);
     const auto packed = ExperimentalSvfSelection::pack(requested);
     if (displayedSvfSelection_ == packed) return;
     displayedSvfSelection_ = packed;
-    filterModel_.setSelectedId(requested.enabled ? 2 : 1, juce::dontSendNotification);
     dualSvfView_->sync(requested);
 }
 
@@ -429,37 +422,36 @@ void MainPanel::setSequenceStepForTests(int step, int note, int event, int veloc
 
 void MainPanel::reflow()
 {
-    const int gap = Layout::moduleGap;
-    sourceModule_.setBounds(26, 22, 318, 184);
-    lfoModule_.setBounds(26, 209, 318, 298);
-    mixModule_.setBounds(383, showingSequencer_ ? 105 : 180, 347, showingSequencer_ ? 398 : 323);
-    filterModule_.setBounds(769, 22, 318, 132);
-    filterModel_.setBounds(0, 1, 106, 20);
-    dualSvfViewButton_.setBounds(247, 1, 60, 18);
-    filterModule_.setPrimaryActionBounds(dualSvfViewButton_.getBounds());
-    if (dualSvfView_) dualSvfView_->setBounds(769, 155, 318, 348);
-    perfModule_.setBounds(769, 157, 318, 100);
-    envModule_.setBounds(769, 260, 318, 243);
-
+    // The outer columns share divider centres and the same lower display row.
+    constexpr int top = 18, second = 144, modulation = 244, bottom = 509;
+    constexpr int leftX = 26, rightX = 769, columnWidth = 318;
+    const juce::Rectangle<int> oscillators { leftX, top, columnWidth, modulation - top - Layout::moduleInnerPad };
+    sourceModule_.setBounds(oscillators.expanded(Layout::moduleInnerPad));
     auto source = sourceModule_.body().getLocalBounds();
-    auto osc1 = source.removeFromTop((source.getHeight() - gap) / 2);
-    source.removeFromTop(gap);
-    osc1_.setBounds(osc1);
+    osc1_.setBounds(source.removeFromTop(second - top - Layout::moduleInnerPad));
+    source.removeFromTop(Layout::moduleInnerPad);
     osc2_.setBounds(source);
 
+    filterModule_.setBounds(rightX, top, columnWidth, second - top);
+    perfModule_.setBounds(rightX, second, columnWidth, modulation - second);
+    lfoModule_.setBounds(leftX, modulation, columnWidth, bottom - modulation);
+    envModule_.setBounds(rightX, modulation, columnWidth, bottom - modulation);
+    if (dualSvfView_) dualSvfView_->setBounds(rightX, second, columnWidth, bottom - second - Layout::moduleInnerPad);
+    mixModule_.setBounds(383, showingSequencer_ ? 105 : 184, 347, showingSequencer_ ? 398 : 323);
+
     auto mix = mixModule_.body().getLocalBounds();
-    if (!showingSequencer_) mix.removeFromTop(20);
-    constexpr int sequenceActionWidth = 58;
-    constexpr int sequenceActionHeight = 18;
+    if (!showingSequencer_) mix.removeFromTop(8);
+    constexpr int actionWidth = 58;
+    constexpr int actionHeight = 18;
     constexpr int modMatrixTitleWidth = 100;
     constexpr int modMatrixDividerY = 180;
     const auto bodyBounds = mixModule_.body().getBounds();
     const int sequenceActionX = (mixModule_.getWidth() + modMatrixTitleWidth) / 2
         + 10 - bodyBounds.getX();
     const int sequenceActionY = modMatrixDividerY - bodyBounds.getY()
-        - sequenceActionHeight / 2;
+        - actionHeight / 2;
     seqViewButton_.setBounds(sequenceActionX + bodyBounds.getX(), showingSequencer_ ? 2 : sequenceActionY + bodyBounds.getY(),
-                             sequenceActionWidth, sequenceActionHeight);
+                             actionWidth, actionHeight);
     mixModule_.setSecondaryActionBounds(
         showingSequencer_ ? juce::Rectangle<int>{} : seqViewButton_.getBounds());
     mixModule_.setPrimaryActionBounds(showingSequencer_ ? seqViewButton_.getBounds() : juce::Rectangle<int>{});
@@ -469,19 +461,36 @@ void MainPanel::reflow()
     modulationView_->setBounds(matrix);
     modulationView_->reflow();
     sequencerView_->reflow();
-    layoutRow(mix.removeFromTop(68),
+    layoutRow(mix.removeFromTop(78),
                { knobs_[kMixBalance].get(), knobs_[kMixSub].get(), knobs_[kMixNoise].get(), knobs_[kMixOut].get() });
-    mix.removeFromTop(4);
+    mix.removeFromTop(6);
     layoutRow(mix, { selectors_[kMixOperator].get(), selectors_[kSubShape].get() }, 5);
 
     auto filter = filterModule_.body().getLocalBounds();
-    boardViewButton_.setBounds(247, 1, 60, 18);
+    auto modelRow = filter.removeFromTop(20);
+    dualSvfViewButton_.setBounds(modelRow.removeFromRight(100));
+    modelRow.removeFromRight(8);
+    filterModel_.setBounds(modelRow);
+    filter.removeFromTop(4);
+    // Pair FX with the title like SEQ/ARP, leaving an uninterrupted outer rule.
+    boardViewButton_.setBounds(203, 2, actionWidth, actionHeight);
     perfModule_.setPrimaryActionBounds(boardViewButton_.getBounds());
     layoutRow(filter, { knobs_[kFilterCutoff].get(), knobs_[kFilterResonance].get(),
                         knobs_[kFilterEnv].get(), knobs_[kFilterKey].get(),
                         knobs_[kFilterLfo].get() }, 3);
 
+    // Reserve the same clear band above both pairs of traces at every GUI scale.
+    const auto layoutTraces = [](juce::Rectangle<int>& body, juce::Component& first, juce::Component& secondTrace)
+    {
+        auto row = body.removeFromBottom(38);
+        body.removeFromBottom(9);
+        first.setBounds(row.removeFromLeft((row.getWidth() - 8) / 2));
+        row.removeFromLeft(8);
+        secondTrace.setBounds(row);
+    };
+    constexpr int dividerSpace = 30;
     auto env = envModule_.body().getLocalBounds();
+    layoutTraces(env, env1Trace_, env2Trace_);
     auto layoutEnv = [&](juce::Rectangle<int> bounds,
                          int a,
                          int d,
@@ -492,16 +501,10 @@ void MainPanel::reflow()
                             knobs_[static_cast<size_t>(s)].get(),
                             knobs_[static_cast<size_t>(r)].get() }, 4);
     };
-    env1Role_.setBounds(env.removeFromTop(12).removeFromLeft(46));
-    layoutEnv(env.removeFromTop(65), kEnv1Attack, kEnv1Decay, kEnv1Sustain, kEnv1Release);
-    env.removeFromTop(Layout::moduleHeaderRow);
-    env2Role_.setBounds(env.removeFromTop(12).removeFromLeft(46));
-    layoutEnv(env.removeFromTop(65), kEnv2Attack, kEnv2Decay, kEnv2Sustain, kEnv2Release);
-    env.removeFromTop(3);
-    auto traces = env;
-    env1Trace_.setBounds(traces.removeFromLeft((traces.getWidth() - 4) / 2));
-    traces.removeFromLeft(4);
-    env2Trace_.setBounds(traces);
+    layoutEnv(env.removeFromTop((env.getHeight() - dividerSpace) / 2),
+              kEnv1Attack, kEnv1Decay, kEnv1Sustain, kEnv1Release);
+    env.removeFromTop(dividerSpace);
+    layoutEnv(env, kEnv2Attack, kEnv2Decay, kEnv2Sustain, kEnv2Release);
 
     auto lfo = lfoModule_.body().getLocalBounds();
     auto layoutLfo = [&](juce::Rectangle<int> bounds,
@@ -511,10 +514,11 @@ void MainPanel::reflow()
                          int attack) {
         auto selectorArea = bounds.removeFromLeft(188);
         bounds.removeFromLeft(4);
-        auto selectors = selectorArea.removeFromTop(selectorArea.getHeight() / 2);
+        constexpr int rowHeight = Layout::selectorLabelHeight + 2 + Layout::selectorHeight;
+        auto selectors = selectorArea.removeFromTop(rowHeight);
         layoutRow(selectors, { selectors_[static_cast<size_t>(wave)].get(),
                                selectors_[static_cast<size_t>(mode)].get() }, 4);
-        auto timing = selectorArea;
+        auto timing = selectorArea.removeFromBottom(rowHeight);
         const int sync = mode == kLfo1Retrig ? kLfo1Sync : kLfo2Sync;
         const int division = mode == kLfo1Retrig ? kLfo1Division : kLfo2Division;
         layoutRow(timing, { selectors_[static_cast<size_t>(sync)].get(),
@@ -522,14 +526,11 @@ void MainPanel::reflow()
         layoutRow(bounds, { knobs_[static_cast<size_t>(rate)].get(),
                             knobs_[static_cast<size_t>(attack)].get() }, 4);
     };
-    auto lfoTraces = lfo.removeFromBottom(48);
-    auto lfo1 = lfo.removeFromTop((lfo.getHeight() - Layout::moduleHeaderRow) / 2);
-    lfo.removeFromTop(Layout::moduleHeaderRow);
+    layoutTraces(lfo, lfo1Trace_, lfo2Trace_);
+    auto lfo1 = lfo.removeFromTop((lfo.getHeight() - dividerSpace) / 2);
+    lfo.removeFromTop(dividerSpace);
     layoutLfo(lfo1, kLfo1Wave, kLfo1Retrig, kLfo1Rate, kLfo1Attack);
     layoutLfo(lfo, kLfo2Wave, kLfo2Retrig, kLfo2Rate, kLfo2Attack);
-    lfo1Trace_.setBounds(lfoTraces.removeFromLeft((lfoTraces.getWidth() - 4) / 2));
-    lfoTraces.removeFromLeft(4);
-    lfo2Trace_.setBounds(lfoTraces);
 
     const bool showMix = ! showingModulation_ && ! showingSequencer_;
     juce::ignoreUnused(showMix);
