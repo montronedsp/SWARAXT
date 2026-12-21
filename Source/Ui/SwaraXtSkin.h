@@ -14,16 +14,6 @@ namespace swaraxt::ui {
 
 enum class SkinId { midnightGold, neonCobalt, pastel, jungle, rossocorsa };
 enum class DecorationId { braid, pcbTrace, square, spiral, plaits };
-enum class ManufacturerMark { montroneDspWordmark, stone };
-struct ManufacturerMarkDefinition {
-    static constexpr ManufacturerMark defaultMark = ManufacturerMark::montroneDspWordmark;
-    static const char* displayName(ManufacturerMark mark) {
-        return mark == ManufacturerMark::stone ? "Stones" : "MontroneDSP Wordmark";
-    }
-    static const char* stableId(ManufacturerMark mark) {
-        return mark == ManufacturerMark::stone ? "stone" : "montronedsp_wordmark";
-    }
-};
 enum class GuiSize { small, medium, large };
 
 enum class AssetRole : size_t {
@@ -32,7 +22,6 @@ enum class AssetRole : size_t {
     productLockup,
     braid,
     visualizerFrame,
-    stoneWordmark,
     count
 };
 
@@ -144,6 +133,10 @@ class SkinAssetCache {
     void load(const SwaraXtSkin& skin);
     const juce::Drawable* get(AssetRole role) const noexcept;
     const juce::Drawable* getManufacturerOverride() const noexcept { return manufacturerOverride_.get(); }
+    const juce::Drawable* manufacturerMark() const noexcept
+    {
+        return manufacturerOverride_ ? manufacturerOverride_.get() : get(AssetRole::companyWordmark);
+    }
     const juce::Drawable* getBackgroundOverride() const noexcept { return backgroundOverride_.get(); }
 
  private:
@@ -227,11 +220,9 @@ class UiPreferences {
     static SkinId loadSkin();
     static DecorationId loadDecoration();
     static GuiSize loadGuiSize();
-    static ManufacturerMark loadManufacturerMark();
     static swaraxt::FilterQuality loadFilterQuality(const juce::File& file = {});
     static void save(SkinId skin, DecorationId decoration, GuiSize size);
     static void saveFilterQuality(swaraxt::FilterQuality quality, const juce::File& file = {});
-    static void saveManufacturerMark(ManufacturerMark mark);
     static juce::File userDataDirectory();
 
  private:

@@ -58,12 +58,12 @@ notice requirements:
 The complete pinned source and notice inventory is authoritative; this table
 is not a replacement for bundled copyright/license files.
 
-## Adriatica Next 2P Fit
+## Adriatica Next 1.0
 
-- Files: `resources/Fonts/AdriaticaNext2Fit-Medium.ttf` and
-  `resources/Fonts/AdriaticaNext2Fit-CondensedBold.ttf`
-- Families/styles: Adriatica Next 2P Fit Medium and Adriatica Next 2P Fit Condensed Bold
-- Version: 2.001 (letterfit)
+- Files: `resources/Fonts/AdriaticaNext-Medium.ttf` and
+  `resources/Fonts/AdriaticaNext-CondensedBold.ttf`
+- Families/styles: Adriatica Next Medium; Adriatica Next Condensed Bold
+- Version: 1.000
 - Copyright: MontroneDSP (2026), with portions derived from Fira Sans,
   The Mozilla Foundation and Telefonica S.A. (2012--2015)
 - License: SIL Open Font License 1.1, included at `resources/Fonts/OFL-1.1.txt`
@@ -71,9 +71,8 @@ is not a replacement for bundled copyright/license files.
 
 ## Brand artwork
 
-`resources/Skin/Shared/montronedsp_wordmark.svg` and `stones_letters.svg`
-are copyright 2026 Andrea Montrone, as confirmed by the rights holder. They
-contain outlined vector paths and require no embedded font or font installation.
-Their existing CC-BY-SA-3.0 grants remain in effect. The software GPL notice
-does not independently license these files. No prior permissions are withdrawn,
+`resources/Skin/Shared/montronedsp_wordmark.svg` is copyright 2026 Andrea
+Montrone, as confirmed by the rights holder. Its outlined vector paths require
+no embedded font or font installation. The existing CC-BY-SA-3.0 grant remains
+in effect. The software GPL notice does not independently license this file. No prior permissions are withdrawn,
 and no trademark registration or unverified font provenance is asserted.

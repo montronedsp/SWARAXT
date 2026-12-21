@@ -102,7 +102,7 @@ pitch range apply; imports are validated before the active tuning changes.
   ring modulation, delay and feedback variants, looper and pitch processing.
 - **40 original Shruthi factory programs** and user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
-  manufacturer marks. Distribution packages include skin examples and decorations
+  a customizable manufacturer mark. Distribution packages include skin examples and decorations
   for direct loading in the synthesizer. The separate **Skin Editor** remains
   available in source but its application is not distributed.
 - VST3 and Standalone on Windows and Linux; macOS source builds also include AU.
@@ -194,9 +194,9 @@ See:
 - [COPYRIGHT](COPYRIGHT)
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
-The MontroneDSP and STONES outlined brand SVGs are copyright 2026 Andrea
-Montrone and retain their existing CC BY-SA 3.0 grants;
-the software GPL notice does not independently license brand assets.
+The outlined MontroneDSP wordmark is copyright 2026 Andrea Montrone and
+retains its existing CC BY-SA 3.0 grant.
+The software GPL notice does not independently license brand assets.
 
 Adapted panel artwork has separate CC BY-SA 3.0 terms and attribution documented in:
 

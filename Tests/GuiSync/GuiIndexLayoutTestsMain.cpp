@@ -68,7 +68,7 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
     auto& quality = panel.filterQualityForTests();
     const auto& qualifier = panel.filterQualityLabelForTests();
     const auto& details = panel.dualSvfViewButtonForTests();
-    auto& engine = panel.synthesisButtonForTests();
+    auto& engine = panel.synthesisForTests();
     const auto* global = engine.getParentComponent();
     expect(hasPositiveArea(model) && !model.getBounds().intersects(details.getBounds()),
            named("filter model and details fit the header"));
@@ -85,7 +85,28 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
         return juce::GlyphArrangement::getStringWidthInt(font, text) <= button.getWidth() - 6;
     };
-    expect(fits(engine, "ORIGINAL") && fits(engine, "HD"), named("both engine labels fit"));
+    auto& voice = panel.voiceForTests();
+    auto& tuning = panel.inputTuningForTests();
+    const auto voiceArea = global->getLocalArea(&voice, voice.getLocalBounds());
+    const auto tuningArea = global->getLocalArea(&tuning, tuning.getLocalBounds());
+    expect(voice.isVisible() && tuning.isVisible()
+           && !panel.legatoComboForTests().isVisible() && !panel.inputTuneBoxForTests().isVisible()
+           && voiceArea.getX() == engine.getX() && voiceArea.getWidth() == engine.getWidth()
+           && tuningArea.getX() == quality.getX() && tuningArea.getWidth() == quality.getWidth()
+           && voiceArea.getBottom() == tuningArea.getBottom() && voiceArea.getBottom() < engine.getY()
+           && !voiceArea.intersects(tuningArea) && !tuningArea.intersects(qualifier.getBounds()),
+           named("Global rows share columns without overlapping controls"));
+    for (auto* strip : { &voice, &tuning })
+        for (int i = 0; i < (strip == &voice ? 2 : 3); ++i)
+        {
+            auto& option = strip->buttonForTests(i);
+            expect(fits(option, option.getButtonText()), named("voice and input labels fit"));
+        }
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& option = engine.buttonForTests(i);
+        expect(fits(option, option.getButtonText()), named("both engine labels fit"));
+    }
     for (int i = 0; i < 3; ++i)
     {
         auto& option = quality.buttonForTests(i);
@@ -145,7 +166,9 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             editor.setModuleViewsForTests(false, false);
             fx->setValueNotifyingHost(fx->convertTo0to1(15));
             editor.setBoardEditorViewForTests(true);
-            expect(!main.synthesisButtonForTests().isVisible() && !main.filterQualityForTests().isVisible(),
+            expect(!main.synthesisForTests().isVisible() && !main.filterQualityForTests().isVisible()
+                       && !main.voiceForTests().getParentComponent()->isVisible()
+                       && !main.inputTuningForTests().getParentComponent()->isVisible(),
                    "FX view hides Global selectors");
             snapshot(name + "-fx-looper");
         }
@@ -154,7 +177,7 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
            "write isolated custom colour fixture");
     editor.setSkinForTests(SkinId::jungle);
     editor.setDecorationForTests(DecorationId::pcbTrace);
-    editor.setManufacturerMarkForTests(ManufacturerMark::stone);
+    expect(editor.manufacturerMarkForTests() != nullptr, "custom colours preserve the wordmark");
     expect(SkinColourOverride::active(), "custom palette active");
     snapshot("custom-colours-decoration-mark-2x", 2.0f);
     SkinColourOverride::clear();

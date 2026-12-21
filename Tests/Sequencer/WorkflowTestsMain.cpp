@@ -154,7 +154,7 @@ void textChecks() {
         const auto font = lnf.font(role);
         const bool bold = role == TextRole::sectionHeader || role == TextRole::actionText
             || role == TextRole::aboutHeading;
-        check(font.getTypefacePtr()->getName() == (bold ? "Adriatica Next 2P Fit Cn" : "Adriatica Next 2P Fit"),
+        check(font.getTypefacePtr()->getName() == (bold ? "Adriatica Next Condensed" : "Adriatica Next"),
               "semantic role uses embedded release face");
         check(font.getTypefacePtr()->getStyle() == (bold ? "Bold" : "Medium"),
               "semantic role uses real release weight");
@@ -263,27 +263,22 @@ void uiChecks(const juce::File& output) {
         }
     }
     e.setBoardEditorViewForTests(false);
-    const auto savedMark = swaraxt::ui::UiPreferences::loadManufacturerMark();
-    for (auto mark : {swaraxt::ui::ManufacturerMark::montroneDspWordmark, swaraxt::ui::ManufacturerMark::stone}) {
-        swaraxt::ui::UiPreferences::saveManufacturerMark(mark);
-        check(swaraxt::ui::UiPreferences::loadManufacturerMark() == mark, "manufacturer mark preference persists");
-        e.setManufacturerMarkForTests(mark);
-        for (auto skin : {swaraxt::ui::SkinId::pastel, swaraxt::ui::SkinId::midnightGold, swaraxt::ui::SkinId::neonCobalt,
-                          swaraxt::ui::SkinId::jungle, swaraxt::ui::SkinId::rossocorsa}) {
-            e.setSkinForTests(skin);
-            swaraxt::ui::SkinAssetCache assets(swaraxt::ui::SkinRegistry::get(skin));
-            const auto* artwork = assets.get(mark == swaraxt::ui::ManufacturerMark::stone
-                ? swaraxt::ui::AssetRole::stoneWordmark : swaraxt::ui::AssetRole::companyWordmark);
-            check(artwork && !artwork->getDrawableBounds().isEmpty(), "skin manufacturer vector parses");
-            for (auto size : {swaraxt::ui::GuiSize::small, swaraxt::ui::GuiSize::medium, swaraxt::ui::GuiSize::large}) {
-                e.setGuiSizeForTests(size);
-                check(e.manufacturerMarkForTests() == mark, "skin/size preserves mark selection");
-                writeImage(e, output.getChildFile(juce::String(swaraxt::ui::ManufacturerMarkDefinition::stableId(mark))
-                    + "-" + swaraxt::ui::SkinRegistry::get(skin).stableId + "-" + swaraxt::ui::GuiGeometry::stableId(size) + ".png"));
-            }
+    for (auto skin : {swaraxt::ui::SkinId::pastel, swaraxt::ui::SkinId::midnightGold, swaraxt::ui::SkinId::neonCobalt,
+                      swaraxt::ui::SkinId::jungle, swaraxt::ui::SkinId::rossocorsa}) {
+        e.setSkinForTests(skin);
+        swaraxt::ui::SkinAssetCache assets(swaraxt::ui::SkinRegistry::get(skin));
+        const auto* artwork = assets.get(swaraxt::ui::AssetRole::companyWordmark);
+        check(artwork && !artwork->getDrawableBounds().isEmpty(), "skin manufacturer vector parses");
+        check(assets.manufacturerMark() == (assets.getManufacturerOverride() ? assets.getManufacturerOverride() : artwork),
+              "custom artwork takes precedence over the built-in wordmark");
+        for (auto size : {swaraxt::ui::GuiSize::small, swaraxt::ui::GuiSize::medium, swaraxt::ui::GuiSize::large}) {
+            e.setGuiSizeForTests(size);
+            const auto* mark = e.manufacturerMarkForTests();
+            check(mark && !mark->getDrawableBounds().isEmpty(), "skin/size preserves visible manufacturer artwork");
+            writeImage(e, output.getChildFile(juce::String("montronedsp_wordmark-")
+                + swaraxt::ui::SkinRegistry::get(skin).stableId + "-" + swaraxt::ui::GuiGeometry::stableId(size) + ".png"));
         }
     }
-    swaraxt::ui::UiPreferences::saveManufacturerMark(savedMark);
     std::puts("UI: unified controls, lock, random actions, 17 FX choices; rendered 5 skins x 3 sizes x 2 modes and HiDPI");
 }
 }

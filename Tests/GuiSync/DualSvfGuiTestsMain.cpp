@@ -186,9 +186,11 @@ void selectionMatrix()
     }
     auto* midiChannel = processor.getApvts().getRawParameterValue(swaraxt::IDs::midiChannel);
     const float originalChannel = midiChannel->load();
-    menuAction(416);
-    expect(midiChannel->load() == 16.0f, "retained MIDI Channel menu action works");
-    menuAction(400 + static_cast<int>(originalChannel));
+    for (int id = 400; id <= 416; ++id)
+    {
+        menuAction(id);
+        expect(midiChannel->load() == originalChannel, "retired menu IDs cannot change the host MIDI channel");
+    }
     const auto originalQuality = processor.filterQuality();
     for (const auto& item : { std::pair<int, swaraxt::FilterQuality>{ 301, swaraxt::FilterQuality::high },
                              { 302, swaraxt::FilterQuality::normal }, { 303, swaraxt::FilterQuality::eco } })
@@ -346,6 +348,39 @@ void aboutTypography()
     expect(pumpUntil([&] { return findNamed(editor, "About Swara XT") == nullptr; }, 1000),
            "About dismissed before editor teardown");
     editor.removeFromDesktop();
+}
+
+void globalSelectors()
+{
+    SwaraXtAudioProcessor processor;
+    SwaraXtAudioProcessorEditor editor(processor);
+    auto& main = editor.mainPanelForTests();
+    const auto exercise = [&processor](const char* id, swaraxt::ui::SvfSegments& strip, int count)
+    {
+        auto* parameter = processor.getApvts().getParameter(id);
+        const auto value = [&] { return static_cast<int>(parameter->convertFrom0to1(parameter->getValue())); };
+        expect(strip.selectedIndex() == value(), "Global choice starts at the attached value");
+        for (int i = 0; i < count; ++i)
+        {
+            const int other = (i + 1) % count;
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(other)));
+            expect(strip.selectedIndex() == other, "host change reaches the inline selector");
+            click(strip.buttonForTests(i));
+            expect(strip.selectedIndex() == i && value() == i, "inline choice reaches the existing host parameter");
+        }
+    };
+    exercise(swaraxt::IDs::synthesisHd, main.synthesisForTests(), 2);
+    exercise(swaraxt::IDs::perfLegato, main.voiceForTests(), 2);
+    exercise(swaraxt::IDs::midiInputTuning, main.inputTuningForTests(), 3);
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    click(main.synthesisForTests().buttonForTests(0));
+    click(main.voiceForTests().buttonForTests(0));
+    click(main.inputTuningForTests().buttonForTests(0));
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    expect(main.synthesisForTests().selectedIndex() == 1 && main.voiceForTests().selectedIndex() == 1
+           && main.inputTuningForTests().selectedIndex() == 2,
+           "project restore updates synthesis, voice and input tuning together");
 }
 
 void qualitySelector()
@@ -672,11 +707,14 @@ void layoutAndLifetime()
         editor.reset();
         const auto before = processor->experimentalSvfSelection();
         const auto midiBefore = processor->getApvts().getRawParameterValue(swaraxt::IDs::midiChannel)->load();
+        const auto qualityBefore = processor->filterQuality();
+        pending(qualityBefore == swaraxt::FilterQuality::high ? 303 : 301);
         pending(midiBefore == 16.0f ? 400 : 416);
         pump(20);
         expect(equal(before, processor->experimentalSvfSelection()), "destroyed editor cancels pending child callbacks");
         expect(processor->getApvts().getRawParameterValue(swaraxt::IDs::midiChannel)->load() == midiBefore,
-               "destroyed editor cancels retained MIDI menu callback");
+               "retired menu IDs leave the MIDI channel alone after teardown");
+        expect(processor->filterQuality() == qualityBefore, "destroyed editor cancels pending quality selection");
     }
     stopAudio.store(true, std::memory_order_release);
     audio.join();
@@ -810,6 +848,7 @@ int main()
     selectionMatrix();
     calibrationAndPersistence();
     aboutTypography();
+    globalSelectors();
     qualitySelector();
     concurrentProcessing();
     coherentPublication();

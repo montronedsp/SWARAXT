@@ -19,7 +19,6 @@ private:
 };
 
 const juce::Rectangle<float> companyWordmarkBounds { 489.5f, 24.0f, 134.0f, 21.0f };
-const juce::Rectangle<float> stoneWordmarkBounds { 492.5f, 19.5f, 128.0f, 30.0f };
 const juce::Rectangle<float> presetFrameBounds { 391.0f, 58.0f, 330.0f, 37.0f };
 
 constexpr int presetSelectorX = 426;
@@ -177,7 +176,6 @@ SwaraXtAudioProcessorEditor::SwaraXtAudioProcessorEditor(SwaraXtAudioProcessor& 
     setResizable(false, false);
     skinId_ = swaraxt::ui::UiPreferences::loadSkin();
     decorationId_ = swaraxt::ui::UiPreferences::loadDecoration();
-    manufacturerMark_ = swaraxt::ui::UiPreferences::loadManufacturerMark();
     swaraxt::ui::SkinRegistry::setActive(skinId_);
     swaraxt::ui::SkinColourOverride::refresh();
     lookAndFeel_->applySkin();
@@ -312,17 +310,8 @@ void SwaraXtAudioProcessorEditor::paintDesignSurface(juce::Graphics& g)
             separator->drawWithin(g, { centreX - width * 0.5f, 4.0f, width, 513.0f },
                                   juce::RectanglePlacement::centred, 1.0f);
     }
-    if (const auto* customMark = assets_.getManufacturerOverride())
-    {
-        customMark->drawWithin(g, companyWordmarkBounds, juce::RectanglePlacement::centred, 1.0f);
-    }
-    else
-    {
-        const bool stone = manufacturerMark_ == ManufacturerMark::stone;
-        if (const auto* company = assets_.get(stone ? AssetRole::stoneWordmark : AssetRole::companyWordmark))
-            company->drawWithin(g, stone ? stoneWordmarkBounds : companyWordmarkBounds,
-                                juce::RectanglePlacement::centred, 1.0f);
-    }
+    if (const auto* mark = assets_.manufacturerMark())
+        mark->drawWithin(g, companyWordmarkBounds, juce::RectanglePlacement::centred, 1.0f);
 
     g.setColour(Palette::skin().displayBackground);
     g.fillRoundedRectangle(presetFrameBounds, 8.0f);
@@ -379,18 +368,10 @@ void SwaraXtAudioProcessorEditor::showContextMenu()
     qualityMenu.addItem(302, "Normal", true, quality == swaraxt::FilterQuality::normal);
     qualityMenu.addItem(303, "Eco", true, quality == swaraxt::FilterQuality::eco);
 
-    juce::PopupMenu midiMenu;
-    const int midiChannel = static_cast<int>(processor_.getApvts().getRawParameterValue(swaraxt::IDs::midiChannel)->load());
-    for (int channel = 0; channel <= 16; ++channel)
-        midiMenu.addItem(400 + channel, channel == 0 ? "Omni" : "Channel " + juce::String(channel),
-                         true, channel == midiChannel);
     const bool markFile = SkinUserSvg::hasManufacturerMark();
     const bool markActive = assets_.getManufacturerOverride() != nullptr;
     juce::PopupMenu markMenu;
-    markMenu.addItem(500, ManufacturerMarkDefinition::displayName(ManufacturerMark::montroneDspWordmark), true,
-                     ! markActive && manufacturerMark_ == ManufacturerMark::montroneDspWordmark);
-    markMenu.addItem(501, ManufacturerMarkDefinition::displayName(ManufacturerMark::stone), true,
-                     ! markActive && manufacturerMark_ == ManufacturerMark::stone);
+    markMenu.addItem(500, "MontroneDSP Wordmark", markFile, ! markActive);
     markMenu.addSeparator();
     markMenu.addItem(502, markFile && ! markActive ? "Custom SVG invalid — using built-in" : "Custom SVG",
                      false, markActive);
@@ -410,7 +391,6 @@ void SwaraXtAudioProcessorEditor::showContextMenu()
 
     juce::PopupMenu menu;
     menu.setLookAndFeel(lookAndFeel_.get());
-    menu.addSubMenu("MIDI Channel", midiMenu);
     menu.addSubMenu("Classic Filter Quality", qualityMenu);
     menu.addSeparator();
     menu.addSubMenu("Manufacturer Mark", markMenu);
@@ -440,17 +420,8 @@ std::function<void(int)> SwaraXtAudioProcessorEditor::contextMenuCallback()
     juce::Component::SafePointer<SwaraXtAudioProcessorEditor> safeThis(this);
     return [safeThis](int result) {
         if (safeThis == nullptr) return;
-        if (result >= 400 && result <= 416)
-        {
-            auto* parameter = safeThis->processor_.getApvts().getParameter(swaraxt::IDs::midiChannel);
-            parameter->beginChangeGesture();
-            parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(result - 400)));
-            parameter->endChangeGesture();
-        }
-        if (result == 500) safeThis->applyManufacturerMark(ManufacturerMark::montroneDspWordmark, true);
-        if (result == 501) safeThis->applyManufacturerMark(ManufacturerMark::stone, true);
         if (result == 503) safeThis->promptLoadManufacturerMarkSvg();
-        if (result == 504) safeThis->clearManufacturerMarkSvg();
+        if (result == 500 || result == 504) safeThis->clearManufacturerMarkSvg();
         if (result == 180 || result == 183) safeThis->clearBackground();
         if (result == 182) safeThis->promptLoadBackground();
         if (result == 100) safeThis->applySkin(SkinId::midnightGold, true);
@@ -621,19 +592,6 @@ void SwaraXtAudioProcessorEditor::applySkin(swaraxt::ui::SkinId skin, bool persi
     repaint();
     if (persist)
         swaraxt::ui::UiPreferences::save(skinId_, decorationId_, guiSize_);
-}
-
-void SwaraXtAudioProcessorEditor::applyManufacturerMark(swaraxt::ui::ManufacturerMark mark, bool persist)
-{
-    if (swaraxt::ui::SkinUserSvg::hasManufacturerMark())
-    {
-        swaraxt::ui::SkinUserSvg::clear(swaraxt::ui::SkinUserSvg::manufacturerMarkFile());
-        reloadSkinAssets();
-    }
-    if (manufacturerMark_ == mark) return;
-    manufacturerMark_ = mark;
-    if (persist) swaraxt::ui::UiPreferences::saveManufacturerMark(mark);
-    designSurface_.repaint();
 }
 
 void SwaraXtAudioProcessorEditor::applyDecoration(swaraxt::ui::DecorationId decoration,

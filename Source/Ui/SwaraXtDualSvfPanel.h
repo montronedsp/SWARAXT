@@ -15,15 +15,20 @@ class SwaraXtKnob;
 
 class SvfSegments final : public juce::Component {
  public:
-    SvfSegments(const juce::String& name, const juce::StringArray& choices);
+    enum class Style { separate, joined };
+    SvfSegments(const juce::String& name, const juce::StringArray& choices, Style style = Style::separate);
+    void paint(juce::Graphics& g) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    void setOptionHelp(int index, const juce::String& text);
     void setSelectedIndex(int index);
     int selectedIndex() const noexcept;
     std::function<void(int)> onSelect;
-    juce::TextButton& buttonForTests(int index) { return *buttons_[static_cast<size_t>(index)]; }
+    juce::TextButton& option(int index) { return *buttons_[static_cast<size_t>(index)]; }
+    juce::TextButton& buttonForTests(int index) { return option(index); }
 
  private:
+    const Style style_;
     std::vector<std::unique_ptr<juce::TextButton>> buttons_;
 };
 

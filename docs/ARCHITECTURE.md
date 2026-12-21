@@ -219,9 +219,9 @@ twelve routes, three visible rows and four pages; slot 12 retains Mod Wheel
 scaling. Dual routing and mode controls occupy the front-panel details view, rather
 than duplicate right-click entries.
 
-Five skins, three sizes, colours, SVG artwork, decorations and manufacturer
-marks use local UI preferences, separate from musical parameters. The right-click
-menu exposes MIDI channel, Classic quality and interface customization. The
+Five skins, three sizes, colours, SVG artwork, decorations and the custom
+manufacturer mark use local UI preferences, separate from musical parameters. The right-click
+menu exposes Classic quality and interface customization. The
 Global selector and menu read the same requested Classic quality, including while
 Dual is active.
 `SwaraXtSkinEditor` is a separate palette preview/edit/save/load utility.

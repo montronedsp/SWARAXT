@@ -39,15 +39,15 @@ class Typography {
         bool bold = false;
         switch (role)
         {
-            case TextRole::sectionHeader: height = 13.0f; tracking = 0.006f; bold = true; break;
-            case TextRole::parameterLabel: height = 11.5f; tracking = 0.008f; break;
+            case TextRole::sectionHeader: height = 13.0f; tracking = 0.015f; bold = true; break;
+            case TextRole::parameterLabel: height = 11.5f; tracking = 0.025f; break;
             case TextRole::comboValue: height = 12.0f; break;
             case TextRole::presetName: height = 13.0f; break;
             case TextRole::actionText: height = 11.5f; bold = true; break;
             case TextRole::numericValue: height = 11.5f; break;
             case TextRole::smallIndex: height = 11.0f; break;
             case TextRole::aboutHeading: height = 21.0f; bold = true; break;
-            case TextRole::aboutBody: height = 14.0f; break;
+            case TextRole::aboutBody: height = 12.5f; break;
         }
         auto options = juce::FontOptions { bold ? condensedBold_ : medium_ }.withHeight(height);
         if (role == TextRole::numericValue || role == TextRole::smallIndex)

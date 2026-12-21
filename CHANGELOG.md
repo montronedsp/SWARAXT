@@ -4,7 +4,7 @@
 
 - The factory bank now contains the 40 original Shruthi patches. Existing projects and saved user presets retain their settings.
 - Global brings engine selection and Classic filter quality together.
-- Updated Adriatica Next typography, About text and the five built-in decorations.
+- Refined About text and retained five decorations and the MontroneDSP wordmark.
 
 ## 1.4.2
 

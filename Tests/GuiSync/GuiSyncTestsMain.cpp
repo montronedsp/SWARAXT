@@ -493,7 +493,8 @@ void testRendererButton()
                    "the HD button is within the editor and clear of the preset selector");
             const auto active = hd->createComponentSnapshot(hd->getLocalBounds());
             hd->setToggleState(false, juce::sendNotificationSync);
-            expect(hd->getButtonText() == "ORIGINAL"
+            auto& engine = editor.mainPanelForTests().synthesisForTests();
+            expect(engine.selectedIndex() == 0 && engine.buttonForTests(0).getTitle() == "Original synthesis"
                    && swaraxt::getParameterValue(processor->getApvts(), swaraxt::IDs::synthesisHd) == 0.0f,
                    "the HD control writes the renderer parameter");
             const auto inactive = hd->createComponentSnapshot(hd->getLocalBounds());
@@ -501,7 +502,7 @@ void testRendererButton()
                        && active.getPixelAt(16, 5) != inactive.getPixelAt(16, 5),
                    "both renderer states paint distinctly with the active skin");
             processor->getApvts().getParameter(swaraxt::IDs::synthesisHd)->setValueNotifyingHost(1.0f);
-            expect(hd->getToggleState() && hd->getButtonText() == "HD",
+            expect(hd->getToggleState() && hd->getButtonText() == "HD" && engine.selectedIndex() == 1,
                    "parameter changes update the Global engine selector");
         }
     }
@@ -749,10 +750,11 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
     const auto savedSkin = swaraxt::ui::UiPreferences::loadSkin();
     const auto savedDecoration = swaraxt::ui::UiPreferences::loadDecoration();
     const auto savedSize = swaraxt::ui::UiPreferences::loadGuiSize();
-    expect(juce::String(swaraxt::ui::ManufacturerMarkDefinition::displayName(
-               swaraxt::ui::ManufacturerMark::stone)) == "Stones", "manufacturer display name");
-    expect(juce::String(swaraxt::ui::ManufacturerMarkDefinition::stableId(
-               swaraxt::ui::ManufacturerMark::stone)) == "stone", "manufacturer stable ID unchanged");
+    const auto* mark = editor.manufacturerMarkForTests();
+    expect(mark && !mark->getDrawableBounds().isEmpty(), "manufacturer artwork visible after resizing");
+    const auto& skinDefinition = swaraxt::ui::SkinRegistry::get(savedSkin);
+    expect(juce::String(skinDefinition.resourceNames[static_cast<size_t>(swaraxt::ui::AssetRole::companyWordmark)])
+               == "montronedsp_wordmark_svg", "default manufacturer artwork is the MontroneDSP wordmark");
     using swaraxt::ui::DecorationId;
     using swaraxt::ui::DecorationRegistry;
     expect(DecorationRegistry::all.size() == 5

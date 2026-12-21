@@ -194,8 +194,7 @@ const SwaraXtSkin& SkinRegistry::midnightGold()
             "montronedsp_wordmark_svg",
             "midnight_product_lockup_svg",
             "braid_svg",
-            "visualizer_frame_svg",
-            "stones_letters_svg"
+            "visualizer_frame_svg"
         }
     };
     return skin;
@@ -213,8 +212,7 @@ const SwaraXtSkin& SkinRegistry::neonCobalt()
             "montronedsp_wordmark_svg",
             "neon_product_lockup_svg",
             "neon_braid_svg",
-            "neon_visualizer_frame_svg",
-            "stones_letters_svg"
+            "neon_visualizer_frame_svg"
         }
     };
     return skin;
@@ -225,7 +223,7 @@ const SwaraXtSkin& SkinRegistry::pastel()
     static const SwaraXtSkin skin {
         SkinId::pastel, "pastel", "Pastel", pastelPalette(),
         { "", "montronedsp_wordmark_svg", "midnight_product_lockup_svg", "braid_svg",
-          "visualizer_frame_svg", "stones_letters_svg" }
+          "visualizer_frame_svg" }
     };
     return skin;
 }
@@ -235,7 +233,7 @@ const SwaraXtSkin& SkinRegistry::jungle()
     static const SwaraXtSkin skin {
         SkinId::jungle, "jungle", "Jungle", junglePalette(),
         { "", "montronedsp_wordmark_svg", "midnight_product_lockup_svg", "braid_svg",
-          "visualizer_frame_svg", "stones_letters_svg" }
+          "visualizer_frame_svg" }
     };
     return skin;
 }
@@ -245,7 +243,7 @@ const SwaraXtSkin& SkinRegistry::rossocorsa()
     static const SwaraXtSkin skin {
         SkinId::rossocorsa, "rossocorsa", "Rossocorsa", rossocorsaPalette(),
         { "", "montronedsp_wordmark_svg", "midnight_product_lockup_svg", "braid_svg",
-          "visualizer_frame_svg", "stones_letters_svg" }
+          "visualizer_frame_svg" }
     };
     return skin;
 }
@@ -282,7 +280,7 @@ juce::String hexColour(juce::Colour value)
 
 juce::String recolourManufacturerSvg(const juce::String& svg, const SkinPalette& palette)
 {
-    // Same placeholder map as the embedded wordmarks so user SVGs that follow
+    // Same placeholder map as the embedded wordmark so user SVGs that follow
     // the shipping template pick up the active skin colours.
     return juce::String(svg)
         .replace("#ffffff", hexColour(palette.primaryText))
@@ -613,18 +611,11 @@ void SkinAssetCache::load(const SwaraXtSkin& skin)
         const auto* resourceName = skin.resourceNames[i];
         const auto* data = resourceName != nullptr && resourceName[0] != '\0'
             ? BinaryData::getNamedResource(resourceName, size) : nullptr;
-        if ((i == indexOf(AssetRole::companyWordmark) || i == indexOf(AssetRole::stoneWordmark)) && data != nullptr && size > 0)
+        if (i == indexOf(AssetRole::companyWordmark) && data != nullptr && size > 0)
         {
             // Recolour presentation attributes before parsing to preserve the
             // artwork's independent outline, shadow and highlight opacities.
-            const auto svg = juce::String::fromUTF8(data, size)
-                .replace("#ffffff", hexColour(palette.primaryText))
-                .replace("#f5e9fb", i == indexOf(AssetRole::companyWordmark)
-                                        ? hexColour(palette.primaryText) : "#f5e9fb")
-                .replace("#9b4f9e", i == indexOf(AssetRole::companyWordmark)
-                                        ? hexColour(palette.primaryText) : "#9b4f9e")
-                .replace("#d0d0d0", hexColour(palette.primaryText.interpolatedWith(palette.editorBackground, 0.15f)))
-                .replace("#0a0608", hexColour(palette.editorBackground.darker(0.5f)));
+            const auto svg = recolourManufacturerSvg(juce::String::fromUTF8(data, size), palette);
             assets_[i] = parseSvgBytes(svg.toRawUTF8(), static_cast<size_t>(svg.getNumBytesAsUTF8()));
         }
         else
@@ -639,7 +630,7 @@ void SkinAssetCache::load(const SwaraXtSkin& skin)
     const auto recolour = [this](juce::Colour source, juce::Colour target)
     {
         for (size_t i = 0; i < assets_.size(); ++i)
-            if (i != indexOf(AssetRole::companyWordmark) && i != indexOf(AssetRole::stoneWordmark) && assets_[i] != nullptr)
+            if (i != indexOf(AssetRole::companyWordmark) && assets_[i] != nullptr)
                 assets_[i]->replaceColour(source, target);
     };
 
@@ -1018,20 +1009,6 @@ GuiSize UiPreferences::loadGuiSize()
     if (value == "small") return GuiSize::small;
     if (value == "large") return GuiSize::large;
     return GuiSize::medium;
-}
-
-ManufacturerMark UiPreferences::loadManufacturerMark()
-{
-    const auto properties = open();
-    return properties->getValue("manufacturer_mark") == "stone"
-        ? ManufacturerMark::stone : ManufacturerMarkDefinition::defaultMark;
-}
-
-void UiPreferences::saveManufacturerMark(ManufacturerMark mark)
-{
-    auto properties = open();
-    properties->setValue("manufacturer_mark", ManufacturerMarkDefinition::stableId(mark));
-    properties->saveIfNeeded();
 }
 
 void UiPreferences::save(SkinId skin, DecorationId decoration, GuiSize size)
