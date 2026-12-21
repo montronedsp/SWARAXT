@@ -1,6 +1,6 @@
 # Building Swara XT
 
-The qualification candidate identifies itself as **1.4.0**. The latest published release is [1.3.3](https://github.com/montronedsp/SWARAXT/releases/tag/v1.3.3).
+The qualification candidate identifies itself as **1.5.0**. Published builds are available on the [releases page](https://github.com/montronedsp/SWARAXT/releases/latest).
 
 ## Requirements
 
