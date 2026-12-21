@@ -424,7 +424,7 @@ void qualitySelector()
            "restored instance quality is visible without replacing the global default");
     processor.setExperimentalSvfEnabled(true);
     editor.refreshExperimentalSvfForTests();
-    expect(main.filterQualityLabelForTests().getText() == "CLASSIC" && quality.selectedIndex() == 2,
+    expect(main.filterQualityLabelForTests().getText() == "CLASSIC QUALITY" && quality.selectedIndex() == 2,
            "Dual keeps the selected quality visible and identifies its Classic ownership");
     click(quality.buttonForTests(0));
     expect(processor.filterQuality() == Q::eco && quality.selectedIndex() == 0,

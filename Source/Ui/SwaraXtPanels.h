@@ -44,7 +44,7 @@ class MainPanel : public juce::Component {
     SvfSegments& voiceForTests() noexcept { return voice_; }
     SvfSegments& inputTuningForTests() noexcept { return inputTuning_; }
     SvfSegments& filterQualityForTests() noexcept { return filterQuality_; }
-    const juce::Label& filterQualityLabelForTests() const noexcept { return filterQualityLabel_; }
+    juce::Label& filterQualityLabelForTests() noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
     juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
@@ -190,14 +190,14 @@ class MainPanel : public juce::Component {
     LfoTrace lfo2Trace_;
     juce::TextButton seqViewButton_ { "SEQ/ARP" };
     juce::TextButton boardViewButton_ { "FX" };
-    SvfSegments filterModel_ { "Filter model", { "CLASSIC IR3109", "DUAL SVF" }, SvfSegments::Style::joined };
-    SvfSegments voice_ { "Voice", { "RETRIG", "LEGATO" }, SvfSegments::Style::joined };
-    SvfSegments inputTuning_ { "Input tuning", { "OFF", "TUNED", "QUANT" }, SvfSegments::Style::joined };
+    SvfSegments filterModel_ { "Filter model", { "CLASSIC IR3109", "DUAL SVF" }, SvfSegments::Style::compact };
+    SvfSegments voice_ { "Voice", { "RETRIG", "LEGATO" }, SvfSegments::Style::compact };
+    SvfSegments inputTuning_ { "Input tuning", { "OFF", "TUNED", "QUANT" }, SvfSegments::Style::compact };
     juce::Label synthesisLabel_;
-    SvfSegments synthesis_ { "Synthesis engine", { "ORIG", "HD" }, SvfSegments::Style::joined };
+    SvfSegments synthesis_ { "Synthesis engine", { "ORIG", "HD" }, SvfSegments::Style::compact };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     juce::Label filterQualityLabel_;
-    SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" }, SvfSegments::Style::joined };
+    SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" }, SvfSegments::Style::compact };
     juce::TextButton dualSvfViewButton_ { "SVF SETUP" };
     std::unique_ptr<DualSvfPanel> dualSvfView_;
     SwaraXtAudioProcessor* processor_ = nullptr;

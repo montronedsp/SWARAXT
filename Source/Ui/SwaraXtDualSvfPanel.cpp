@@ -13,10 +13,28 @@ namespace swaraxt::ui {
 namespace {
 class SegmentButton final : public juce::TextButton {
  public:
-    explicit SegmentButton(const juce::String& caption) : juce::TextButton(caption) {}
+    SegmentButton(const juce::String& caption, SvfSegments::Style style)
+        : juce::TextButton(caption), compact_(style == SvfSegments::Style::compact) {}
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
-        if (isConnectedOnLeft() || isConnectedOnRight())
+        if (compact_)
+        {
+            const auto ink = Palette::skin().primaryText;
+            const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
+            if (getToggleState() || over || down)
+            {
+                g.setColour(ink.withAlpha(down ? 0.17f : 0.09f));
+                g.fillRoundedRectangle(bounds, 3.0f);
+            }
+            if (getToggleState())
+            {
+                g.setColour(Palette::accent());
+                const auto indicator = bounds.reduced(7.0f, 0.0f);
+                g.fillRect(indicator.getX(), indicator.getBottom() - 1.0f, indicator.getWidth(), 1.0f);
+            }
+            getLookAndFeel().drawButtonText(g, *this, over, down);
+        }
+        else if (isConnectedOnLeft() || isConnectedOnRight())
         {
             if (getToggleState() || over || down)
             {
@@ -33,6 +51,9 @@ class SegmentButton final : public juce::TextButton {
             g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 4.0f, 1.5f);
         }
     }
+
+ private:
+    const bool compact_;
 };
 
 constexpr std::array<ShruthiSvf2pMode, 3> modes {
@@ -49,7 +70,7 @@ SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choi
     setName(name);
     for (int i = 0; i < choices.size(); ++i)
     {
-        auto button = std::make_unique<SegmentButton>(choices[i]);
+        auto button = std::make_unique<SegmentButton>(choices[i], style_);
         button->setName(name + ": " + choices[i]);
         button->setTitle(button->getName());
         button->setTooltip(button->getName());
@@ -71,18 +92,23 @@ SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choi
 
 void SvfSegments::paint(juce::Graphics& g)
 {
-    if (style_ != Style::joined) return;
+    if (style_ == Style::separate) return;
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(Palette::skin().displayBackground);
-    g.fillRoundedRectangle(bounds, 4.0f);
-    g.setColour(Palette::skin().displayBorder);
+    if (style_ == Style::joined)
+    {
+        g.setColour(Palette::skin().displayBackground);
+        g.fillRoundedRectangle(bounds, 4.0f);
+    }
+    g.setColour(style_ == Style::compact
+                    ? Palette::skin().primaryText.withAlpha(0.23f)
+                    : Palette::skin().displayBorder);
     g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
 }
 
 void SvfSegments::resized()
 {
     const int count = static_cast<int>(buttons_.size());
-    const bool joined = style_ == Style::joined;
+    const bool joined = style_ != Style::separate;
     int left = 0;
     for (int i = 0; i < count; ++i)
     {
@@ -101,8 +127,10 @@ void SvfSegments::lookAndFeelChanged()
     const bool joined = style_ == Style::joined;
     for (auto& button : buttons_)
     {
-        button->setColour(juce::TextButton::textColourOffId, joined ? Palette::skin().displayText : Palette::skin().primaryText);
-        button->setColour(juce::TextButton::textColourOnId, joined ? Palette::accent().contrasting() : Palette::skin().primaryText);
+        const auto ink = Palette::skin().primaryText;
+        const auto dimmed = style_ == Style::compact ? ink.withAlpha(0.76f) : ink;
+        button->setColour(juce::TextButton::textColourOffId, joined ? Palette::skin().displayText : dimmed);
+        button->setColour(juce::TextButton::textColourOnId, joined ? Palette::accent().contrasting() : ink);
     }
 }
 

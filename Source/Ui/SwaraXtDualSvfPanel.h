@@ -15,7 +15,7 @@ class SwaraXtKnob;
 
 class SvfSegments final : public juce::Component {
  public:
-    enum class Style { separate, joined };
+    enum class Style { separate, joined, compact };
     SvfSegments(const juce::String& name, const juce::StringArray& choices, Style style = Style::separate);
     void paint(juce::Graphics& g) override;
     void resized() override;

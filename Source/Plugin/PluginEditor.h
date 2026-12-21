@@ -186,7 +186,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     SwaraXtAudioProcessor& processor_;
     std::shared_ptr<swaraxt::ui::SwaraXtLookAndFeel> lookAndFeel_ =
         std::make_shared<swaraxt::ui::SwaraXtLookAndFeel>();
-    swaraxt::ui::SkinId skinId_ = swaraxt::ui::SkinId::pastel;
+    swaraxt::ui::SkinId skinId_ = swaraxt::ui::SkinRegistry::defaultSkin;
     swaraxt::ui::DecorationId decorationId_ = swaraxt::ui::DecorationId::braid;
     swaraxt::ui::GuiSize guiSize_ = swaraxt::ui::GuiSize::medium;
     swaraxt::ui::SkinAssetCache assets_ { swaraxt::ui::SkinRegistry::pastel() };
