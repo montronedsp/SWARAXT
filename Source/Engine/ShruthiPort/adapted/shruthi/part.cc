@@ -440,12 +440,12 @@ void Part::Clock(bool internal) {
       }
     }
     if (!arp_seq_prescaler_) {
-      NextStep();
+      arp_seq_step_ = nextStepIndex();
       ClockArpeggiator();
       ClockSequencer();
     }
     if (!arp_seq_gate_length_counter_) {
-      if (generated_notes_.size()) {
+      if (generated_notes_.size() && !holdForSequencerTie()) {
         StopSequencerArpeggiatorNotes();
       }
     } else {
@@ -485,7 +485,7 @@ void Part::AlignExternalClock(uint64_t ticksBeforeNextClock) {
     arp_seq_step_ = 0xff;
     arp_seq_prescaler_ = 0;
   } else {
-    // NextStep() wraps on pattern_size. A 16-step mask leaves lengths 1–15
+    // nextStepIndex() wraps on pattern_size. A 16-step mask leaves lengths 1–15
     // one or more steps away from uninterrupted playback once the cycle repeats.
     // Length 16 keeps the original mask: stepIndex % 16 == stepIndex & 0x0f.
     const uint64_t stepIndex = (ticksBeforeNextClock - 1) / duration;
@@ -576,18 +576,20 @@ void Part::Stop(bool internal, bool preserve_held_notes) {
   }
 }
 
-/* static */
-void Part::NextStep() {
-  ++arp_seq_step_;
-  if (arp_seq_step_ >= sequencer_settings_.pattern_size) {
-    arp_seq_step_ = 0;
-  }
-  if (sequencer_settings_.mode() == SEQUENCER_MODE_SEQ) {
-    uint8_t n = (arp_seq_step_ + sequencer_settings_.pattern_rotation) & 0x0f;
-    if (sequencer_settings_.steps[n].legato()) {
-      arp_seq_gate_length_counter_ += step_duration();
-    }
-  }
+uint8_t Part::nextStepIndex() const {
+  const auto next = static_cast<uint8_t>(arp_seq_step_ + 1);
+  return next < sequencer_settings_.pattern_size ? next : 0;
+}
+
+bool Part::holdForSequencerTie() {
+  // At gate expiry, keep the current owner until a gated tie takes over.
+  // Recheck on each remaining tick so edits can cancel the tie. At a step
+  // boundary ClockSequencer has already handled the new step (or rest).
+  if (!arp_seq_prescaler_ || sequencer_settings_.mode() != SEQUENCER_MODE_SEQ)
+    return false;
+  const auto index = (nextStepIndex() + sequencer_settings_.pattern_rotation) & 0x0f;
+  const auto& next = sequencer_settings_.steps[index];
+  return next.gate() && next.legato() && voice_.gate_open();
 }
 
 /* static */
@@ -730,33 +732,44 @@ void Part::ClockSequencer() {
       MOD_SRC_SEQ_2,
       U8ShiftLeft4(sequencer_settings_.steps[(n & 0x7) + 8].controller()));
 
-    if (sequencer_settings_.mode() == SEQUENCER_MODE_SEQ) {
-    if (quantized_cv_active_) {
-      clockSequencerQuantizedCv(n);
-    } else if (free_cv_active_) {
-      clockSequencerFreeCv(n);
-    } else if (scale_active_) {
-      clockSequencerScale(n);
-    } else {
-    SequenceStep& step = sequencer_settings_.steps[n];
-    if (step.gate()) {
-      const int8_t transposition = sequencerTransposition();
-      const uint8_t note = TransposeSequencerNote(step.note(), transposition);
-      if (!step.legato()) {
-        StopSequencerArpeggiatorNotes();
-        InternalNoteOn(note, step.velocity());
-      } else {
-        if (generated_notes_.most_recent_note().note != note) {
-          InternalNoteOn(note, step.velocity());
-          StopSequencerArpeggiatorNotes();
-        }
-      }
-      generated_notes_.NoteOn(note, step.velocity());
-      arp_seq_gate_length_counter_ =
-          static_cast<uint16_t>((step_duration() * gate_percent_ + 99) / 100);
-    }
-    }
+  if (sequencer_settings_.mode() != SEQUENCER_MODE_SEQ)
+    return;
+  const auto& step = sequencer_settings_.steps[n];
+  if (!step.gate()) {
+    StopSequencerArpeggiatorNotes();
+    return;
   }
+  if (quantized_cv_active_) {
+    clockSequencerQuantizedCv(n);
+  } else if (free_cv_active_) {
+    clockSequencerFreeCv(n);
+  } else if (scale_active_) {
+    clockSequencerScale(n);
+  } else {
+    const uint8_t note = TransposeSequencerNote(step.note(), sequencerTransposition());
+    playSequencerNote(step, note, Tune(note), note);
+  }
+}
+
+void Part::playSequencerNote(const SequenceStep& step, uint8_t identity,
+                             uint16_t pitch, uint8_t externalNote) {
+  const bool tied = step.legato() && generated_notes_.size() && voice_.gate_open();
+  const bool same = tied && generated_notes_.most_recent_note().note == identity;
+  if (!tied)
+    StopSequencerArpeggiatorNotes();
+
+  // A repeated chromatic tie sustains the existing note. CV and scale can
+  // change pitch under the same identity and retain their MIDI routing.
+  const bool chromatic = !free_cv_active_ && !quantized_cv_active_ && !scale_active_;
+  if (!same || !chromatic) {
+    InternalNoteOnWithPitch(identity, step.velocity(),
+                            !chromatic && pitch == 0 ? 128 : pitch, externalNote, tied);
+    if (tied && !same)
+      StopSequencerArpeggiatorNotes();
+  }
+  generated_notes_.NoteOn(identity, step.velocity());
+  arp_seq_gate_length_counter_ =
+      static_cast<uint16_t>((step_duration() * gate_percent_ + 99) / 100);
 }
 
 /* static */
@@ -1124,11 +1137,8 @@ void Part::InternalNoteOn(uint8_t note, uint8_t velocity) {
 }
 
 void Part::InternalNoteOnWithPitch(uint8_t note, uint8_t velocity, uint16_t pitch,
-                                  uint8_t externalNote) {
-  midi_dispatcher_->OnInternalNoteOn(note, velocity,
-                                     externalNote == 0xff ? note : externalNote);
-  if (pitch == 0)
-    pitch = 128;
+                                   uint8_t externalNote, bool tied) {
+  midi_dispatcher_->OnInternalNoteOn(note, velocity, externalNote);
 
   if (system_settings_.midi_out_mode >= MIDI_OUT_1_0) {
     setPolyChainSize();
@@ -1144,12 +1154,14 @@ void Part::InternalNoteOnWithPitch(uint8_t note, uint8_t velocity, uint16_t pitc
     mono_allocator_.NoteOn(note, velocity);
     const NoteEntry& after = mono_allocator_.most_recent_note();
     if (before.note != after.note || already) {
-      bool legato = mono_allocator_.size() > 1;
+      // Explicit sequence ties glide without attacking even for a single
+      // allocator entry, independently of the keyboard legato preference.
+      const bool legato = mono_allocator_.size() > 1;
       voice_.NoteOn(
           pitch,
           after.velocity,
-          !system_settings_.legato || legato ? system_settings_.portamento : 0,
-          !already && (!system_settings_.legato || !legato));
+          tied || !system_settings_.legato || legato ? system_settings_.portamento : 0,
+          !tied && !already && (!system_settings_.legato || !legato));
       uint8_t bass_note = mono_allocator_.least_recent_note().note;
       voice_.set_bass_note(bass_note != after.note ? SignedWordFromBits(Tune(bass_note)) : 0);
     }
@@ -1167,8 +1179,6 @@ void Part::setSequencerScale(bool active, const int16_t* degrees, const void* tu
 
 void Part::clockSequencerScale(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
-  if (!step.gate())
-    return;
   const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   int degree = scale_degrees_[step_index & 15];
@@ -1181,18 +1191,7 @@ void Part::clockSequencerScale(uint8_t step_index) {
     return;
   }
   const uint16_t pitch = swaraxt::ScalePitch::toVoicePitchFromHz(hz);
-  if (!step.legato()) {
-    StopSequencerArpeggiatorNotes();
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-  } else if (generated_notes_.most_recent_note().note != identity) {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-    StopSequencerArpeggiatorNotes();
-  } else {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-  }
-  generated_notes_.NoteOn(identity, step.velocity());
-  arp_seq_gate_length_counter_ =
-      static_cast<uint16_t>((step_duration() * gate_percent_ + 99) / 100);
+  playSequencerNote(step, identity, pitch, identity);
 }
 
 void Part::setSequencerQuantizedCv(bool active, const int32_t* units, const void* tuning) noexcept {
@@ -1206,33 +1205,24 @@ void Part::setSequencerQuantizedCv(bool active, const int32_t* units, const void
 
 void Part::clockSequencerQuantizedCv(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
-  if (!step.gate())
-    return;
   const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   const int32_t units = swaraxt::FreeCvPitch::clampUnits(
       free_cv_units_[step_index & 15]
       + static_cast<int32_t>(transposition) * swaraxt::FreeCvPitch::kUnitsPerSemitone);
   const auto* tuning = static_cast<const swaraxt::tuning::PublishedTuning*>(quantized_tuning_);
-  if (tuning == nullptr)
+  if (tuning == nullptr) {
+    StopSequencerArpeggiatorNotes();
     return;
+  }
   const auto chosen = tuning->quantizeHz(swaraxt::FreeCvPitch::hzFromUnits(units));
-  if (!chosen.valid)
+  if (!chosen.valid) {
+    StopSequencerArpeggiatorNotes();
     return;
+  }
   const uint16_t pitch = swaraxt::ScalePitch::toVoicePitchFromHz(chosen.hz);
   const uint8_t external = swaraxt::ScalePitch::nearestMidiNote(chosen.hz);
-  if (!step.legato()) {
-    StopSequencerArpeggiatorNotes();
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch, external);
-  } else if (generated_notes_.most_recent_note().note != identity) {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch, external);
-    StopSequencerArpeggiatorNotes();
-  } else {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch, external);
-  }
-  generated_notes_.NoteOn(identity, step.velocity());
-  arp_seq_gate_length_counter_ =
-      static_cast<uint16_t>((step_duration() * gate_percent_ + 99) / 100);
+  playSequencerNote(step, identity, pitch, external);
 }
 
 void Part::setSequencerFreeCv(bool active, const int32_t* units) noexcept {
@@ -1245,25 +1235,12 @@ void Part::setSequencerFreeCv(bool active, const int32_t* units) noexcept {
 
 void Part::clockSequencerFreeCv(uint8_t step_index) {
   SequenceStep& step = sequencer_settings_.steps[step_index];
-  if (!step.gate())
-    return;
   const int8_t transposition = sequencerTransposition();
   const uint8_t identity = TransposeSequencerNote(step.note(), transposition);
   const int32_t units = free_cv_units_[step_index & 15]
       + static_cast<int32_t>(transposition) * swaraxt::FreeCvPitch::kUnitsPerSemitone;
   const uint16_t pitch = swaraxt::FreeCvPitch::toVoicePitch(units);
-  if (!step.legato()) {
-    StopSequencerArpeggiatorNotes();
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-  } else if (generated_notes_.most_recent_note().note != identity) {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-    StopSequencerArpeggiatorNotes();
-  } else {
-    InternalNoteOnWithPitch(identity, step.velocity(), pitch);
-  }
-  generated_notes_.NoteOn(identity, step.velocity());
-  arp_seq_gate_length_counter_ =
-      static_cast<uint16_t>((step_duration() * gate_percent_ + 99) / 100);
+  playSequencerNote(step, identity, pitch, identity);
 }
 
 const prog_uint8_t clock_divisions[] PROGMEM = {

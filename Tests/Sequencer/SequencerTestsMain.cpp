@@ -851,8 +851,8 @@ void writeWavMono(const juce::File& file, const std::vector<float>& mono, double
 
 void testLinearGuiVerification()
 {
-    const juce::File outDir(
-        "D:/MontroneDSP_Studio/research/notes/SWARAXT/linear-final-verify/screenshots");
+    const auto outDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("SwaraXTSequencerTests/screenshots");
     expect(outDir.createDirectory().wasOk() || outDir.isDirectory(),
            "LINEAR screenshot directory outside Git");
 
@@ -986,10 +986,109 @@ void testLinearGuiVerification()
                 outDir.getFullPathName().toRawUTF8());
 }
 
+// Observe one real internal-clock transition. A 16-sample callback is
+// shorter than a 40-sample firmware transaction at 48 kHz.
+void testTiedPortamento()
+{
+    using Renderer = avrlib_hd::SynthesisRenderer;
+    for (auto renderer : { Renderer::original, Renderer::hd })
+        for (int direction : { -1, 1 })
+            for (int glide : { 0, 8, 24, 40 })
+    {
+        constexpr int rate = 48000;
+        constexpr int block = 16;
+        SwaraXtAudioProcessor processor(renderer);
+        prepareSimpleSawPatch(processor);
+        setInt(processor, swaraxt::IDs::perfGlide, glide);
+        setInt(processor, swaraxt::IDs::perfLegato, 1);
+        setInt(processor, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_SEQ);
+        setInt(processor, swaraxt::IDs::seqClockMode, 0);
+        setInt(processor, swaraxt::IDs::seqTempo, 120);
+        setInt(processor, swaraxt::IDs::arpGate, 3); // 24 ticks
+        setInt(processor, swaraxt::IDs::seqGate, 50);
+        auto& pattern = processor.sequenceState();
+        auto snap = pattern.snapshot();
+        snap.length = 2;
+        snap.rotation = 0;
+        snap.pitchMode = 1;
+        pattern.store(snap);
+        pattern.setStep(0, 0x80 | 60, 0x70);
+        pattern.setStep(1, 0x80 | 60, 0xb0); // same identity, different pitch and velocity
+        pattern.setFreePitch(0, 60 * 1024);
+        pattern.setFreePitch(1, (60 + direction) * 1024);
+        processor.prepareToPlay(rate, block);
+        const auto& part = processor.engineForTests().shruthiPart();
+        juce::AudioBuffer<float> audio(2, block);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0);
+        constexpr int start = 60 * 128;
+        int previous = 0, boundary = -1, reached = -1, intermediate = 0;
+        int firstGap = -1;
+        bool source = false, monotonic = true, sustained = true;
+        int firstProgress = 0, middleProgress = 0;
+        for (int frame = 0; frame < rate; frame += block)
+        {
+            audio.clear();
+            processor.processBlock(audio, midi);
+            midi.clear();
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < block; ++i)
+                    expect(std::isfinite(audio.getSample(ch, i)), "portamento audio finite");
+            if (part.playback_step() == 0xff)
+                continue;
+            const auto& voice = part.voice();
+            const int progress = direction * (voice.pitch_value() - start);
+            if (part.playback_step() == 0 && boundary == -1)
+                source = progress == 0;
+            else if (part.playback_step() == 1 && boundary == -1)
+                boundary = frame;
+            if (boundary >= 0 && part.prescaler_for_tests() == 13)
+                break; // normal gate expires on tick 12 of the final step
+            if (part.generated_note_count_for_tests() != 1
+                || voice.modulation_source(shruthi::MOD_SRC_GATE) == 0)
+            {
+                if (firstGap < 0)
+                    firstGap = frame;
+            }
+            sustained &= voice.modulation_source(shruthi::MOD_SRC_VELOCITY) == 224;
+            if (boundary < 0)
+                continue;
+            monotonic &= progress >= previous && progress <= 128;
+            if (progress > previous && progress < 128)
+            {
+                if (intermediate == 0) firstProgress = progress;
+                if (progress >= 64 && middleProgress == 0) middleProgress = progress;
+                ++intermediate;
+            }
+            previous = progress;
+            if (progress == 128 && reached < 0)
+                reached = frame;
+        }
+        std::printf("Tie hd=%d direction=%d glide=%d boundary=%d gap=%d intermediate=%d end=%d\n",
+                    renderer == Renderer::hd ? 1 : 0, direction, glide, boundary,
+                    firstGap, intermediate, reached);
+        std::printf("Pitch words: %d %d %d %d\n", start, start + direction * firstProgress,
+                    start + direction * middleProgress, start + direction * previous);
+        // 24 clocks at 120 BPM. Allow the initial clock phase, native
+        // transaction and callback alignment, well below a single tick.
+        expect(source && std::abs(boundary - rate / 2) <= 160,
+               "source established and first tie occurs at the expected boundary");
+        expect(firstGap < 0, "reduced gate stays open up to and through tie");
+        expect(sustained, "tie retains attack velocity");
+        // The slowest fixture moves one pitch word per 40-sample
+        // transaction. Allow one extra transaction for boundary alignment.
+        constexpr int window = static_cast<int>(129LL * 40 * 510 * rate / 20000000);
+        expect(monotonic && reached >= boundary && reached >= 0 && reached - boundary <= window,
+               "first tied step reaches destination monotonically within 129 transactions");
+        expect(glide == 0 ? (intermediate == 0 && reached == boundary) : intermediate > 1,
+               "only disabled portamento jumps immediately");
+    }
+}
+
 void testFreeCvMeasuredPitchAudio()
 {
-    const juce::File audioDir(
-        "D:/MontroneDSP_Studio/research/notes/SWARAXT/linear-final-verify/audio");
+    const auto audioDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("SwaraXTSequencerTests/audio");
     expect(audioDir.createDirectory().wasOk() || audioDir.isDirectory(),
            "LINEAR audio evidence directory outside Git");
 
@@ -1084,59 +1183,6 @@ void testFreeCvMeasuredPitchAudio()
         }
         expect(saw0 && saw1, "fractional pitch change between consecutive steps");
         part.Stop(false);
-    }
-
-    // Portamento transition between free-CV steps.
-    {
-        SwaraXtAudioProcessor processor;
-        processor.prepareToPlay(sampleRate, blockSize);
-        prepareSimpleSawPatch(processor);
-        setInt(processor, swaraxt::IDs::perfGlide, 40);
-        setInt(processor, swaraxt::IDs::perfLegato, 1);
-        setInt(processor, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_SEQ);
-        setInt(processor, swaraxt::IDs::seqClockMode, 0);
-        setInt(processor, swaraxt::IDs::seqTempo, 180);
-        setInt(processor, swaraxt::IDs::seqGate, 100);
-        auto snap = processor.sequenceState().snapshot();
-        snap.length = 2;
-        processor.sequenceState().store(snap);
-        processor.sequenceState().setPitchMode(1);
-        processor.sequenceState().setStep(0, 0x80 | 60, 0x70);
-        processor.sequenceState().setStep(1, 0x80 | 61, 0xf0); // tie/legato + vel
-        processor.sequenceState().setFreePitch(0, cases[0].units);
-        processor.sequenceState().setFreePitch(1, cases[2].units);
-        processor.engineForTests().applyParameters();
-        auto& part = processor.engineForTests().shruthiPart();
-        part.Start(false);
-        const auto word0 = swaraxt::FreeCvPitch::toVoicePitch(cases[0].units);
-        const auto word1 = swaraxt::FreeCvPitch::toVoicePitch(cases[2].units);
-        bool sawStart = false;
-        bool sawBetween = false;
-        bool sawEnd = false;
-        for (int tick = 0; tick < 400; ++tick)
-        {
-            part.Clock(false);
-            juce::AudioBuffer<float> buffer(2, blockSize);
-            juce::MidiBuffer midi;
-            processor.processBlock(buffer, midi);
-            const auto pitch = part.voice().pitch_value();
-            if (pitch == word0)
-                sawStart = true;
-            if (pitch > word0 && pitch < word1)
-                sawBetween = true;
-            if (pitch == word1)
-                sawEnd = true;
-            for (int ch = 0; ch < 2; ++ch)
-                for (int s = 0; s < blockSize; ++s)
-                    expect(std::isfinite(buffer.getSample(ch, s)),
-                           "portamento free-CV stays finite");
-        }
-        expect(sawStart, "portamento starts at first free-CV pitch");
-        expect(sawBetween || sawEnd, "portamento moves toward the second free-CV pitch");
-        expect(sawEnd || sawBetween, "portamento does not stick silently");
-        part.Stop(false);
-        std::printf("Portamento free-CV: start=%d between=%d end=%d\n",
-                    sawStart ? 1 : 0, sawBetween ? 1 : 0, sawEnd ? 1 : 0);
     }
 
     // Rest followed by a note.
@@ -1254,6 +1300,7 @@ int main()
     testFreeCvContinuousRandomization();
     testFreeCvReachesVoicePitch();
     testLinearGuiVerification();
+    testTiedPortamento();
     testFreeCvMeasuredPitchAudio();
     testStateAndEngineBridge();
     testFullStepSemanticsAndLfo();

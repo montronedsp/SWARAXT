@@ -131,6 +131,13 @@ class Voice {
     return filter_pitch_value_;
 #endif
   }
+  bool gate_open() const {
+#if SWARAXT_USE_AVRLIB_HD_VOICE
+    return hd_voice_.gate() != 0;
+#else
+    return gate_ != 0;
+#endif
+  }
   int16_t pitch_value() const {
 #if SWARAXT_USE_AVRLIB_HD_VOICE
     return hd_voice_.pitch_value();
@@ -168,6 +175,7 @@ class Voice {
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
   const uint8_t* debug_osc1_buffer() const { return debug_osc1_buffer_; }
 #if SWARAXT_USE_AVRLIB_HD_VOICE
+  const avrlib_hd::HdVoice& debug_voice() const { return hd_voice_; }
   const float* debug_research_osc1() const { return hd_voice_.research_osc1(); }
   const float* debug_research_osc2() const { return hd_voice_.research_osc2(); }
 #endif

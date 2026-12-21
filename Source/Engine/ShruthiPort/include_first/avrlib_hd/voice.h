@@ -452,6 +452,13 @@ class HdVoice {
   int16_t filter_pitch_value() const { return filter_pitch_value_; }
   uint16_t filter_cutoff14() const { return filter_cutoff14_; }
   uint8_t gate() const { return gate_; }
+#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
+  uint8_t debug_triggers() const { return trigger_count_; }
+  int16_t debug_pitch_target() const { return pitch_target_; }
+  uint32_t debug_phase() const {
+    return renderer_ == SynthesisRenderer::hd ? research_osc_[0].phase() : osc_[0].phase();
+  }
+#endif
   uint8_t volume() const { return volume_; }
 
  private:

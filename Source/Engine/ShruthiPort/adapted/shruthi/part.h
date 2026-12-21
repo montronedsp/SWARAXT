@@ -189,14 +189,17 @@ class Part {
   void InternalNoteOn(uint8_t note, uint8_t velocity);
   void InternalNoteOnFromInput(uint8_t note, uint8_t velocity);
   void InternalNoteOnWithPitch(uint8_t note, uint8_t velocity, uint16_t pitch,
-                               uint8_t externalNote = 0xff);
+                               uint8_t externalNote, bool tied);
   void InternalNoteOff(uint8_t note);
   void ClockArpeggiator();
   void ClockSequencer();
   int8_t sequencerTransposition();
   void setPolyChainSize();
   void clockSequencerFreeCv(uint8_t step_index);
-  void NextStep();
+  uint8_t nextStepIndex() const;
+  bool holdForSequencerTie();
+  void playSequencerNote(const SequenceStep& step, uint8_t identity,
+                         uint16_t pitch, uint8_t externalNote);
 
   uint16_t Tune(uint8_t note);
   uint16_t pitchForHeldReturn(uint8_t note);
