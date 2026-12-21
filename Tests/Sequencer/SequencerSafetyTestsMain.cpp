@@ -61,7 +61,8 @@ struct Runtime {
   shruthi::MidiDispatcher midi;
   shruthi::Storage storage;
   shruthi::Part part;
-  Runtime() {
+  explicit Runtime(avrlib_hd::SynthesisRenderer renderer = avrlib_hd::SynthesisRenderer::original)
+      : ring(renderer) {
     ring.Init();
     random.Seed(0x1234);
     part.Init(ring, random, midi, storage);
@@ -161,6 +162,160 @@ void fillTuning(swaraxt::tuning::PublishedTuning& tuning) {
     tuning.midiDegree[i] = static_cast<int16_t>(i - 60);
   }
   tuning.buildQuantizer();
+}
+// Independent clock oracle: onsets are at ticks 0 and duration. Only the
+// last step may release at ceil(duration * percent / 100) ticks after onset.
+void tiedGateTests() {
+  using Renderer = avrlib_hd::SynthesisRenderer;
+  constexpr int durations[] = {96, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2, 1};
+  swaraxt::tuning::PublishedTuning tuning;
+  fillTuning(tuning);
+  unsigned cases = 0;
+  for (auto renderer : {Renderer::original, Renderer::hd}) {
+    Runtime runtime(renderer);
+    auto& part = runtime.part;
+    auto& settings = *part.mutable_sequencer_settings();
+    settings.pattern_size = 2;
+    part.mutable_patch()->lfo[0].retrigger_mode = shruthi::LFO_MODE_SLAVE;
+    part.SetHostLfoSync(0, true, 431);
+    const auto& voice = part.voice().debug_voice();
+    for (int mode = 0; mode < 4; ++mode)
+    for (int direction : {-1, 0, 1})
+    for (int legato : {0, 1})
+    for (int glide : {0, 8, 24, 40})
+    for (int percent : {5, 10, 25, 50, 75, 99, 100})
+    for (int division = 0; division < 12; ++division) {
+      const int duration = durations[division];
+      const int release = duration + (duration * percent + 99) / 100;
+      const bool trace = mode == 0 && direction == 1 && glide == 24
+          && division == 7 && (percent == 10 || percent == 100);
+      Notes notes;
+      runtime.tap(notes);
+      settings.arp_clock_division = static_cast<uint8_t>(division);
+      part.mutable_system_settings()->legato = static_cast<uint8_t>(legato);
+      part.mutable_system_settings()->portamento = static_cast<uint8_t>(glide);
+      part.SetGatePercent(static_cast<uint8_t>(percent));
+      const int dest = 60 + direction;
+      part.SetSequenceStep(0, 0x80 | 60, 0x70);
+      part.SetSequenceStep(1, static_cast<uint8_t>(0x80 | dest), 0xb0);
+      const int32_t units[16] = {60 * 1024, dest * 1024};
+      const int16_t degrees[16] = {0, static_cast<int16_t>(direction)};
+      part.setSequencerFreeCv(mode == 1, units);
+      part.setSequencerScale(mode == 2, degrees, &tuning);
+      part.setSequencerQuantizedCv(mode == 3, units, &tuning);
+      part.Start(false);
+      const auto triggers = voice.debug_triggers();
+      for (int t = 0; t < 2 * duration; ++t) {
+        const auto phase = voice.debug_phase();
+        const auto lfo = part.lfo_phase_for_tests(0);
+        tick(part);
+        if (trace) {
+          std::printf("hd=%d legato=%d gate=%d t=%d step=%u counter=%u voice=%u owners=%u pitch=%d target=%d attacks=%u on/off=%u/%u phase=%u/%u lfo=%u/%u\n",
+                      int(renderer == Renderer::hd), legato, percent, t, unsigned(part.playback_step()),
+                      unsigned(part.gate_counter_for_tests()), unsigned(voice.gate()),
+                      unsigned(part.generated_note_count_for_tests()), int(voice.pitch_value()),
+                      int(voice.debug_pitch_target()), unsigned(uint8_t(voice.debug_triggers() - triggers)),
+                      notes.ons, notes.offs, unsigned(phase), unsigned(voice.debug_phase()),
+                      unsigned(lfo), unsigned(part.lfo_phase_for_tests(0)));
+        }
+        check(part.playback_step() == t / duration, "two-step boundary");
+        check(part.generated_note_count_for_tests() == (t < release ? 1 : 0), "tied owner lifetime");
+        check((voice.gate() != 0) == (t < release), "tied voice gate lifetime");
+        check(uint8_t(voice.debug_triggers() - triggers) == 1, "tie does not attack twice");
+        if (t == duration) {
+          check(voice.debug_pitch_target() == dest * 128, "tie sets destination");
+          check(voice.debug_phase() == phase, "tie preserves oscillator phase");
+          check(part.lfo_phase_for_tests(0) == lfo, "tie preserves LFO phase");
+        }
+        if (trace) block(part, true);
+      }
+      part.Stop(false);
+      // A repeated CV identity updates the same allocator entry. The MIDI
+      // scheduler owns replacement Offs, which are absent from this raw tap.
+      if (mode != 0 && direction == 0)
+        check(notes.ons == 2 && notes.offs == 1 && notes.last == 60
+              && !part.generated_note_count_for_tests() && !voice.gate(),
+              "same CV identity updated then released");
+      else
+        check(notes.closed(), "tie releases generated MIDI identities");
+      ++cases;
+    }
+  }
+  std::printf("Tie clock cases=%u\n", cases);
+}
+void tieBoundaries() {
+  for (int length : {1, 2, 5, 15, 16}) for (int rotation : {0, 13}) {
+    Runtime runtime;
+    auto& p = runtime.part;
+    auto& settings = *p.mutable_sequencer_settings();
+    settings.pattern_size = static_cast<uint8_t>(length);
+    settings.pattern_rotation = static_cast<uint8_t>(rotation);
+    settings.arp_clock_division = 7;
+    p.SetGatePercent(5);
+    for (int i = 0; i < 16; ++i)
+      p.SetSequenceStep(static_cast<uint8_t>((i + rotation) & 15),
+                        static_cast<uint8_t>((i < length ? 128 : 0) | (60 + i)), 0xf0);
+    p.Start(false);
+    const auto& voice = p.voice().debug_voice();
+    const auto triggers = voice.debug_triggers();
+    for (int t = 0; t < 12 * length + 2; ++t) {
+      tick(p);
+      const int logical = (t / 6) % length;
+      check(p.playback_step() == ((logical + rotation) & 15), "rotated pattern boundary");
+      check(voice.gate() && voice.pitch_value() == (60 + logical) * 128
+            && uint8_t(voice.debug_triggers() - triggers) == 1,
+            "orphan tie attacks once, then sustains across two wraps");
+    }
+    const auto next = static_cast<uint8_t>(((1 % length) + rotation) & 15);
+    p.SetSequenceStep(next, 61, 0xf0); // edited to rest, stale tie bit
+    tick(p);
+    check(!voice.gate() && !p.generated_note_count_for_tests(), "edited rest cancels hold");
+    for (int t = 3; t <= 6; ++t) tick(p);
+    check(!voice.gate() && !p.generated_note_count_for_tests(), "rest has no phantom attack");
+    p.SetSequenceStep(next, 0x80 | 61, 0xf0);
+    for (int t = 0; t < 6; ++t) tick(p);
+    check(voice.gate() && uint8_t(voice.debug_triggers() - triggers) == 2,
+          "tie after rest starts a fresh note");
+    p.Stop(false);
+    check(!voice.gate() && !p.generated_note_count_for_tests(), "stop ends unbounded tie chain");
+  }
+
+  // Interleave otherwise identical instances. A folded tie in one must
+  // not hold the ordinary gate or change the note allocator in the other.
+  {
+    Runtime a, b;
+    for (auto* p : {&a.part, &b.part}) {
+      p->mutable_sequencer_settings()->arp_clock_division = 10;
+      p->SetSequenceStep(0, 0x80 | 120, 0x70);
+      p->SetSequenceStep(1, 0x80 | 108, p == &a.part ? 0xf0 : 0x70);
+      p->Start(false);
+      p->NoteOn(0, 72, 100);
+      tick(*p);
+      tick(*p);
+    }
+    check(a.part.voice().gate_open() && !b.part.voice().gate_open(), "independent held gates");
+    tick(a.part);
+    tick(b.part);
+    check(a.part.voice().debug_voice().debug_triggers() == 1
+          && b.part.voice().debug_voice().debug_triggers() == 2,
+          "identities folded to 120 sustain only on an explicit tie");
+  }
+
+  for (int mode : {2, 3}) {
+    Runtime runtime;
+    auto& p = runtime.part;
+    p.mutable_sequencer_settings()->arp_clock_division = 10;
+    p.SetSequenceStep(1, 0x80 | 61, 0xf0);
+    p.Start(false);
+    tick(p);
+    tick(p);
+    check(p.voice().gate_open(), "pending tie holds through tick one");
+    p.setSequencerScale(mode == 2, nullptr, nullptr);
+    p.setSequencerQuantizedCv(mode == 3, nullptr, nullptr);
+    tick(p);
+    check(!p.voice().gate_open() && !p.generated_note_count_for_tests(),
+          "unavailable tuning releases at the invalid destination");
+  }
 }
 int expectedNote(int sum) {
   if (sum < 0) return sum + 12 * ((11 - sum) / 12);
@@ -307,7 +462,7 @@ int main(int argc, char** argv) {
 #endif
   const char* scenario = argc == 1 ? "transpose" : argv[1];
   if (argc > 2) return 2;
-  if (std::strcmp(scenario, "transpose") == 0) transposeTests();
+  if (std::strcmp(scenario, "transpose") == 0) { transposeTests(); tiedGateTests(); tieBoundaries(); }
   else if (std::strcmp(scenario, "groove") == 0) grooveTests();
   else if (std::strcmp(scenario, "arp-valid") == 0) arpValid(false);
   else if (std::strcmp(scenario, "arp-trace") == 0) arpValid(true);

@@ -976,6 +976,174 @@ void testDenseRealOutput()
     }
 }
 
+void testTiedHostPlayback()
+{
+    using Renderer = avrlib_hd::SynthesisRenderer;
+    for (auto renderer : {Renderer::original, Renderer::hd})
+        for (int mode = 0; mode < 4; ++mode)
+            for (int rate : {44100, 48000, 96000})
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
+        HostPlayHead host;
+        SwaraXtAudioProcessor p(renderer);
+        p.setPlayHead(&host);
+        expect(p.loadBuiltinTuning(rate == 96000 ? 1 : 0), "12/19-EDO HOST tie fixture");
+        setInt(p, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_SEQ);
+        setInt(p, swaraxt::IDs::seqClockMode, 1);
+        setInt(p, swaraxt::IDs::seqSwing, 0);
+        setInt(p, swaraxt::IDs::arpGate, 7);
+        setInt(p, swaraxt::IDs::seqGate, 10);
+        setInt(p, swaraxt::IDs::perfLegato, 0);
+        setInt(p, swaraxt::IDs::perfGlide, 8);
+        setBool(p, swaraxt::IDs::seqMidiOut, true);
+        auto pattern = p.sequenceState().snapshot();
+        pattern.length = 2;
+        pattern.rotation = 15;
+        pattern.pitchMode = static_cast<uint8_t>(mode);
+        pattern.freePitchReady = pattern.scaleReady = 1;
+        pattern.steps[15] = swaraxt::SequenceSnapshot::pack(0x80 | 60, 0x70);
+        pattern.steps[0] = swaraxt::SequenceSnapshot::pack(0x80 | (mode == 0 ? 64 : 60), 0xb0);
+        pattern.freePitch[15] = 60 * 1024;
+        pattern.freePitch[0] = 64 * 1024;
+        pattern.scaleDegree[15] = 0;
+        pattern.scaleDegree[0] = 4;
+        p.sequenceState().store(pattern);
+        p.prepareToPlay(rate, 257);
+        auto& engine = p.engineForTests();
+        const auto& part = engine.shruthiPart();
+        juce::MidiBuffer midi;
+        midi.ensureSize(swaraxt::kMidiOutputReserveBytes);
+        OpenTracker ledger;
+        int first = -1, last = -1;
+        const auto run = [&](int size) {
+            juce::AudioBuffer<float> audio(2, size);
+            audio.clear();
+            midi.clear();
+            checkedProcess(p, audio, midi);
+            host.ppq += host.bpm * size / (60.0 * rate);
+            int previous = -1;
+            for (const auto& event : notesIn(midi)) {
+                expect(event.offset >= previous && event.offset >= 0 && event.offset < size,
+                       "tie MIDI offsets ordered within callback");
+                previous = event.offset;
+                ledger.onEvent(event);
+                if (event.noteOn) {
+                    if (first < 0) first = event.note;
+                    last = event.note;
+                }
+            }
+        };
+        // At 120 BPM the boundary is at 125 ms. A live gate edit during
+        // the hold applies to the destination, releasing it on clock 9.
+        int source = -1;
+        constexpr int blocks[] = {17, 128, 257, 31};
+        bool edited = false, progressed = false;
+        for (int i = 0; engine.hostClockEventCountForTests() < 10 && i < rate / 8; ++i) {
+            run(rate == 44100 ? 32 : rate == 48000 ? 128 : blocks[i % 4]);
+            const auto clocks = engine.hostClockEventCountForTests();
+            if (clocks == 0) continue;
+            if (!edited && clocks >= 3) {
+                setInt(p, swaraxt::IDs::seqGate, 50);
+                edited = true;
+            }
+            expect(part.voice().gate_open() == (clocks <= 9), "HOST tie gate and final release tick");
+            expect(part.playback_step() == (clocks <= 6 ? 15 : 0), "HOST rotated step at tick six");
+            if (clocks == 6) source = part.voice().pitch_value();
+            if (clocks > 6 && clocks <= 9) {
+                progressed |= part.voice().pitch_value() > source;
+                expect(part.voice().modulation_source(shruthi::MOD_SRC_VELOCITY) == 224,
+                       "HOST tie retains attack velocity with performance legato off");
+            }
+        }
+        expect(edited && source > 0 && progressed && engine.hostClockEventCountForTests() == 10,
+               "HOST clock traversed both pitches and final release");
+        run(257);
+        const bool emits = mode == 0 || mode == 3;
+        expect(emits ? first >= 0 && last > first : first == -1, "HOST external note policy");
+        expect(ledger.stuck() == 0 && ledger.orphanOffs == 0, "tie releases actual emitted notes");
+
+        // Restart inside a tied step, seek forward, loop back and change
+        // timing. Each discontinuity must retire the previous MIDI owner.
+        for (double ppq : {0.25, 4.0, 0.0}) {
+            host.ppq = ppq;
+            run(257);
+            expect(part.voice().gate_open() && part.generated_note_count_for_tests() == 1,
+                   "HOST seek or loop starts a real owner, including a leading tie");
+            expect(ledger.stuck() == (emits ? 1 : 0), "one external owner after seek");
+        }
+        host.bpm = 155.0;
+        setInt(p, swaraxt::IDs::arpGate, 8);
+        run(128);
+        host.playing = false;
+        run(128);
+        expect(!part.voice().gate_open() && !part.generated_note_count_for_tests()
+               && ledger.stuck() == 0 && ledger.orphanOffs == 0, "stop after tempo/division edit");
+        host.playing = true;
+        setInt(p, swaraxt::IDs::arpGate, 7);
+        host.ppq = 0.25;
+        run(257);
+        expect(part.voice().gate_open(), "restart directly on tied pitch");
+        host.playing = false;
+        run(128);
+        expect(ledger.stuck() == 0 && ledger.orphanOffs == 0, "restart closes external notes");
+        p.setPlayHead(nullptr);
+    }
+}
+
+void testTiedCleanup()
+{
+    // One endlessly tied pitch makes a missing Off observable without
+    // another step or a transport stop masking the lost owner.
+    for (int action : {120, 123, 0, 1})
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
+        HostPlayHead host;
+        SwaraXtAudioProcessor p;
+        p.setPlayHead(&host);
+        armLegacyHeldNote(p);
+        p.sequenceState().setStep(0, 0x80 | 72, 0xf0);
+        setInt(p, swaraxt::IDs::seqClockMode, 1);
+        setInt(p, swaraxt::IDs::seqGate, 5);
+        setBool(p, swaraxt::IDs::seqMidiOut, true);
+        p.prepareToPlay(48000, 128);
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer midi;
+        midi.ensureSize(swaraxt::kMidiOutputReserveBytes);
+        OpenTracker ledger;
+        // CC123 closes the voice immediately. Its generated MIDI Off
+        // follows the next clock plus the existing native render lead.
+        int offFrame = -1;
+        for (int i = 0; i < 18; ++i) {
+            midi.clear();
+            if (i == 12) {
+                expect(ledger.stuck() == 1, "held tie has one actual MIDI owner before cleanup");
+                if (action >= 120)
+                    midi.addEvent(juce::MidiMessage::controllerEvent(1, action, 0), 0);
+                else if (action == 0)
+                    setInt(p, swaraxt::IDs::seqMode, shruthi::SEQUENCER_MODE_STEP);
+                else
+                    p.setCurrentProgram(1);
+            }
+            audio.clear();
+            checkedProcess(p, audio, midi);
+            for (const auto& event : notesIn(midi)) {
+                if (!event.noteOn) offFrame = i * 128 + event.offset;
+                ledger.onEvent(event);
+            }
+            host.ppq += 128.0 / 24000.0;
+        }
+        const auto& part = p.engineForTests().shruthiPart();
+        std::printf("Tie cleanup action=%d gate=%d generated=%d external=%d off=%d\n",
+                    action, int(part.voice().gate_open()), int(part.generated_note_count_for_tests()),
+                    ledger.stuck(), offFrame);
+        expect(offFrame >= 12 * 128 && offFrame < 18 * 128, "generated Off follows cleanup before next step");
+        expect(ledger.stuck() == 0 && ledger.orphanOffs == 0, "tie cleanup releases external owner");
+        expect(!part.voice().gate_open() && part.generated_note_count_for_tests() == 0,
+               "tie cleanup retires internal owner");
+        p.setPlayHead(nullptr);
+    }
+}
+
 void testSeekReleasesPreviousStep()
 {
     juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
@@ -1131,6 +1299,8 @@ int main(int argc, char** argv)
     testSaturatedRetriggerChannel();
     testDenseRealOutput();
     testSeekReleasesPreviousStep();
+    testTiedHostPlayback();
+    testTiedCleanup();
 #if defined(_MSC_VER) && defined(_DEBUG)
     _CrtSetAllocHook(previousHook);
     expect(midiCallbackAllocations == 0, "zero allocations during scheduler recovery callbacks");
