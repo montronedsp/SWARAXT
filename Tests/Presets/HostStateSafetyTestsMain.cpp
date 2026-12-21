@@ -308,7 +308,7 @@ void retainedProgramState(const juce::MemoryBlock& a, int order)
     expect(tree(save(p)).isEquivalentTo(tree(before)),
            "ambiguous host reassertions cannot replace a restored sound or rename its metadata");
     expect(p.getCurrentProgram() == 1 && p.currentPresetIsUser() && p.currentPresetName() == "Safety A"
-               && p.getProgramName(p.getCurrentProgram()) == "Pulse Lead",
+               && p.getProgramName(p.getCurrentProgram()) == "Follow!",
            "reported source program and custom preset identity still describe retained A");
     Processor reference;
     if (order == 0) { restore(reference, a); reference.prepareToPlay(48000, 256); }
@@ -331,25 +331,56 @@ void explicitProgramContext(const juce::MemoryBlock& a, bool locked)
                 locked, p.getCurrentProgram(), p.currentPresetIsUser(), p.currentPresetName().toRawUTF8(),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load()));
-    expect(p.getCurrentProgram() == 1 && !p.currentPresetIsUser() && p.currentPresetName() == "Pulse Lead"
-               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 3500.0f) < 0.1f
-               && p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 64.0f,
+    expect(p.getCurrentProgram() == 1 && !p.currentPresetIsUser() && p.currentPresetName() == "Follow!"
+               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 234.11048f) < 0.1f
+               && p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 18.0f,
            "reliable explicit selection applies the requested factory sound and its metadata");
     expect(p.engineForTests().tuningBytesForState() == tuning, "factory selection preserves established independent tuning semantics");
     swaraxt::SequenceState defaults;
     expect(p.sequenceState().toValueTree().isEquivalentTo(locked ? sequence : defaults.toValueTree()),
            "factory selection preserves locked sequence or resets the complete unlocked sequence");
-    p.setCurrentProgram(2);
+    p.setCurrentProgram(39);
     std::printf("Released guard program=%d cutoff=%.9g\n", p.getCurrentProgram(),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()));
-    expect(p.getCurrentProgram() == 2 && p.currentPresetName() == "Wavetable Tone"
-               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 5000.0f) < 0.1f,
+    expect(p.getCurrentProgram() == 39 && p.currentPresetName() == "lazrBird"
+               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 20000.0f) < 0.1f,
            "host program selection operates normally after explicit replacement clears the session guard");
     const auto after = save(p);
     unchanged(p, after);
     Processor reference; reference.prepareToPlay(48000, 256); restore(reference, after);
     expect(sameAudio(render(p), render(reference)), "explicit factory selection and fresh reopen render the same exact audio");
 }
+void legacyFactoryIdentity()
+{
+    Processor source;
+    source.setCurrentProgram(39);
+    set(source, swaraxt::IDs::filterCutoff, 5000.0f);
+    const auto edited = save(source);
+    auto old = tree(edited);
+    old.setProperty("currentProgram", 50, nullptr); // Last imported program before reindexing.
+    Processor restored;
+    restore(restored, binary(old));
+    expect(restored.getCurrentProgram() == 39 && !restored.currentPresetIsUser()
+           && restored.currentPresetName() == "lazrBird"
+           && tree(save(restored)).isEquivalentTo(tree(edited)),
+           "legacy factory name maps to the new index without loading over edits");
+
+    old.setProperty("currentProgram", 0, nullptr);
+    old.setProperty("presetName", "Saw Bass", nullptr);
+    restore(restored, binary(old));
+    restored.setCurrentProgram(0);
+    // Compare the entire serialized sound, including the APVTS representation
+    // of the edit, rather than assuming exact decimal-to-normalized conversion.
+    old.setProperty("presetKind", "user", nullptr);
+    expect(restored.currentPresetIsUser() && restored.currentPresetName() == "Saw Bass"
+           && tree(save(restored)).isEquivalentTo(tree(binary(old))),
+           "removed factory name and edited controls survive host reassertion");
+    Processor fresh;
+    const auto named = save(restored);
+    restore(fresh, named);
+    expect(tree(save(fresh)).isEquivalentTo(tree(named)), "retired factory session reopens exactly");
+}
+
 void invalidProgramAndUndo(const juce::MemoryBlock& a, const juce::MemoryBlock& b)
 {
     Processor fresh; fresh.prepareToPlay(48000, 256);
@@ -358,7 +389,7 @@ void invalidProgramAndUndo(const juce::MemoryBlock& a, const juce::MemoryBlock& 
                 static_cast<double>(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()),
                 static_cast<int>(fresh.restoreNotification().result));
     expect(fresh.getCurrentProgram() == 1
-               && std::abs(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 3500.0f) < 0.1f
+               && std::abs(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 234.11048f) < 0.1f
                && fresh.restoreNotification().result == Result::invalid,
            "invalid initial restore leaves ordinary program operation available and its failure observable");
     Processor p; p.prepareToPlay(48000, 256); restore(p, a);
@@ -511,6 +542,7 @@ int main(int argc, char** argv)
     retainedProgramState(a, 2);
     explicitProgramContext(a, false);
     explicitProgramContext(a, true);
+    legacyFactoryIdentity();
     invalidProgramAndUndo(a, b);
     std::printf("Host state safety tests: %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;

@@ -220,7 +220,8 @@ void testRenderEquivalence(SwaraXtAudioProcessor& proc)
 
 void testFactoryPresetDeterminism()
 {
-    for (int target = 0; target < 11; ++target)
+    const int count = SwaraXtAudioProcessor().getNumPrograms();
+    for (int target = 0; target < count; ++target)
     {
         SwaraXtAudioProcessor direct;
         direct.setCurrentProgram(target);
@@ -228,7 +229,7 @@ void testFactoryPresetDeterminism()
         direct.getStateInformation(directState);
 
         SwaraXtAudioProcessor traversed;
-        traversed.setCurrentProgram((target + 5) % 11);
+        traversed.setCurrentProgram((target + 5) % count);
         traversed.setCurrentProgram(target);
         juce::MemoryBlock traversedState;
         traversed.getStateInformation(traversedState);

@@ -1,5 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 #include "Plugin/PluginProcessor.h"
 #include "../RateConversion/RateConversionExpectations.h"
 #include "Plugin/PluginEditor.h"
@@ -60,6 +61,7 @@ void set(SwaraXtAudioProcessor& p, const char* id, float v) {
     if (parameter) parameter->setValueNotifyingHost(parameter->convertTo0to1(v));
 }
 void neutral(SwaraXtAudioProcessor& p, bool noise = false, float res = .2f, int fx = 0) {
+    swaraxt::test::setReferenceStimulus(p);
     set(p, IDs::osc1Shape, 1); set(p, IDs::osc1Param, 0); set(p, IDs::osc1Range, 0);
     set(p, IDs::osc2Shape, 0); set(p, IDs::mixBalance, 0); set(p, IDs::mixSub, 0);
     set(p, IDs::mixNoise, noise ? 127.f : 0.f); set(p, IDs::filterCutoff, 10000);
@@ -314,9 +316,11 @@ uint64_t q20Hash(const std::vector<float>& signal) {
 }
 
 Trace renderSection2Reference(const Sel& selection,int fx) {
-    // Exact Section 2 reference stimulus: factory 0, no transport or neutral
+    // Exact Section 2 reference stimulus: 1.4.2 factory 0, no transport or neutral
     // patch substitution, 48 kHz/256, note48 at block0 and note60 at block40.
-    auto p=std::make_unique<SwaraXtAudioProcessor>(); select(*p,selection);
+    auto p=std::make_unique<SwaraXtAudioProcessor>();
+    swaraxt::test::setReferenceStimulus(*p);
+    select(*p,selection);
     if(fx!=0) set(*p,IDs::dspFxProgram,static_cast<float>(fx));
     p->prepareToPlay(48000,256);
     const LatencyProbeScope realCore(false);

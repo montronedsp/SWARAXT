@@ -1,7 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Plugin/PluginEditor.h"
 #include "Plugin/SequenceParameters.h"
-#include "Plugin/ApvtsFactoryPresets.h"
 #include "Ui/SwaraXtBoardPanel.h"
 #include "Ui/SwaraXtText.h"
 #include "Ui/SwaraXtLookAndFeel.h"
@@ -57,7 +56,7 @@ void lockChecks(const juce::File& output) {
     };
     p.setRandomNoteRange({ -24, 0 });
     for (int program : {1, swaraxt::kShruthiFactoryPresetStart,
-                         swaraxt::kShruthiFactoryPresetStart + 28, swaraxt::kUserFactoryPresetStart}) {
+                         swaraxt::kShruthiFactoryPresetStart + 28, p.getNumPrograms() - 1}) {
         set(p, swaraxt::IDs::osc1Param, 113);
         p.setCurrentProgram(program); preserved();
         check(get(p, swaraxt::IDs::osc1Param) != 113, "unrelated timbre changes while locked");
@@ -84,7 +83,7 @@ void lockChecks(const juce::File& output) {
         check(!p.sequenceLocked(), "old host session defaults lock off");
         check(p.randomNoteRange().lower == -12 && p.randomNoteRange().upper == 12, "old session defaults symmetric range");
     }
-    std::puts("Lock: native/imported/APVTS factory, user, GUI load, host state and engine publication checked");
+    std::puts("Lock: Shruthi factory, user, GUI load, host state and engine publication checked");
 }
 juce::Slider* rangeControl(juce::Component& c) {
     if (auto* slider = dynamic_cast<juce::Slider*>(&c); slider && slider->getSliderStyle() == juce::Slider::TwoValueHorizontal) return slider;

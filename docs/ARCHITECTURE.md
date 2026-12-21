@@ -178,8 +178,7 @@ Filter 2 mode, routing, Filter 2 control mode, cutoff and resonance. A present
 record must specify all seven validated fields. A duplicate or malformed record
 rejects the restore. A missing record selects Classic with the canonical latent
 Dual settings. Historical sessions never serialized manual filter selection.
-Current factory programs use the same canonical filter selection across the 11
-native programs, 40 imported Shruthi patches and six authored APVTS records.
+All 40 imported Shruthi factory patches use the same canonical filter selection.
 
 Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
 preset identity and embedded tuning data. Musical presets preserve the

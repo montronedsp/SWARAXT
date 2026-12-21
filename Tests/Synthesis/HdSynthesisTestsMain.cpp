@@ -501,7 +501,7 @@ void emit(const fs::path& directory, const std::string& name, const Render& r)
 void testStartupAudio()
 {
     auto original = std::make_unique<SwaraXtAudioProcessor>();
-    check(original->getCurrentProgram() == 0, "Original still starts on Saw Bass");
+    check(original->getCurrentProgram() == 0, "Original starts on Flo bass");
 
     const std::unique_ptr<juce::AudioProcessor> instance(createPluginFilter());
     auto* hd = static_cast<SwaraXtAudioProcessor*>(instance.get());
@@ -521,7 +521,7 @@ void testStartupAudio()
     }
     std::printf("Fresh HD instance: factory program %d, MIDI 60 peak %.9f\n",
                 hd->getCurrentProgram(), static_cast<double>(peak));
-    check(hd->getCurrentProgram() == 0, "HD starts on Saw Bass with its sub oscillator");
+    check(hd->getCurrentProgram() == 0, "HD starts on Flo bass");
     check(peak > 0.005f, "a fresh HD instance renders audible audio without editing its patch");
 }
 
@@ -548,17 +548,13 @@ void testRendererState()
               "factory presets load in both renderers");
         check(selected(*hd) == 1.0f && selected(*original) == 0.0f,
               "factory browsing retains the renderer per instance");
-        if (i == 10)
-            check(noise(*hd) == 2.0f && noise(*original) == 0.0f,
-                  "explicit Self-Osc Filter load sets the visible Noise value");
-        else
-            check(noise(*hd) == noise(*original), "other factory presets share Noise values");
+        check(noise(*hd) == noise(*original), "factory presets share authored Noise values");
     }
 
-    check(loadFactory(*hd, 10), "explicitly reload Self-Osc Filter in HD");
+    set(*hd, ids::mixNoise, 2);
+    set(*original, ids::mixNoise, 0);
     set(*hd, ids::synthesisHd, 0);
     check(noise(*hd) == 2.0f, "switching to Original does not change Noise");
-    check(loadFactory(*original, 10), "explicitly reload Self-Osc Filter in Original");
     set(*original, ids::synthesisHd, 1);
     check(noise(*original) == 0.0f, "switching to HD does not inject Noise");
 
@@ -836,7 +832,7 @@ int captureFactory(const fs::path& directory)
     summary << "name,program,osc_note,renderer,host_peak,board_input_rms\n";
     for (const int note : { 36, 60 })
     {
-        for (int program = 0; program < 57; ++program)
+        for (int program = 0; program < static_cast<int>(swaraxt::kShruthiFactoryPresetCount); ++program)
         {
             for (const auto renderer : { Renderer::original, Renderer::hd })
             {

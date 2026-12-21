@@ -1,6 +1,7 @@
 // Copyright 2026 MontroneDSP.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <JuceHeader.h>
+#include "../Support/ReferenceStimulus.h"
 // SWARAXT_DUAL_HEADLESS_INCLUDE_BEGIN
 #if defined(SWARAXT_DUAL_SVF_HEADLESS)
 #include "Plugin/PluginProcessor.h"
@@ -195,6 +196,7 @@ void parameter(SwaraXtAudioProcessor& p, const char* id, float value)
 Render render(Control control, int cut, int res, int route, int m1, int m2, bool fx = false)
 {
     SwaraXtAudioProcessor p;
+    swaraxt::test::setReferenceStimulus(p);
     p.setExperimentalSvfEnabled(true);
     p.setExperimentalSvfControl2(control);
     p.setExperimentalSvfCutoff2(cut);

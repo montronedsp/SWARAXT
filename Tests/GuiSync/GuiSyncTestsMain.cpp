@@ -339,9 +339,9 @@ void testUserPresets()
     expect(! processor.saveUserPreset("Focused Bass", false, error), "duplicate requires overwrite");
     expect(processor.saveUserPreset("Focused Bass", true, error), "explicit overwrite succeeds");
     expect(! processor.saveUserPreset("../escape", false, error), "path traversal is rejected");
-    expect(processor.saveUserPreset("Saw Bass", false, error),
+    expect(processor.saveUserPreset("Flo bass", false, error),
            "a factory-named save creates a separate user preset");
-    expect(root.getChildFile("Saw Bass.swaraxtpreset").existsAsFile(),
+    expect(root.getChildFile("Flo bass.swaraxtpreset").existsAsFile(),
            "factory presets are never overwritten in place");
 
     auto entries = processor.getPresetEntries();

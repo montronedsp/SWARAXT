@@ -272,17 +272,17 @@ int main(int argc, char** argv)
         Timed{0, juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(80))}
     }, [](SwaraXtAudioProcessor&) {});
     capture.run("sequencer-step", 48000.0, 128, 64, held, [](SwaraXtAudioProcessor& processor) {
-        processor.setCurrentProgram(11);
+        processor.setCurrentProgram(0);
         setParam(processor, swaraxt::IDs::seqMode, static_cast<float>(shruthi::SEQUENCER_MODE_STEP));
         setParam(processor, swaraxt::IDs::seqTempo, 140.0f);
     });
     capture.run("sequencer-seq", 48000.0, 128, 64, held, [](SwaraXtAudioProcessor& processor) {
-        processor.setCurrentProgram(11);
+        processor.setCurrentProgram(0);
         setParam(processor, swaraxt::IDs::seqMode, static_cast<float>(shruthi::SEQUENCER_MODE_SEQ));
         setParam(processor, swaraxt::IDs::seqTempo, 140.0f);
     });
     const int programs = SwaraXtAudioProcessor{}.getNumPrograms();
-    if (programs != 57)
+    if (programs != 40)
         fail("factory program count");
     for (int program = 0; program < programs; ++program)
     {

@@ -100,7 +100,7 @@ pitch range apply; imports are validated before the active tuning changes.
 
 - Sixteen DSP-board effects plus **Off**, including distortion, crush, comb,
   ring modulation, delay and feedback variants, looper and pitch processing.
-- **57 factory programs**, including 40 Shruthi patches, and user-preset save/load.
+- **40 original Shruthi factory programs** and user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
   manufacturer marks. Distribution packages include skin examples and decorations
   for direct loading in the synthesizer. The separate **Skin Editor** remains

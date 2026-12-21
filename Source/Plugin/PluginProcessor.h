@@ -14,7 +14,6 @@
 #include "Engine/SequenceState.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Plugin/ShruthiFactoryPresetData.h"
-#include "Plugin/ApvtsFactoryPresetData.h"
 class SwaraXtAudioProcessor : public juce::AudioProcessor,
                               private juce::AudioProcessorValueTreeState::Listener {
  public:
@@ -48,8 +47,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
 
     int getNumPrograms() override
     {
-        return swaraxt::kUserFactoryPresetStart
-            + static_cast<int>(swaraxt::kUserFactoryPresetCount);
+        return static_cast<int>(swaraxt::kShruthiFactoryPresetCount);
     }
     int getCurrentProgram() override;
     void setCurrentProgram(int index) override;

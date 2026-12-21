@@ -16,7 +16,7 @@ note, and change one control at a time.
 
 1. Open **SWARA XT** in a VST3 host, or launch the Standalone app.
 2. Choose a factory preset from the selector at the top (the arrows step through
-   the list). **Saw Bass** is a reliable first stop.
+   the list). **Flo bass** is a reliable first stop.
 3. Send MIDI notes to the track, and make sure that track is routed to an
    audible output.
 4. In **OSC 1**, try another **MODEL**. Raise or lower **PITCH**.
@@ -214,7 +214,7 @@ your hands).
 
 ### Try this: generate a sequence in 60 seconds
 
-1. Load **Saw Bass** or **1996 Sub Bass**.
+1. Load **Flo bass**.
 2. Open **SEQ/ARP**.
 3. Set **MODE** to **Sequence**.
 4. Set **LENGTH** to 16 (or 8 for a tighter loop).
@@ -233,11 +233,7 @@ your hands).
 
 The selector lists factory programs, then any user presets you have saved.
 
-Factory material includes:
-
-- SWARA-designed starting points (including **Saw Bass** and related inits)
-- a bank derived from the official Shruthi factory patches
-- additional SWARA factory sounds such as **1996 Sub Bass** and **Ibiza Bass**
+The factory bank contains the 40 original Shruthi patches, starting with **Flo bass**.
 
 **SAVE** writes a **user preset**: the complete instrument, including the
 current sequence. You will be asked for a name. User files live beside the
@@ -301,7 +297,7 @@ CPU/quality trade-off, and **MIDI Channel**):
 
 - The host track must receive MIDI and feed an output.
 - Right-click → **MIDI Channel**: **Omni** hears all channels.
-- Try **Saw Bass** and play a mid-range note.
+- Try **Flo bass** and play a mid-range note.
 - If **MODE** is **Sequence** or **Arp**, hold notes (or start the host
   transport when **CLOCK** is **Host sync**).
 
