@@ -62,16 +62,56 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         expect(hasPositiveArea(editor.lfoRateKnobForTests(bank)), named(rate));
         expect(hasPositiveArea(editor.lfoAttackKnobForTests(bank)), named(attack));
     }
+    // The bottom controls and both pairs of displays share a baseline in the two side columns.
+    const auto traceRow = [&](juce::Component& knob, bool lfo)
+    {
+        juce::Rectangle<int> row;
+        int count = 0;
+        for (auto* child : knob.getParentComponent()->getChildren())
+        {
+            if (lfo ? dynamic_cast<swaraxt::ui::LfoTrace*>(child) == nullptr
+                    : dynamic_cast<swaraxt::ui::EnvelopeTrace*>(child) == nullptr)
+                continue;
+            const auto bounds = child->getBounds();
+            expect(!bounds.isEmpty() && bounds.getY() >= knob.getBottom() + 8,
+                   named("display clears the lower value boxes"));
+            expect(row.isEmpty() || (row.getY() == bounds.getY() && row.getHeight() == bounds.getHeight()
+                                     && !row.intersects(bounds)), named("paired displays fit side by side"));
+            row = row.getUnion(bounds);
+            ++count;
+        }
+        expect(count == 2, named("both modulation displays present"));
+        return editor.getLocalArea(knob.getParentComponent(), row);
+    };
+    const auto lfoRow = traceRow(editor.lfoRateKnobForTests(1), true);
+    const auto envRow = traceRow(editor.envelopeKnobForTests(7), false);
+    expect(lfoRow.getY() == envRow.getY() && lfoRow.getBottom() == envRow.getBottom(),
+           named("LFO and ADSR traces align"));
+    for (int bank = 0; bank < 2; ++bank)
+    {
+        const auto& wave = editor.lfoWaveComboForTests(bank);
+        const auto& timing = editor.lfoSyncComboForTests(bank);
+        expect(wave.getY() >= swaraxt::ui::Layout::selectorLabelHeight + 2
+               && wave.getParentComponent()->getBottom() < timing.getParentComponent()->getY()
+               && timing.getParentComponent()->getBottom() == editor.lfoRateKnobForTests(bank).getBottom(),
+               named("LFO waveform, timing and value boxes have distinct rows"));
+    }
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
     auto& panel = editor.mainPanelForTests();
-    const auto& model = panel.filterModelForTests();
+    auto& model = panel.filterModelForTests();
     auto& quality = panel.filterQualityForTests();
     const auto& qualifier = panel.filterQualityLabelForTests();
-    const auto& details = panel.dualSvfViewButtonForTests();
+    auto& details = panel.dualSvfViewButtonForTests();
     auto& engine = panel.synthesisForTests();
     const auto* global = engine.getParentComponent();
-    expect(hasPositiveArea(model) && !model.getBounds().intersects(details.getBounds()),
-           named("filter model and details fit the header"));
+    const auto& keyTrack = panel.filterKeyTrackForTests();
+    const auto* filterBody = keyTrack.getParentComponent();
+    expect(filterBody != nullptr && model.getParentComponent() == filterBody
+           && details.getParentComponent() == filterBody && hasPositiveArea(model) && hasPositiveArea(details)
+           && filterBody->getLocalBounds().contains(model.getBounds().getUnion(details.getBounds()))
+           && model.getRight() < details.getX() && model.getY() == details.getY()
+           && model.getBottom() == details.getBottom() && model.getBottom() < keyTrack.getY(),
+           named("filter model and setup share a row below the title and above the knobs"));
     expect(hasPositiveArea(quality) && hasPositiveArea(engine) && global != nullptr
            && global == quality.getParentComponent()
            && global->getLocalBounds().contains(engine.getBounds())
@@ -85,6 +125,8 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
         return juce::GlyphArrangement::getStringWidthInt(font, text) <= button.getWidth() - 6;
     };
+    for (auto* button : { &model.option(0), &model.option(1), &details })
+        expect(fits(*button, button->getButtonText()), named("filter controls fit their labels"));
     auto& voice = panel.voiceForTests();
     auto& tuning = panel.inputTuningForTests();
     const auto voiceArea = global->getLocalArea(&voice, voice.getLocalBounds());

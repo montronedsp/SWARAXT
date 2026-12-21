@@ -123,10 +123,27 @@ void selectionMatrix()
     auto& main = editor.mainPanelForTests();
     auto& panel = main.dualSvfPanelForTests();
     expect(! processor.experimentalSvfSelection().enabled, "fresh processor uses Classic");
-    expect(main.filterModelForTests().getSelectedId() == 1, "fresh visible selector uses Classic");
+    expect(main.filterModelForTests().selectedIndex() == 0, "fresh visible selector uses Classic");
     click(main.dualSvfViewButtonForTests());
-    expect(panel.isVisible(), "visible detail affordance opens panel");
+    expect(panel.isVisible() && !processor.experimentalSvfSelection().enabled,
+           "opening SVF setup leaves Classic selected");
     expect(! panel.routingForTests().isEnabled(), "Classic subordinates Dual controls");
+    const auto titleFits = [&panel] {
+        for (auto* child : panel.getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child))
+                if (label->getText() == panel.requestedTextForTests())
+                    return juce::GlyphArrangement::getStringWidthInt(
+                        label->getLookAndFeel().getLabelFont(*label), label->getText()) <= label->getWidth();
+        return false;
+    };
+    expect(titleFits(), "Classic guidance fits beside Close");
+    click(main.dualSvfViewButtonForTests());
+    expect(!panel.isVisible() && !processor.experimentalSvfSelection().enabled,
+           "setup toggle closes without switching models");
+    click(main.filterModelForTests().option(1));
+    expect(titleFits() && !panel.isVisible() && processor.experimentalSvfSelection().enabled,
+           "selecting Dual updates the title without opening the panel");
+    click(main.dualSvfViewButtonForTests());
     const char* ids[] = { swaraxt::IDs::filterCutoff, swaraxt::IDs::filterResonance,
         swaraxt::IDs::filterEnvDepth, swaraxt::IDs::filterKeyTracking, swaraxt::IDs::filterLfoDepth };
     std::array<float, 5> common {};
@@ -139,7 +156,7 @@ void selectionMatrix()
             for (int m1 = 0; m1 < 3; ++m1)
                 for (int m2 = 0; m2 < 3; ++m2)
                     {
-                        main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+                        click(main.filterModelForTests().option(1));
                         expected.enabled = true;
                         expect(equal(expected, processor.experimentalSvfSelection()), "enable preserves other fields");
                         click(panel.routingForTests().buttonForTests(route));
@@ -151,12 +168,13 @@ void selectionMatrix()
                         click(panel.mode2ForTests().buttonForTests(m2));
                         expected.mode2 = static_cast<ShruthiSvf2pMode>(m2);
                         expect(equal(expected, processor.experimentalSvfSelection()), "mode2 changes one field");
-                        main.filterModelForTests().setSelectedId(enabled + 1, juce::sendNotificationSync);
+                        click(main.filterModelForTests().option(enabled));
                         expected.enabled = enabled != 0;
                         const auto requested = processor.experimentalSvfSelection();
                         expect(equal(expected, requested), "complete requested configuration");
                         expect(equal(Selection::unpack(Selection::pack(requested)), requested), "pack/unpack roundtrip");
-                        expect(panel.routingForTests().selectedIndex() == route
+                        expect(main.filterModelForTests().selectedIndex() == enabled
+                            && panel.routingForTests().selectedIndex() == route
                             && panel.mode1ForTests().selectedIndex() == m1
                             && panel.mode2ForTests().selectedIndex() == m2,
                             "actual GUI selected states match coherent request");
@@ -208,14 +226,14 @@ void selectionMatrix()
     // one 300 ms dispatch interval can miss a delayed tick under instrumentation.
     const auto started = std::chrono::steady_clock::now();
     const bool synchronized = pumpUntil([&] {
-        return main.filterModelForTests().getSelectedId() == 2
+        return main.filterModelForTests().selectedIndex() == 1
             && panel.routingForTests().selectedIndex() == 1;
     }, 5000);
     std::printf("External editor timer: synchronized=%d elapsed_ms=%lld model=%d route=%d\n",
                 static_cast<int>(synchronized),
                 static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
                     std::chrono::steady_clock::now() - started).count()),
-                main.filterModelForTests().getSelectedId(), panel.routingForTests().selectedIndex());
+                main.filterModelForTests().selectedIndex(), panel.routingForTests().selectedIndex());
     expect(synchronized, "existing editor timer reflects external processor request");
     std::printf("Selection matrix: %d configurations, real controls + processBlock\n", count);
 }
@@ -228,7 +246,7 @@ void calibrationAndPersistence()
     processor.getStateInformation(classicState);
     SwaraXtAudioProcessorEditor editor(processor);
     auto& main = editor.mainPanelForTests();
-    main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+    click(main.filterModelForTests().option(1));
     main.setDualSvfView(true);
     auto& panel = main.dualSvfPanelForTests();
     click(panel.routingForTests().buttonForTests(1));
@@ -260,10 +278,10 @@ void calibrationAndPersistence()
     processor.setStateInformation(classicState.getData(), static_cast<int>(classicState.getSize()));
     expect(equal({}, processor.experimentalSvfSelection()), "Classic host state replaces the previously requested Dual model");
     editor.refreshExperimentalSvfForTests();
-    expect(main.filterModelForTests().getSelectedId() == 1, "Classic restore refreshes the open editor");
+    expect(main.filterModelForTests().selectedIndex() == 0, "Classic restore refreshes the open editor");
     processor.setStateInformation(dualState.getData(), static_cast<int>(dualState.getSize()));
     editor.refreshExperimentalSvfForTests();
-    expect(main.filterModelForTests().getSelectedId() == 2, "Dual restore refreshes the open editor");
+    expect(main.filterModelForTests().selectedIndex() == 1, "Dual restore refreshes the open editor");
     expect(equal(beforeRestore, processor.experimentalSvfSelection()), "editor sync leaves the restored cohort intact");
     juce::String error;
     expect(processor.loadPresetEntry(processor.getPresetEntries().front(), error)
@@ -420,7 +438,7 @@ void concurrentProcessing()
     processor.prepareToPlay(48000.0, 256);
     SwaraXtAudioProcessorEditor editor(processor);
     auto& main = editor.mainPanelForTests();
-    main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+    click(main.filterModelForTests().option(1));
     main.setDualSvfView(true);
     std::atomic<int> bad { 0 }, blocks { 0 };
     std::atomic<bool> start { false };
@@ -461,11 +479,11 @@ void concurrentProcessing()
     for (int i = 0; i < 90; ++i)
     {
         auto& panel = main.dualSvfPanelForTests();
-        main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+        click(main.filterModelForTests().option(1));
         click(panel.routingForTests().buttonForTests(i % 3));
         click(panel.mode1ForTests().buttonForTests(i % 3));
         click(panel.mode2ForTests().buttonForTests(i % 3));
-        main.filterModelForTests().setSelectedId((i % 2) + 1, juce::sendNotificationSync);
+        click(main.filterModelForTests().option(i % 2));
         if (i % 10 == 0)
         {
             main.setDualSvfView(false);
@@ -545,7 +563,7 @@ void allocationAudit()
     SwaraXtAudioProcessorEditor editor(processor);
     auto& main = editor.mainPanelForTests();
     main.setDualSvfView(true);
-    main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+    click(main.filterModelForTests().option(1));
     const int latency = processor.getLatencySamples();
     auto* resonance = processor.getApvts().getParameter(swaraxt::IDs::filterResonance);
     resonance->setValueNotifyingHost(1.0f);
@@ -657,7 +675,7 @@ void layoutAndLifetime()
         auto& main = editor->mainPanelForTests();
         click(main.dualSvfViewButtonForTests());
         click(main.dualSvfPanelForTests().routingForTests().buttonForTests(cycle % 3));
-        expect(main.filterModelForTests().getSelectedId() == 2, "editor reopening reflects processor selection");
+        expect(main.filterModelForTests().selectedIndex() == 1, "editor reopening reflects processor selection");
         pending = editor->contextMenuCallbackForTests();
         main.dualSvfPanelForTests().mode1ForTests().buttonForTests(0).triggerClick();
         if (cycle <= 4)
@@ -771,11 +789,11 @@ void layoutAndLifetime()
         auto output = screenshots.getChildFile(name).createOutputStream();
         expect(output != nullptr && juce::PNGImageFormat().writeImageToStream(image, *output), "requested-state editor snapshot");
     };
-    main.filterModelForTests().setSelectedId(1, juce::sendNotificationSync);
+    click(main.filterModelForTests().option(0));
     saveStateImage("classic-detail.png");
     main.setDualSvfView(false);
     saveStateImage("classic-main.png");
-    main.filterModelForTests().setSelectedId(2, juce::sendNotificationSync);
+    click(main.filterModelForTests().option(1));
     main.setDualSvfView(true);
     click(main.dualSvfPanelForTests().routingForTests().buttonForTests(0));
     saveStateImage("section1-v03.png");

@@ -18,7 +18,7 @@ private:
     std::function<void()> action_;
 };
 
-const juce::Rectangle<float> companyWordmarkBounds { 489.5f, 24.0f, 134.0f, 21.0f };
+const juce::Rectangle<float> companyWordmarkBounds { 490.0f, 16.0f, 132.0f, 26.0f };
 const juce::Rectangle<float> presetFrameBounds { 391.0f, 58.0f, 330.0f, 37.0f };
 
 constexpr int presetSelectorX = 426;

@@ -71,6 +71,7 @@ void SwaraXtSelector::resized()
 {
     auto area = getLocalBounds();
     label_.setBounds(area.removeFromTop(Layout::selectorLabelHeight));
+    area.removeFromTop(juce::jlimit(0, 2, area.getHeight() - Layout::selectorHeight));
     combo_.setBounds(area.removeFromTop(Layout::selectorHeight));
     if (area.getHeight() >= Layout::selectorDescriptionHeight)
         description_.setBounds(area.removeFromTop(Layout::selectorDescriptionHeight));
