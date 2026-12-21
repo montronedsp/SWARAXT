@@ -11,7 +11,7 @@
 static uint8_t fine_select,fine_slots[2],fine_request,fine_live;
 #endif
 #ifdef SWARA_F12_MODES
-// One session preference, no storage or patch format change. Publish the
+// One delay setting across the regular programs. Publish the
 // request in the same slot as the program. Never switch a live read head.
 static uint8_t delay_legacy,delay_slots[2],delay_request;
 #endif

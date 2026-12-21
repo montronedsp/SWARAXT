@@ -1,6 +1,9 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include "library.h"
+#ifdef SWARA_F12_RC
+#include "preferences.h"
+#endif
 static uint8_t kind,destination[2],letter,overwrite;
 static Label draft;
 #ifdef SWARA_F12
@@ -198,6 +201,9 @@ static void song_confirm(void){
 #ifdef SWARA_F12_MODES
     if(p==FX && !space_page && delay_program(pair.motion.fx.program)){
         delay_legacy^=1;
+#ifdef SWARA_F12_RC
+        sound_dirty=1;last_change=fm1_ms;
+#endif
         return;
     }
 #endif
@@ -388,7 +394,12 @@ static void song_edit(int p,int select,const int *d){
             pattern.division=vary(pattern.division,d[3],11);
         }else if(p==CLOCK){
             if(d[0] && clk_ext())status=6;
-            else cfg.tempo=limit(cfg.tempo+d[0],40,240);
+            else if(d[0]){
+                cfg.tempo=limit(cfg.tempo+d[0],40,240);
+#ifdef SWARA_F12_RC
+                preferred_tempo=cfg.tempo;
+#endif
+            }
             pattern.length=limit(pattern.length+d[1],1,16);
             pattern.division=vary(pattern.division,d[2],11);
             pattern.swing=vary(pattern.swing,d[3],127);
@@ -455,6 +466,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     unsigned reason=p==SAVE?save_reason():SAVE_READY;
     key|=(reason<<19);
 #endif
+#ifdef SWARA_F12_RC
+    key|=dirty<<24 | (unsigned)setup_failed<<25;
+#endif
     if(!force && old==key && revision==panel_revision){
         if(pattern_page(p) && next!=head && fm1_ms-last>=50){
             head=next;last=fm1_ms;draw_steps(head);
@@ -476,6 +490,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     cv_begin(240,30,AMBER);
     cv_text(6,7,&FONT_S,pages[p],INK);
     if(pattern_page(p)?pattern_dirty:kind==2?dirty:kind?pattern_dirty:sound_dirty)cv_text(95,7,&FONT_S,"*",INK);
+#ifdef SWARA_F12_RC
+    if(dirty)cv_text(83,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
+#endif
     center(110,7,60,&FONT_S,ext?"EXT":bpm,INK);
     center(174,7,66,&FONT_S,run?"PLAY":"STOP",INK);cv_blit(0,0);
     cv_begin(240,40,INK);

@@ -70,6 +70,10 @@ int main(void){
     play(56,100);mode(1);assert(!filter_patch.on);render();
     clear_all();render();silent();
     mode(1);render();assert(classic_running && !filter_trip);
+#ifdef SWARA_F12_RC
+    assert(dirty); // An explicit switch to Classic is a GLOBAL edit.
+    dirty=0;
+#endif
     assert(!board.excited && !first_note);
     // Poison the queued bytes between callbacks. Even non-neutral data
     // must not cross the physical note-admission boundary.

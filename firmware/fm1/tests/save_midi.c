@@ -129,7 +129,12 @@ static void storage(void){
     assert(bank.fx[0].program==8 && bank.fx[0].on && bank.fx[0].x==47 && bank.fx[0].y==35);
 #endif
     page_to(LOAD);kind=0;browse[0]=SOUND_ROM;press(BTN_SEL);
+#ifdef SWARA_F12_RC
+    assert(space.on && filter_patch.on && pair.motion.fx.on);
+    space.on=0;
+#else
     assert(!space.on && filter_patch.on && pair.motion.fx.on);
+#endif
 #ifdef SWARA_F12_LIVE
     block();block();
     assert(TEST_FINE_ACTIVE && fx.unit.program==FX_DUB && !cloud_busy);
@@ -139,7 +144,11 @@ static void storage(void){
     pair.motion.fx.on=0;clear_all();block();page_to(STEPS);press(BTN_SAVE);
     block();press(BTN_SEL);assert(status==1 && generation()==3);
     page_to(GLOBAL);press(BTN_SAVE);block();assert(kind==2);
+#ifdef SWARA_F12_RC
+    press(BTN_SEL);assert(status==1 && prefs_log.generation && generation()==3);
+#else
     press(BTN_SEL);assert(status==1 && host_set[0] && generation()==3);
+#endif
     puts("PASS Classic SAVE acknowledgment, cancel, overwrite, pending input, pedal, clock, held loop, wet trip, explicit tail stop, FX settings, sound/sequence/setup readback in RAM");
 }
 static void save_factory(void){
@@ -290,6 +299,9 @@ static void timing(void){
 }
 int main(void){
     apply();instrument_boot();scan_library();
+#ifdef SWARA_F12_RC
+    setup_boot();
+#endif
     ports();storage();save_factory();
 #ifdef SWARA_F12
     program_tests();

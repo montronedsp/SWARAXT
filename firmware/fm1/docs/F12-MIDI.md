@@ -1,6 +1,6 @@
-# SWARA XT FM-1 · MIDI program map · 1.0.0-rc.1
+# SWARA XT FM-1 · MIDI program map · 1.0.0-rc.2
 
-From HOME press GLO twice. Set K1 to Omni or the receive channel and enable PC with K2. K3 selects the default bank for senders without Bank Select. PC is off at boot, matching the earlier behavior of ignoring programs. Changes to the receive channel, PC switch or default bank clear remembered bank choices. Enable PC before sending banks.
+From HOME press GLO twice. Set K1 to Omni or the receive channel and enable PC with K2. K3 selects the default bank for senders without Bank Select. PC defaults to off. GLOBAL remembers your channel, PC switch, default bank and USB sequence output. Incoming bank selections remain temporary. Changes to the receive channel, PC switch or default bank clear remembered bank choices. Enable PC before sending banks.
 
 Send Bank Select MSB (CC0), then LSB (CC32), then Program Change on the same input and channel. Bank selection alone never loads anything. USB and TRS have separate selections for each channel. LSB must be zero. Other banks, invalid factory numbers and empty slots are ignored. Some hosts display bank and program values one higher than the wire values.
 
@@ -11,7 +11,7 @@ Send Bank Select MSB (CC0), then LSB (CC32), then Program Change on the same inp
 
 One-based program 42 in User recalls U042. The firmware adds one to the raw PC for the user label, independent of screen order. Flo Bass is first in the browser and remains factory PC 12.
 
-**Effects.** With FX LOCK off, a received sound with the board enabled uses Fine. The saved program and X/Y remain unchanged. With FX LOCK on, the current board and Clouds keep running. MIDI recall leaves the live HD or Legacy delay choice unchanged under either lock setting.
+**Effects.** With FX LOCK off, Program Change restores the saved board switch, program, X/Y, HD or Legacy and Clouds switch, Mix, Decay and Damp on new user sounds. Earlier sounds leave the delay mode and Clouds knobs alone and bypass Clouds. FX LOCK on keeps all current effects during recall. Both lock positions save your current settings.
 
 **Updating from 91427 or 91428.** Pong Fun was removed from the Factory bank. If a sequence selected Sport Sub through Glass FM, subtract one from those Factory program numbers. Old PC 55–59 now use 54–58 (DAW 56–60 now use 55–59). Factory PC 54 now selects Sport Sub. Factory PC 59 and higher are ignored. Factory PC 0–53 and all User numbers stay the same. A copy of a patch saved in a User slot stays in that slot.
 

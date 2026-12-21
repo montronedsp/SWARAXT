@@ -73,7 +73,12 @@ static void check_switches(void){
         display("Off");button(BTN_SEL);
         assert(delay_legacy==ordinary(p));
         display("Off");button(BTN_SEL);
-        assert(!delay_legacy && sound_dirty==edits && motion_edit==revision);
+#ifdef SWARA_F12_RC
+        assert(sound_dirty==(edits || ordinary(p)));
+#else
+        assert(sound_dirty==edits);
+#endif
+        assert(!delay_legacy && motion_edit==revision);
         knob(ENC_KNOB4,1);display(ordinary(p)?"HD":"Fine");
         if(p==6)write_ppm_as("build/host/HD.ppm");
         button(BTN_SEL);display(ordinary(p)?"LEG":"Fine");

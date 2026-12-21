@@ -1,16 +1,18 @@
 # SWARA XT FM-1
 
-MontroneDSP · Version 1.0.0-rc.1. Physical qualification is pending.
+MontroneDSP · Version 1.0.0-rc.2. Physical qualification is pending.
 
 SWARA XT FM-1 provides the SWARA XT 1.4.2 dual oscillator engine, Classic IR3109 filter, modulation matrix, arpeggiator, sequencer, sixteen board effects and independent Clouds-derived stereo reverb. The 56 XT factory sounds and three onboard sounds are followed by 128 user sounds and 64 user sequences.
 
 Press ENV and turn SELECT to choose 1×, 2×, 4× or 8× envelope steps. On FX, K1 selects the program and K4 switches the board off or on. SEL switches ordinary delays between clean HD and Legacy. Turn SELECT right for Clouds.
 
-The supply of user slots can be reclaimed within the SWARA library by the confirmed Initialize User Library operation in GLOBAL → SYSTEM. Save and verify a full-flash backup before confirming. The initialized library retains the existing SWARA presets and legacy banks. See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
+New user sounds include board power, program, X/Y, delay quality and all Clouds controls. FX LOCK affects recall only. GLOBAL saves preferences automatically after playback and tails stop. Wait for G to disappear before power-off.
+
+If incompatible data blocks the library or GLOBAL, use the confirmed Initialize User Library operation in GLOBAL → SYSTEM. Save and verify a full-flash backup before confirming. The initialized library retains the existing SWARA presets and legacy banks. See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
 
 ## Local build
 
-Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` to build SWARA-XT-FM1-1.0.0-rc.1.fwsc. The retained internal device identifier is FM-1_91434. Historical build profiles remain available for reproducing prior checkpoints.
+Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` to build SWARA-XT-FM1-1.0.0-rc.2.fwsc. The retained internal device identifier is FM-1_91435. Historical build profiles remain available for reproducing prior checkpoints.
 
 ## Development
 

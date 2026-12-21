@@ -74,7 +74,11 @@ static void boot_controls(void){
     page_to(MODE_PAGE);
     turn(MODE_ENCODER,-1);block();assert(!filter_patch.on && !classic_running);
     press(BTN_HOME);turn(ENC_KNOB4,127);
+#ifdef SWARA_F12_RC
+    assert(pair.motion.depth_lfo==63 && dirty && !filter_patch.on && mono.patch.timbre==t);
+#else
     assert(pair.motion.depth_lfo==63 && !dirty && mono.patch.timbre==t);
+#endif
     turn(ENC_KNOB4,-127);turn(ENC_SELECT,1);
     assert(!filter_patch.on && !pair.motion.depth_lfo && cfg.tempo==121);
     turn(ENC_SELECT,-1);page_to(MODE_PAGE);turn(MODE_ENCODER,1);block();assert(classic_running);

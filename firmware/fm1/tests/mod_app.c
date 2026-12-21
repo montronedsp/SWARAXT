@@ -31,6 +31,9 @@ static void edit(int page,int knob,int delta){
     page_to(page);host_enc[knob]=delta;controls(0);
 }
 static void panel(void){
+#ifdef SWARA_F12_RC
+    setup_boot();
+#endif
     char timing[24]="ISR max ";
     format_peak(timing,3715u*24u);
     assert(!strcmp(timing,"ISR max 3715 us 63%"));
@@ -65,8 +68,14 @@ static void panel(void){
     }
     edit(MODE_PAGE,MODE_ENCODER,1);edit(FILTER,ENC_KNOB4,110);edit(HOME,ENC_KNOB3,10);
     assert(filter_patch.on && pair.motion.depth_env==10 && pair.motion.depth_lfo==63);
+#ifdef SWARA_F12_RC
+    assert(cfg.tempo==120 && dirty && !prefs_writes);
+    edit(MODE_PAGE,MODE_ENCODER,-1);
+    assert(!dirty && !prefs_writes);
+#else
     assert(cfg.tempo==120 && !dirty);
     edit(MODE_PAGE,MODE_ENCODER,-1);
+#endif
     mono.patch=(SwControls)SW_DEFAULTS;pair=(DualPatch)DUAL_INIT;
     puts("PASS Amber slot travel, source and destination labels, 2 ADSRs, 2 LFOs, sync divisions, filter, HOME and setup isolation");
 }

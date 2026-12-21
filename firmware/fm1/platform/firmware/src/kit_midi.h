@@ -80,6 +80,9 @@ static void midi_poll(uint32_t notes_only)
 #ifdef MIDI_RT_PORT
         if(src==2 && trs_lost)continue;
 #endif
+#ifdef MIDI_ACTIVITY
+        MIDI_ACTIVITY();
+#endif
         if (st >= 0xF0u) continue;              /* (clock and transport: kit_clock.h took them as they came) */
         if (midi_ch && (st & 15u) != midi_ch - 1u) continue;   /* not our channel */
         ty = st & 0xF0u;

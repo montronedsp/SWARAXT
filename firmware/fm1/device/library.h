@@ -85,7 +85,7 @@ static void recall(const Sound *s){
 #ifndef SWARA_F12_LIVE
     fine_select=0;
 #endif
-    space.on=0; // Recall returns to the saved dry mix. No bank format change.
+    space.on=0; // Factory and older records. A stored Clouds mix overrides this.
 #endif
 #ifdef SWARA_F12
     }

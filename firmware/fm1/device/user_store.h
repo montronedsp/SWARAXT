@@ -15,11 +15,24 @@ typedef struct {
     Sound patch;
     uint8_t linked,reserved[2];
 } SoundImage;
+#ifdef SWARA_F12_RC
+// A zero extension denotes a record saved before v7. Keep original record
+// offsets so the indexed single-sound read and its CRC stay compatible.
+typedef struct { CloudPatch clouds; uint8_t mode; } SoundEffects;
+enum { MODE_UNSAVED, MODE_HD, MODE_LEGACY };
+static SoundEffects user_effects[SOUNDS];
+_Static_assert(sizeof(SoundEffects)==5,"effect extension wire size");
+#endif
 typedef struct {
     uint32_t version,group,side,generation;
     SoundImage sounds[8];
     SequenceImage songs[4];
+#ifdef SWARA_F12_RC
+    SoundEffects effects[8];
+    uint8_t reserved[1044-8*sizeof(SoundEffects)];
+#else
     uint8_t reserved[1044];
+#endif
 } StorePage;
 typedef struct { uint32_t magic,size,crc; StorePage page; } Sector;
 typedef struct { uint32_t crc; Label name; uint8_t linked; } Entry;
@@ -31,9 +44,13 @@ _Static_assert(NSLOT==8 && SLOT_SECT==4 && SLOTS_AT==0x97000u &&
 static Entry users[SOUNDS],songs[SONGS];
 static PageIndex pages_index[GROUPS];
 #ifdef SWARA_F12_RC
-// A verified version-six page establishes SWARA's ownership of its journal
-// pair. Version-five records remain readable with exactly the same payload.
-enum { OWNED_PAGE_VERSION=6 };
+// Both RC1 and RC2 pages establish ownership. Older pages are upgraded
+// only by an ordinary replacement commit or confirmed initialization.
+enum { FIRST_OWNED_VERSION=6, OWNED_PAGE_VERSION=7 };
+static int effects_valid(const SoundEffects *e){
+    return e->mode>=MODE_HD && e->mode<=MODE_LEGACY && e->clouds.mix<=127 &&
+        e->clouds.decay<=127 && e->clouds.damp<=127 && e->clouds.on<=1;
+}
 static unsigned protected_groups,owned_groups;
 #else
 static unsigned protected_slots;
@@ -60,14 +77,21 @@ static int sector_valid(const Sector *s,unsigned i){
     const StorePage *p=&s->page;
     if(s->magic!=PAGE_MAGIC || s->size!=sizeof *p || (
 #ifdef SWARA_F12_RC
-       p->version!=OWNED_PAGE_VERSION &&
+       p->version!=OWNED_PAGE_VERSION && p->version!=FIRST_OWNED_VERSION &&
 #endif
        p->version!=5) ||
        p->group!=i/2 || p->side!=i%2 || !p->generation ||
        (p->generation&1u)==p->side || bank_crc_n(p,sizeof *p)!=s->crc ||
        !uniform(p->reserved,sizeof p->reserved,0))return 0;
-    for(unsigned j=0;j<8;j++)
-        if(!uniform(p->sounds+j,sizeof(SoundImage),0) && !image_valid(p->sounds+j))return 0;
+    for(unsigned j=0;j<8;j++){
+        int empty=uniform(p->sounds+j,sizeof(SoundImage),0);
+        if(!empty && !image_valid(p->sounds+j))return 0;
+#ifdef SWARA_F12_RC
+        const SoundEffects *e=p->effects+j;
+        if(!uniform(e,sizeof *e,0) &&
+           (p->version!=OWNED_PAGE_VERSION || empty || !effects_valid(e)))return 0;
+#endif
+    }
     for(unsigned j=0;j<4;j++)
         if(!uniform(p->songs+j,sizeof(SequenceImage),0) && !sequence_valid(p->songs+j))return 0;
     return 1;
@@ -128,6 +152,9 @@ static void index_sector(const Sector *s){
     for(unsigned j=0;j<8;j++){
         const SoundImage *x=p->sounds+j;
         unsigned n=g*8+j;
+#ifdef SWARA_F12_RC
+        user_effects[n]=p->effects[j];
+#endif
         users[n]=(Entry){bank_crc_n(x,sizeof *x),x->patch.name,x->linked};
         if(n<16 && !users[n].name.text[0])users[n].name=bank.patch[n].name;
     }
@@ -152,7 +179,7 @@ static int swara_torn(const Sector *s,unsigned sector){
     // group/side/version/generation prefix is sufficient to recognize it.
     const StorePage *p=&s->page;
     return s->magic==PAGE_MAGIC ||
-        ((p->version==5 || p->version==OWNED_PAGE_VERSION) &&
+        ((p->version==5 || p->version==FIRST_OWNED_VERSION || p->version==OWNED_PAGE_VERSION) &&
          p->group==sector/2 && p->side==sector%2 && p->generation &&
          (p->generation&1u)!=p->side);
 }
@@ -162,13 +189,14 @@ static void index_group(unsigned g,const Sector *latest,unsigned foreign,int rea
     else{
         pages_index[g]=(PageIndex){0,0};
         memset(users+8*g,0,8*sizeof *users);
+        memset(user_effects+8*g,0,8*sizeof *user_effects);
         memset(songs+4*g,0,4*sizeof *songs);
         if(g<2){
             for(unsigned j=0;j<8;j++)users[8*g+j].name=bank.patch[8*g+j].name;
             for(unsigned j=0;j<4;j++)songs[4*g+j].name=bank.song[4*g+j].name;
         }
     }
-    if(latest->page.generation && latest->page.version==OWNED_PAGE_VERSION)owned_groups|=bit;
+    if(latest->page.generation && latest->page.version>=FIRST_OWNED_VERSION)owned_groups|=bit;
     else owned_groups&=~bit;
     if(!readable || (foreign && !(owned_groups&bit)))protected_groups|=bit;
     else protected_groups&=~bit;
@@ -197,6 +225,7 @@ static int read_group(unsigned g,Sector *latest,Sector *scratch){
 static __attribute__((noinline)) void scan_pages(void){
     Sector latest,scratch;
     protected_groups=owned_groups=0;
+    memset(user_effects,0,sizeof user_effects);
     memset(pages_index,0,sizeof pages_index);
     memset(users,0,sizeof users);memset(songs,0,sizeof songs);
     for(unsigned j=0;j<16;j++)users[j].name=bank.patch[j].name;
@@ -306,7 +335,10 @@ static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,La
         SoundImage *x=p->sounds+n%8;
         memset(x,0,sizeof *x);
         capture(&x->patch,&mono.patch,&pair,&filter_patch,name);
+        // The ISR snapshot may be muted for storage. Capture the controls
+        // even with FX LOCK on. No DSP history belongs in the journal.
         x->tone=pair.motion.tone;x->fx=pair.motion.fx;
+        p->effects[n%8]=(SoundEffects){space,delay_legacy?MODE_LEGACY:MODE_HD};
         if(link){x->linked=1;x->sequence=freeze_sequence(song_name);}
     }
     unsigned result=commit_group(group,&fresh,&check);

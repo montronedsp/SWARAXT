@@ -33,10 +33,10 @@ static void library_ui_tick(void){
         library_ui_close();status=2;return;
     }
     if(!save_idle())return;
-    unsigned result=initialize_group(library_ui_next);
+    unsigned result=library_ui_next==GROUPS?initialize_setup():initialize_group(library_ui_next);
     if(result==2)return;
     if(result!=1){library_ui_close();status=4;return;}
-    if(++library_ui_next==GROUPS){
+    if(++library_ui_next>GROUPS){
         library_ui_close();status=13;
     }
 }
@@ -51,15 +51,15 @@ static void library_ui_title(void){
         center(0,32,240,&FONT_S,library_ui_yes?"Backup verified: YES":"Backup verified: NO",C_WHITE);
     }else{
         center(0,6,240,&FONT_S,"SYSTEM",AMBER);
-        center(0,32,240,&FONT_S,"MontroneDSP 1.0.0-rc.1",C_WHITE);
+        center(0,32,240,&FONT_S,"MontroneDSP 1.0.0-rc.2",C_WHITE);
     }
 }
 static void library_ui_bottom(void){
     const char *row1=library_ui_state==2?"HOME to stop":
         library_ui_state==1?"K1 NO / YES   SEL OK":
-        library_pending()?"K4 Initialize Library":"K4 Library ready";
+        (library_pending() || !safe_sector())?"K4 Initialize Library":"K4 Library ready";
     const char *row2=library_ui_state==2?"Preserving valid sounds":
-        library_ui_state==1?"HOME / K4 left Cancel":"SELECT Timing / SEL Panic";
+        library_ui_state==1?"Library + GLOBAL":"SELECT Timing / SEL Panic";
     center(0,10,240,&FONT_S,row1,AMBER);
     center(0,35,240,&FONT_S,row2,C_WHITE);
 }

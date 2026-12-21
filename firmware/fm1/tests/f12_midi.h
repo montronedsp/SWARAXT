@@ -16,8 +16,17 @@ static void program_tests(void){
     cc(0,0,0,1);pc(0,0,10);drain(0);assert(start==pair.motion.recall);
     page_to(G_MIDI);host_enc[ENC_KNOB2]=1;controls(0);assert(pc_enabled);
     pc(0,0,2);drain(0);assert(start==pair.motion.recall);
+#ifdef SWARA_F12_RC
+    // PC enable is now a GLOBAL edit. Respect the ordinary SAVE settle time.
+    for(int i=0;i<100;i++)block();
+#endif
     for(int n=0;n<128;n++){
         mono.patch.timbre=n;pattern.swing=n;
+#ifdef SWARA_F12_RC
+        pair.motion.fx=(FxPatch){FX_DELAY,n,n%64,!!(n&2)};
+        delay_legacy=n&1;
+        space=(CloudPatch){n,127-n,47,0};
+#endif
         assert(save_entry(0,n,(Label){"PROGRAM"},1)==1);
     }
     unsigned writes=test_writes;
@@ -26,7 +35,16 @@ static void program_tests(void){
 #endif
     for(unsigned trs=0;trs<2;trs++){
         for(unsigned n=0;n<128;n++){
+#ifdef SWARA_F12_RC
+            delay_legacy=!(n&1);space=(CloudPatch){0,0,0,1};
+            pair.motion.fx=(FxPatch){FX_DUB,1,3,!(n&2)};
+#endif
             pc(trs,0,n);drain(0);assert(!loaded_program && mono.patch.timbre==n && browse[0]==SOUND_ROM+n);
+#ifdef SWARA_F12_RC
+            assert(pair.motion.fx.program==FX_DELAY && pair.motion.fx.on==!!(n&2));
+            assert(pair.motion.fx.x==n && pair.motion.fx.y==n%64 && delay_legacy==(n&1));
+            assert(!space.on && space.mix==n && space.decay==127-n && space.damp==47);
+#endif
         }
         cc(trs,0,0,1);
         for(unsigned n=0;n<128;n++){

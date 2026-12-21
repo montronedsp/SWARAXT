@@ -8,7 +8,7 @@ SWARA XT brings MontroneDSP's Shruthi-derived hybrid synthesis architecture to t
 
 Developed specifically for the FM-1 hardware, the firmware combines original digital synthesis character with sophisticated analogue circuit modelling.
 
-**Version 1.0.0-rc.1 · Hardware qualification pending**
+**Version 1.0.0-rc.2 · Hardware qualification pending**
 
 SWARA XT FM-1 is undergoing hardware qualification. Public firmware downloads will become available when release validation is complete.
 
@@ -46,7 +46,7 @@ The independent **Clouds-derived stereo reverb** adds a spacious, moving tail. S
 
 Browse **56 factory sounds** including the original Shruthi programs, Extra sounds and MontroneDSP programs. INIT, Amber Bass and Glass FM are also included. There are **128 user sound slots** and **64 user sequence slots**.
 
-Press **SAVE** to choose a sound or sequence slot, name it and confirm. For a quiet save, stop the transport and external clock and release notes and sustain. The screen identifies anything still holding the write. Occupied slots ask for a second confirmation. Sound records keep the board program, controls and On/Off setting. The HD/Legacy delay choice and Clouds are live controls. If the library contains incompatible previous firmware data, first verify a complete backup and use the explicitly confirmed Initialize User Library operation in GLOBAL → SYSTEM. See the [control guide](firmware/fm1/docs/F12-CONTROLS.md).
+Press **SAVE** to choose a sound or sequence slot, name it and confirm. For a quiet save, stop the transport and external clock and release notes and sustain. The screen identifies anything still holding the write. Occupied slots ask for a second confirmation. Sounds save both effects, including HD or Legacy and every Clouds control. FX LOCK keeps your current effects when you load another sound. GLOBAL preferences save automatically at idle. Wait for the G indicator to clear before switching off. If the library contains incompatible previous firmware data, first verify a complete backup and use the explicitly confirmed Initialize User Library operation in GLOBAL → SYSTEM. See the [control guide](firmware/fm1/docs/F12-CONTROLS.md).
 
 ## The Amber interface
 

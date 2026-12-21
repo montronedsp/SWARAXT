@@ -106,6 +106,11 @@ static void motion_cc(uint32_t n,uint32_t value){
 #ifdef SWARA_F12
 #include "program_change.h"
 #endif
+#ifdef SWARA_F12_RC
+static uint32_t midi_activity;
+static volatile uint32_t silent_blocks;
+#define MIDI_ACTIVITY() (midi_activity=fm1_ms)
+#endif
 #include "kit_midi.h"
 static void midi_release(uint32_t note) {
     if(note<128 && !panel_note[note] && !incoming[note]) stop(note);
@@ -334,5 +339,16 @@ static void app_audio(int32_t *out,uint32_t n) {
     else if(send)cloud_render(out,spatial,started);
 #endif
     sounding=voice.stage!=SW_DEAD || voice.prev || voice.now;
+#ifdef SWARA_F12_RC
+    // fx_busy can stay armed through gaps between repeats and Clouds runs
+    // even on zero input. Require actual stereo silence before idle writes.
+    if(sounding || clk_run || n!=HALF_FRAMES)silent_blocks=0;
+    else{
+        unsigned i=0;
+        while(i<2*HALF_FRAMES && !out[i])++i;
+        if(i<2*HALF_FRAMES)silent_blocks=0;
+        else if(silent_blocks<440u)++silent_blocks;
+    }
+#endif
 }
 #include "smoke.h"

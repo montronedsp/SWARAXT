@@ -8,7 +8,12 @@ static int may_replace_sequence(void){
 }
 static void install_sequence(const SequenceImage *s){
     pattern=s->song.data;restore_lane(s->pitch);song_name=s->song.name;
-    if(cfg.tempo!=s->tempo){cfg.tempo=s->tempo;clk_tempo=s->tempo;dirty=1;}
+    if(cfg.tempo!=s->tempo){
+        cfg.tempo=s->tempo;clk_tempo=s->tempo;
+#ifndef SWARA_F12_RC
+        dirty=1;
+#endif
+    }
     pattern_dirty=undo_valid=step_cursor=step_keys=0;
 }
 static SequenceImage rom_sequence(unsigned i){
@@ -33,7 +38,16 @@ static int load_sound(unsigned i,int allow_sequence){
     if(i>=SOUND_ROM){
         if(!read_entry(0,i-SOUND_ROM,&s))return 3;
         recall(&s.patch);pair.motion.tone=s.tone;
-        if(!fx_lock)pair.motion.fx=s.fx;
+        if(!fx_lock){
+            pair.motion.fx=s.fx;
+#ifdef SWARA_F12_RC
+            const SoundEffects *saved=user_effects+(i-SOUND_ROM);
+            if(saved->mode!=MODE_UNSAVED){
+                space=saved->clouds;
+                delay_legacy=saved->mode==MODE_LEGACY;
+            }
+#endif
+        }
         destination[0]=i-SOUND_ROM;
     }else if(i && i<=FACTORY_COUNT)recall_xt(i);
     else factory_sound(i?i-FACTORY_COUNT:0);

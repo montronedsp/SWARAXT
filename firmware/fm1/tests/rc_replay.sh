@@ -33,10 +33,13 @@ for mode in fast san; do
         cc=gcc;ld=g++;opts=(-O1 -fsanitize=address,undefined -fno-sanitize-recover=all)
     fi
     "$ld" -std=c++14 "${opts[@]}" "${flags[@]}" -c firmware/src/dual.cpp -o kernel.o
-    for name in rc_library startup_app; do
+    for name in rc_library rc_persistence startup_app; do
         "$cc" "${opts[@]}" "${flags[@]}" -c "$src/$name.c" -o main.o
         "$ld" "${opts[@]}" main.o kernel.o -lm -o tour
-        if [[ $name == rc_library ]];then
+        if [[ $name == rc_persistence ]];then
+            ./tour write "$mode.flash" | tee "$mode-save.log"
+            ./tour read "$mode.flash" | tee "$mode-recall.log"
+        elif [[ $name == rc_library ]];then
             ./tour | tee "$mode-library.log"
         else
             ./tour "$mode.pcm"
@@ -44,6 +47,9 @@ for mode in fast san; do
     done
 done
 cmp fast-library.log san-library.log
+cmp fast-save.log san-save.log
+cmp fast-recall.log san-recall.log
+cmp fast.flash san.flash
 cmp fast.pcm san.pcm
 python3 -B - <<'PY'
 from pathlib import Path

@@ -1,7 +1,7 @@
 /* Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #ifdef SWARA_F12_LIVE
-// Session-only, shared by AMP and FILTER. The HAL reports signed 16-bit
+// Shared by AMP and FILTER. The HAL reports signed 16-bit
 // accumulated clicks. Apply one fixed scale even on the first click.
 static uint8_t envelope_speed=2;
 static void envelope_controls(int select,int *delta){

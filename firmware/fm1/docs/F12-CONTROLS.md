@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers SWARA XT FM-1 1.0.0-rc.1. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers SWARA XT FM-1 1.0.0-rc.2. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Startup sound
 
@@ -8,19 +8,19 @@ The short startup sound plays through the internal speaker when the jack switch 
 
 ## Initialize the User Library
 
-The release candidate provides 128 sound and 64 sequence slots. A fresh or previously used FM-1 may have incompatible data in the 128 KiB SWARA user library region, 0x97000–0xB6FFF. Before reclaiming that region, save a verified 1 MiB full-flash backup of your own FM-1 and keep a private copy.
+The release candidate provides 128 sound and 64 sequence slots. A fresh or previously used FM-1 may have incompatible data in the 128 KiB SWARA user library region, 0x97000–0xB6FFF. Initialization also checks the separate GLOBAL sector at 0xFC000. Before reclaiming incompatible data, save a verified 1 MiB full-flash backup of your own FM-1 and keep a private copy.
 
 1. Stop transport and external clock. Release notes and sustain.
 2. From HOME press GLO, then turn ALGORITHM one click left to SYSTEM. Turn K4 right to open **Initialize User Library**.
 3. Verify that your backup is complete. Turn K1 right to select **Backup verified: YES** and press the physical SEL button.
-4. Wait for **Library ready**. The operation progresses through sixteen groups, preserving each group's newest valid SWARA records. Initialization can be repeated after an interruption without rewriting completed groups. HOME cancels the remaining work.
+4. Wait for **Library ready**. The operation progresses through sixteen groups, preserving each group's newest valid SWARA records. The final step prepares GLOBAL storage. You can repeat an interrupted initialization without rewriting completed groups. HOME cancels the remaining work.
 5. SAVE can now use every sound and sequence slot. Subsequent saves alternate verified journal pages, so a failed inactive write can be retried.
 
-Existing version-five SWARA pages and legacy banks remain readable. The new ownership-aware journal uses version six and the same sound/sequence record sizes. An earlier firmware may not recognize newly written version-six pages. Retain the pre-initialization backup for rollback, and save a new private backup after qualification.
+Version 5 and 6 pages and the older SWARA banks remain readable. New saves use version 7 with the same record positions. Earlier firmware can miss the new pages and GLOBAL settings. Retain the pre-initialization backup for rollback, and save a new private backup after qualification.
 
 ## Get playing
 
-Flo Bass opens in Classic. PLAY starts the melody without a held key. From HOME, turn ALGORITHM one click left for MIXER or one click right for OSC 1. The next clockwise click from OSC 1 opens OSC 2. On MIXER, press SEL to reach trim, tracking, sub shape and the source mask. SEL returns to MIXER.
+Flo Bass opens with your saved filter mode. The factory default is Classic. PLAY starts the melody without a held key. From HOME, turn ALGORITHM one click left for MIXER or one click right for OSC 1. The next clockwise click from OSC 1 opens OSC 2. On MIXER, press SEL to reach trim, tracking, sub shape and the source mask. SEL returns to MIXER.
 
 **SELECT** is a rotary encoder. **SEL** is a separate push button. Turn ALGORITHM in either direction to step around the current page family, or tap the family button repeatedly to move forward. EDIT, LFO and SEQ remember the page. Entering ENV always starts at AMP ENV. Entering GLO starts at Performance. FX always opens the board.
 
@@ -77,7 +77,7 @@ AMP is ENV 2. FILTER is ENV 1. The matrix abbreviates these as Amp and Filt. Des
 | 4× · startup | 4 | 32 |
 | 8× | 8 | 16 |
 
-Choose 8× for a sweep and 1× to reach any exact value. The selected step applies immediately in both directions, including during PLAY. Turning faster does not change it. Values stop at 0 and 127. Both envelopes share the setting until power-off. Changing speed leaves the sound, envelope curves and saved settings untouched. Browsing and loading sounds keep the selected speed.
+Choose 8× for a sweep and 1× to reach any exact value. The selected step applies immediately in both directions, including during PLAY. Turning faster does not change it. Values stop at 0 and 127. Both envelopes share the speed. GLOBAL remembers it automatically. Changing speed leaves the envelope curves and the current sound untouched. Browsing and loading sounds keep the selected speed.
 
 Choose a matrix slot, then source, destination and depth from −63 to +63. Unsupported CV routes imported at zero depth remain inactive. Turn K2 to choose a supported source. Slot 12 is scaled by the modulation wheel. LFO modes are Free, Key, Loop and Once. TIMING also contains real sound controls. Avoid turning K1–4 while reading diagnostics.
 
@@ -96,7 +96,7 @@ Press **FX** to open the board. Turn **K4 right** one click to enable it or **le
 
 On Delay, Delay FB, Delay Dub, 1/16, 1/12, 1/8 and 3/16, tap the physical **SEL** button to switch between **HD** and **Legacy**. The help line shows the selection even while bypassed. With the board on, K4 reads **HD** or **LEG**. HD starts at boot and uses the clean 44.1 kHz delay from 91431. Legacy reproduces the more textured, variable-rate Fine delay from 91430. Both Crush Delay programs keep their own sound.
 
-The choice is shared by all seven delays and survives browsing, sound recall and bypass until power-off. It is a live preference, so changing it leaves your saved sound untouched. Switching during playback briefly fades the board and clears its repeats. Choose the mode before a passage if the existing tail matters.
+All seven delays share the current choice. SAVE records it with the sound, even when the board is bypassed. Browsing and bypass leave it alone. Switching during playback briefly fades the board and clears its repeats. Choose the mode before a passage if the existing tail matters.
 
 Clouds follows the board output. It can also run with the board bypassed. The board and reverb have independent bypasses. A held loop is audio in RAM and cannot be saved as part of a sound.
 
@@ -118,15 +118,21 @@ Turn PRESETS to open BROWSE and move one position. No automatic audition occurs.
 2. Stop the transport and external clock. Release notes and the pedal. Bypass an active looper. Allow the sound to settle. Follow the displayed reason if SAVE pauses to silence a tail. This pause does not change the stored patch. HOME cancels.
 3. For Sound, press SAVE or SEL to reach **SAVE WITH SEQUENCE?**. Choose explicitly with K1 or SELECT. Left means NO, right means YES. Repeated presses without a choice cannot write a sound. YES embeds an independent copy. NO removes any prior attachment when the replacement is confirmed.
 4. Press SEL or SAVE to proceed. An occupied slot requires a further explicit confirmation. Removing an attached sequence has its own warning. Check the destination and old name before confirming. HOME abandons the write. A saved sound with a sequence does not replace the standalone sequence slot or clear its separate dirty indicator.
-5. Wait for verified readback. A message requesting library initialization identifies a pair containing unrecognized data. Follow the confirmed initialization procedure below.
+5. Wait for verified readback. A message requesting library initialization identifies a pair containing unrecognized data. Follow the confirmed initialization procedure at the top of this guide.
 
-**FX LOCK** preserves board power, program, X/Y, Clouds power and all three reverb knobs across panel and MIDI recalls. Manual edits remain live. The recall itself leaves effect history running. Panic, safety trips, manual program changes and filter-mode transitions still have their normal effects. Sound modulation routes belong to the incoming sound. With FX LOCK off, the board program, power and X/Y come from the sound. Factory sounds start with the board off. Clouds switches off and its knob positions remain live.
+**FX LOCK** controls recall. With the lock off, loading a new-format user sound restores board On/Off, program, both controls, HD or Legacy and Clouds On/Off, Mix, Decay and Damp. With the lock on, panel and MIDI recalls keep your current effects. Modulation routes still follow the incoming sound. SAVE always captures your current settings, including bypassed controls, with either lock position. A temporary pause for saving leaves those settings intact. Audio in the delay, looper and reverb buffers is never saved.
 
-**Older sounds.** The stored board fields are unchanged. Earlier firmware stored power, program and X/Y without a quality choice. The board uses Fine. Select Legacy to hear the 91430 regular delay sound. The earlier Orig board remains retired. A saved bypass remains bypassed. Loading a sound does not rewrite it.
+**Older sounds.** With the lock off, older records restore their board program, power and X/Y. They lack the new fields, so Clouds starts off and its knob positions and the delay mode stay at their current values. Factory sounds start with both effects off. Set the desired effects and explicitly save a user sound to retain them. Loading alone never upgrades a sound.
 
 **SEQ LOCK** preserves the current pattern and playback configuration on sound recall. With the lock off, a stored companion can replace the pattern when stopped and released. Sequenced Motion is the only factory companion. An unlinked sound always leaves the sequence alone. During playback, an active external clock, sustain or held notes, recall changes the sound only and never queues a later surprise replacement. Manual sequence selection is independent of the lock and requires stopping and releasing first.
 
-Power-on defaults are Classic, FX LOCK off, SEQ LOCK on, PC off, default User and USB sequence out off. These controls are session settings. Setup stores octave, receive channel, clock preference, tempo and click. Sound recall keeps the current filter mode. An attached sequence can restore tempo when admitted but cannot take ownership of an external clock.
+## GLOBAL autosave
+
+GLOBAL remembers the MIDI receive channel, Program Change switch, default bank, FX LOCK, SEQ LOCK, Dry or Classic, Auto or Internal clock, internal BPM, click, keyboard octave, ADSR encoder speed and USB sequence output. With no saved settings, Classic and SEQ LOCK start on, FX LOCK, PC and sequence output start off and the bank is User. A companion sequence can change the current BPM. Only an explicit tempo edit changes the startup BPM. Bank Select messages, external clock ownership, playback, notes and warnings stay temporary.
+
+- **G** means a preference change is pending. Finish playing, stop the transport and external clock, release notes and sustain, release any loop and let the effects decay. Stop an active USB audio stream. Leave the controls idle. Allow at least 2.5 seconds of quiet and up to ten seconds between commits. The instrument waits through playback without pausing it. Wait for G to clear before powering off. The separate star indicates unsaved sound or pattern edits.
+- **!** means the settings could not be committed. Check GLO. If prompted to initialize, verify the full backup first and follow the SYSTEM procedure above. If a save failed, retry with SAVE from GLOBAL at a deliberate break. Do not rely on persistence while the warning remains.
+- Normal use needs no manual Setup save. A very long session can fill both settings logs before restart. The automatic writer cannot erase a sector during use. In that case use SAVE from GLOBAL while stopped and follow the pause prompt. A restart can prepare a retired log but loses pending edits. If the warning persists, keep the backup and stop writing.
 
 ## MIDI and recovery
 

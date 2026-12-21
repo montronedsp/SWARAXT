@@ -47,7 +47,12 @@ static void panel(void){
     space_strip(names,values,buf);
     for(int j=0;j<4;j++)assert(text_w(&FONT_S,names[j])<=58 && text_w(&FONT_S,values[j])<=58);
     assert(space.mix==127 && space.decay==127 && space.damp==127 && space.on);
-    assert(!sound_dirty && !dirty && !pattern_dirty && !memcmp(&f,&pair.motion.fx,sizeof f));
+#ifdef SWARA_F12_RC
+    assert(sound_dirty);
+#else
+    assert(!sound_dirty);
+#endif
+    assert(!dirty && !pattern_dirty && !memcmp(&f,&pair.motion.fx,sizeof f));
     assert(space.on==1 && !strcmp(values[3],"On"));
     assert(text_w(&FONT_S,"Fine  /  44.1 kHz")<=240);
     assert(!render() && cloud_busy && !save_idle());

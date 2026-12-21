@@ -20,7 +20,12 @@ static void global_edit(unsigned p,int select,const int *d){
         if(d[0])cfg.internal=d[0]>0;
         if(d[1]){
             if(clk_ext())status=6;
-            else cfg.tempo=limit((int)cfg.tempo+d[1],40,240);
+            else {
+                cfg.tempo=limit((int)cfg.tempo+d[1],40,240);
+#ifdef SWARA_F12_RC
+                preferred_tempo=cfg.tempo;
+#endif
+            }
         }
         if(d[2])cfg.click=d[2]>0;
 #ifdef SWARA_F12_RC

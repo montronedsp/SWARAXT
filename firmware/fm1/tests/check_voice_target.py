@@ -5,7 +5,7 @@ import hashlib
 import sys
 clouds="--clouds" in sys.argv
 schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32,"startup":33,"rc":34}
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32,"startup":33,"rc":35}
 early=schedule in ('early','stage','bank','live','dly','modes','startup','rc')
 traced=early or schedule in ('trace','match')
 if schedule is not None:
@@ -39,7 +39,7 @@ if clouds:
         app=[row for row in commands if 'firmware/src/swara.c' in row or 'firmware/src/dual.cpp' in row]
         assert len(app)==2
         for row in app:
-            assert [v for v in row if v.startswith('-DAPP_VER=')]==[f'-DAPP_VER="{("1.0.0-rc.1" if schedule=="rc" else "0."+str(variants[schedule]))}"']
+            assert [v for v in row if v.startswith('-DAPP_VER=')]==[f'-DAPP_VER="{("1.0.0-rc.2" if schedule=="rc" else "0."+str(variants[schedule]))}"']
             assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
@@ -155,7 +155,7 @@ if clouds:
     # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
     assert ' < 375)' in irq and ' = 139320 ' in irq
     print('PASS Classic probes, ISR guard, overrun and wet telemetry')
-    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
+    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',76 if schedule=='rc' else 60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
         body=dis.split('\n'+name+':\n',1)[1].split('\n\n',1)[0]
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==edges
         assert 'sp += -%d'%frame0 in body
@@ -257,6 +257,6 @@ for name,expected in [('_ustack_lo',0x1c74100),('_ustack_top',0x1c7a000),('_ssta
                       ('_sstack_top',0x1c7c000),('_guard0',0x1c74000),('_guard1',0x1c7a000)]:
     assert int(re.search(r'^(\w+) .* '+name+r'$',table,re.M)[1],16)==expected
 print('User/interrupt stack reserves 24320/7936 bytes with two 256-byte guard bands. Hardware high-water unknown.')
-for file in ['dinghy.bin','loader/ota.bin','SWARA-XT-FM1-1.0.0-rc.1.fwsc' if schedule=='rc' else f'SWARA-FM-F{12 if early or schedule=="match" else 11}-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
+for file in ['dinghy.bin','loader/ota.bin','SWARA-XT-FM1-1.0.0-rc.2.fwsc' if schedule=='rc' else f'SWARA-FM-F{12 if early or schedule=="match" else 11}-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
     data=(build/file).read_bytes()
     print(file,len(data),hashlib.sha256(data).hexdigest())

@@ -7,7 +7,7 @@ const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
 const clouds=process.argv.includes("--clouds");
-const variants={base:'91421',trace:'91422',redraw:'91423',service:'91424',retry:'91425',early:'91426',match:'91427',stage:'91428',bank:'91429',live:'91430',dly:'91431',modes:'91432',startup:'91433',rc:'91434'};
+const variants={base:'91421',trace:'91422',redraw:'91423',service:'91424',retry:'91425',early:'91426',match:'91427',stage:'91428',bank:'91429',live:'91430',dly:'91431',modes:'91432',startup:'91433',rc:'91435'};
 const schedule=process.argv.includes('--schedule')?process.argv[process.argv.indexOf('--schedule')+1]:null;
 if(schedule!==null)assert.ok(clouds && Object.hasOwn(variants,schedule));
 const fx=clouds || process.argv.includes("--fx");
@@ -24,7 +24,7 @@ const dualBuild=schedule?schedule:clouds?'f10':fx?'f08':instrument?'f07r1':facto
 const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',schedule?variants[schedule]:clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
 for(const [folder,base,id] of jobs){
  const where=root+'/out/'+folder+'/build/';
- const file=schedule==='rc'?where+'SWARA-XT-FM1-1.0.0-rc.1.fwsc':base?where+(schedule?(Number(id)>=91426?'SWARA-FM-F12-':'SWARA-FM-F11-')+schedule:clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
+ const file=schedule==='rc'?where+'SWARA-XT-FM1-1.0.0-rc.2.fwsc':base?where+(schedule?(Number(id)>=91426?'SWARA-FM-F12-':'SWARA-FM-F11-')+schedule:clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
  const raw=fs.readFileSync(file);
  function inspect(buf){
    const pkg=m.parsePackage(buf);
@@ -57,7 +57,7 @@ for(const [folder,base,id] of jobs){
           assert.ok(bytes.includes(title));
       }
       if(schedule==='rc'){
-        assert.ok(bytes.includes('MontroneDSP 1.0.0-rc.1') && bytes.includes('Initialize User Library'));
+        assert.ok(bytes.includes('MontroneDSP 1.0.0-rc.2') && bytes.includes('Initialize User Library'));
         for(const str of ['MontroneDSP','SWARA XT FM-1'])
           assert.ok(bytes.includes(Buffer.from(str,'utf16le')));
       }

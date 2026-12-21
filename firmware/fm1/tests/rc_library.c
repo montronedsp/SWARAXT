@@ -26,7 +26,7 @@ static void cold_scan(void){
     memset(pages_index,0x55,sizeof pages_index);
     owned_groups=protected_groups=~0u;
     library_ui_close();save_pause=0;
-    apply();instrument_boot();scan_library();
+    apply();instrument_boot();setup_boot();scan_library();
     filter_patch.on=0;fm1_ms+=600;
 }
 static void open_init(void){
@@ -45,6 +45,7 @@ static void to_v5(unsigned sector){
     Sector p;
     memcpy(&p,test_store[sector],sizeof p);
     assert(sector_valid(&p,sector));
+    memset(p.page.effects,0,sizeof p.page.effects);
     p.page.version=5;p.crc=bank_crc_n(&p.page,sizeof p.page);
     assert(sector_valid(&p,sector));
     memcpy(test_store[sector],&p,sizeof p);
@@ -150,11 +151,36 @@ static void blank_torn(void){
     assert(save_entry(0,127,(Label){"RETRY"},0)==1);
     puts("PASS first-save interruption on previously blank group");
 }
+static void rc1_migration(void){
+    // RC1 used exactly these offsets and required the extension to be zero.
+    const unsigned g=8,i=2*g;
+    pair.motion.fx=(FxPatch){FX_FB,73,56,1};
+    assert(save_entry(0,8*g,(Label){"RC1"},1)==1);
+    unsigned dst=i+((pages_index[g].generation-1)&1u);
+    Sector v6;memcpy(&v6,test_store[dst],sizeof v6);
+    memset(v6.page.effects,0,sizeof v6.page.effects);
+    v6.page.version=6;v6.crc=bank_crc_n(&v6.page,sizeof v6.page);
+    assert(sector_valid(&v6,dst));
+    memcpy(test_store[dst],&v6,sizeof v6);
+    cold_scan();fx_lock=0;delay_legacy=1;space=(CloudPatch){44,77,32,1};
+    assert(load_sound(SOUND_ROM+8*g,1)==5);
+    assert(pair.motion.fx.program==FX_FB && pair.motion.fx.on && pair.motion.fx.x==73 && pair.motion.fx.y==56);
+    assert(!space.on && space.mix==44 && delay_legacy);
+    assert(save_entry(0,8*g+1,(Label){"RC2"},0)==1);
+    cold_scan();
+    assert(!memcmp(&v6,test_store[dst],sizeof v6));
+    assert(!user_effects[8*g].mode && user_effects[8*g+1].mode==MODE_LEGACY);
+    assert(load_sound(SOUND_ROM+8*g,1)==5 && pair.motion.fx.x==73);
+    puts("PASS v6 migration preserves previous slot, embedded pattern and original board state");
+}
 static void full_capacity(void){
     SoundImage x;SequenceImage seq;
     for(unsigned pass=0;pass<2;pass++){
         for(unsigned n=0;n<128;n++){
             mono.patch.timbre=(uint8_t)(pass?127-n:n);
+            pair.motion.fx=(FxPatch){1+n%16,n,n%64,(pass+n)%2};
+            delay_legacy=(n/2+pass)%2;
+            space=(CloudPatch){127-n,n,pass?42:99,0};
             pattern.swing=(uint8_t)(pass?n:127-n);
             assert(save_entry(0,n,(pass?(Label){"UPDATED"}:(Label){"FIRST"}),n%2)==1);
         }
@@ -169,6 +195,9 @@ static void full_capacity(void){
             assert(!strcmp(x.patch.name.text,pass?"UPDATED":"FIRST"));
             if(n%2)assert(x.sequence.song.data.swing==(pass?n:127-n));
             assert(load_sound(SOUND_ROM+n,1)==5 && mono.patch.timbre==(pass?127-n:n));
+            assert(pair.motion.fx.program==1+n%16 && pair.motion.fx.on==(pass+n)%2);
+            assert(pair.motion.fx.x==n && pair.motion.fx.y==n%64 && delay_legacy==(n/2+pass)%2);
+            assert(!space.on && space.mix==127-n && space.decay==n && space.damp==(pass?42:99));
             if(n%2)assert(pattern.swing==(pass?n:127-n));
         }
         for(unsigned n=0;n<64;n++){
@@ -197,7 +226,7 @@ static void wrap_generation(void){
     puts("PASS generation wrap keeps alternate-sector journal writable");
 }
 int main(void){
-    apply();instrument_boot();scan_library();filter_patch.on=0;fm1_ms=2000;
+    apply();instrument_boot();setup_boot();scan_library();filter_patch.on=0;fm1_ms=2000;
     Library old={.magic=0x35464d53u,.schema=4,.generation=42};
     capture(&old.patch[15],&mono.patch,&pair,&filter_patch,(Label){"OLD SOUND"});
     old.song[7]=(Song){{"OLD SEQ"},pattern};old.pitch[7].play=1;
@@ -211,7 +240,7 @@ int main(void){
     splash_active=0;fm1_ms=previous_ms;
     uint8_t legacy[sizeof host_blob];memcpy(legacy,host_blob,sizeof legacy);
     initialize_fixture();
-    faults();blank_torn();full_capacity();wrap_generation();
+    faults();blank_torn();rc1_migration();full_capacity();wrap_generation();
     assert(!memcmp(legacy,host_blob,sizeof legacy));
     puts("PASS all user slots overwritten and recalled, legacy flash left unchanged");
     return 0;

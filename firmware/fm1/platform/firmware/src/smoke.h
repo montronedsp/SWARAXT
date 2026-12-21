@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * SWARA FM PLATFORM TEST, F01-C. Copyright 2026 MontroneDSP.
  * Main loop adapted from zvenson's Dinghy v0.6.1. The test sine is Dinghy's.
- * No synth patches, sequences, network services or automatic settings writes.
+ * RC2 defers GLOBAL preferences to the idle foreground loop.
  */
 #include "navigation.h"
 #ifndef SCHED_STAGE
@@ -117,6 +117,11 @@ static int valid(const Setup *s){
     return s->schema==1 && s->octave<=4 && s->ch<=16 && s->internal<=1 &&
            s->tempo>=40 && s->tempo<=240 && s->click<=1;
 }
+#ifdef SWARA_F12_RC
+static uint8_t preferred_tempo=120;
+static int save_idle(void);
+static uint32_t store_setup(void);
+#else
 static int safe_sector(void){
     Setup s;
     if(!settings_load(&s,sizeof s))return valid(&s);
@@ -148,6 +153,7 @@ static uint32_t store_setup(void){
        check.internal!=cfg.internal || check.tempo!=cfg.tempo || check.click!=cfg.click)return 4;
     dirty=0;return 1;
 }
+#endif
 static int limit(int x,int a,int b){return x<a?a:x>b?b:x;}
 #ifdef SWARA_F05
 static void song_confirm(void);
@@ -257,6 +263,10 @@ static void controls(uint32_t b){
 #endif
     int e,delta[4],i;
     static const uint8_t buttons[]={BTN_HOME,BTN_EDIT,BTN_ENV,BTN_LFO,BTN_ARP,BTN_SEQ,BTN_GLO};
+#ifdef SWARA_F12_RC
+    Preferences prior_preferences=preferences();
+    if(b)setup_activity=fm1_ms;
+#endif
     int old_oct=cfg.octave, old_ch=cfg.ch, old_clk=cfg.internal, old_t=cfg.tempo, old_click=cfg.click;
     for(i=0;i<7;i++)if(b&(1u<<buttons[i])){page_to(navigate(&nav,i));break;}
 #ifdef SWARA_F05
@@ -277,7 +287,12 @@ static void controls(uint32_t b){
     }
     if(b&(1u<<BTN_OCT_DOWN) && cfg.octave)cfg.octave--;
     if(b&(1u<<BTN_OCT_UP) && cfg.octave<4)cfg.octave++;
-    if(b&(1u<<BTN_HOME))return;
+    if(b&(1u<<BTN_HOME)){
+#ifdef SWARA_F12_RC
+        if(cfg.octave!=old_oct)setup_changed();
+#endif
+        return;
+    }
 #ifdef SWARA_F05
     if(b&(1u<<BTN_SAVE)){if(nav.page==SAVE)confirmed();else begin_save();}
 #else
@@ -285,6 +300,9 @@ static void controls(uint32_t b){
 #endif
     else if(b&(1u<<BTN_SEL))confirmed();
     e=fm1_enc_take(ENC_ALGORITHM);
+#ifdef SWARA_F12_RC
+    if(e)setup_activity=fm1_ms;
+#endif
 #ifdef SWARA_F06
 #ifdef SWARA_F12_STARTUP
     if(e){
@@ -299,6 +317,9 @@ static void controls(uint32_t b){
         if(family(nav.page))e%=count[family(nav.page)];else e=0;
         while(e){page_to(turn_page(&nav,d));e-=d;}}
     e=fm1_enc_take(ENC_PRESETS);
+#ifdef SWARA_F12_RC
+    if(e)setup_activity=fm1_ms;
+#endif
 #ifdef SWARA_F06
 #ifdef SWARA_F12_STARTUP
     if(e){
@@ -330,17 +351,25 @@ static void controls(uint32_t b){
 #endif
     if(e && nav.page==HOME){
         if(clk_ext())status=6;
-        else cfg.tempo=(uint8_t)limit((int)cfg.tempo+e,40,240);
+        else {
+            cfg.tempo=(uint8_t)limit((int)cfg.tempo+e,40,240);
+#ifdef SWARA_F12_RC
+            preferred_tempo=cfg.tempo;
+#endif
+        }
     }
 #ifndef SWARA_F05
     else if(e && nav.page==LOAD) cursor^=(uint32_t)e&1u;
 #endif
     for(i=0;i<4;i++)delta[i]=fm1_enc_take(ENC_KNOB1+(uint32_t)i);
+#ifdef SWARA_F12_RC
+    if(e || delta[0] || delta[1] || delta[2] || delta[3])setup_activity=fm1_ms;
+#endif
 #ifdef SWARA_F12
     if(nav.page==ENV1 || nav.page==ENV2){
 #ifdef SWARA_F12_LIVE
         envelope_controls(e,delta);
-        e=0; // Speed is a panel preference, never a patch or setup edit.
+        e=0; // Speed belongs to GLOBAL, not to the envelope parameters.
 #else
         uint32_t now=fm1_ms;
         for(i=0;i<4;i++)delta[i]=envelope_delta(i,delta[i],now);
@@ -365,6 +394,9 @@ static void controls(uint32_t b){
 #ifdef SWARA_F08
     FxPatch before_fx=pair.motion.fx;
 #ifdef SWARA_F09
+#ifdef SWARA_F12_RC
+    CloudPatch before_space=space;
+#endif
     if(nav.page==FX && e)space_page=e>0;
     if(nav.page==FX && space_page)space_edit(delta);
     else
@@ -391,6 +423,9 @@ static void controls(uint32_t b){
 #ifdef SWARA_F06
 #ifdef SWARA_F08
             || !same_bytes(&before_fx,&pair.motion.fx,sizeof before_fx)
+#ifdef SWARA_F12_RC
+            || !same_bytes(&before_space,&space,sizeof before_space)
+#endif
 #endif
             || !same_bytes(&before_tone,&pair.motion.tone,sizeof before_tone)
 #endif
@@ -415,10 +450,16 @@ static void controls(uint32_t b){
     }
 #endif
     if(old_oct!=cfg.octave || old_ch!=cfg.ch || old_clk!=cfg.internal || old_t!=cfg.tempo || old_click!=cfg.click){
+#ifndef SWARA_F12_RC
         dirty=1;last_change=fm1_ms;status=0;
+#endif
         midi_ch=cfg.ch;clk_tempo=cfg.tempo;click_on=cfg.click;
         if(old_clk!=cfg.internal)clock_set_sync(cfg.internal);
     }
+#ifdef SWARA_F12_RC
+    Preferences edited=preferences();
+    if(!same_bytes(&prior_preferences,&edited,sizeof edited))setup_changed();
+#endif
 }
 static void center(int x,int y,int w,const felucca_font_t *font,const char *s,uint16_t c){
     cv_text(x+(w-text_w(font,s))/2,y,font,s,c);
@@ -448,6 +489,8 @@ static void screen(int force){
     uint32_t bottom=p | (uint32_t)cfg.ch<<5 | (uint32_t)cfg.internal<<10 | (uint32_t)cfg.tempo<<11 |
                     (uint32_t)cfg.click<<19 | ext<<20;
 #ifdef SWARA_F12_RC
+    top|=(unsigned)setup_failed<<20;
+    if(family(p)==B_GLO)mid|=dirty<<28 | (unsigned)setup_failed<<29;
     if(p==PANIC){
         mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16;
         bottom=mid | library_pending()<<24;
@@ -609,7 +652,12 @@ static void screen(int force){
 #endif
         cv_text(6,7,&FONT_S,pages[p],INK);
 #ifdef SWARA_F05
+#ifdef SWARA_F12_RC
+        if(dirty)cv_text(75,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
+        if(sound_dirty || pattern_dirty)cv_text(86,7,&FONT_S,"*",INK);
+#else
         if(dirty || sound_dirty || pattern_dirty)cv_text(86,7,&FONT_S,"*",INK);
+#endif
         if(arp_enabled)cv_text(99,7,&FONT_S,"A",INK);
 #else
         if(dirty)cv_text(86,7,&FONT_S,"*",INK);
@@ -715,7 +763,13 @@ static void screen(int force){
         if(!status && p==PANIC)center(0,12,240,&FONT_S,library_ui_state==1?"Backup before confirm":library_ui_state==2?"Do not power off":"128 Sounds / 64 Seq",C_WHITE);
         else
 #endif
+#ifdef SWARA_F12_RC
+        if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,
+            setup_failed?"Setup save failed":!safe_sector()?"Initialize in SYSTEM":
+            dirty?"GLOBAL save pending":"GLOBAL autosave",C_WHITE);
+#else
         if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,p==PANIC?"SEL Panic / SAVE Setup":"ALG Page / SAVE Setup",C_WHITE);
+#endif
         else
 #endif
         if(status)center(0,12,240,&FONT_S,messages[status],status>=2 && status<=4?RGB(255,96,88):C_WHITE);
@@ -736,15 +790,22 @@ static void screen(int force){
 }
 static void app_main(void){
     uint32_t prev=0,k,force=1;
+#ifndef SWARA_F12_RC
     Setup s;
+#endif
 #ifdef SWARA_F05
     int was_recording=0;
 #endif
+#ifndef SWARA_F12_RC
     if(!settings_load(&s,sizeof s) && valid(&s))cfg=s;
     chosen=cursor=cfg.click;apply();
+#endif
 #ifdef SWARA_F05
 #ifdef SWARA_F07
     instrument_boot();
+#endif
+#ifdef SWARA_F12_RC
+    setup_boot();
 #endif
     scan_library();publish();
 #ifdef SWARA_F06
@@ -826,6 +887,7 @@ static void app_main(void){
 #endif
 #ifdef SWARA_F12_RC
         library_ui_tick();
+        if(!splash_active)setup_tick();
 #endif
         SCHED_STAGE(ST_DRAW);
         idle_ok=1;

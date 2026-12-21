@@ -17,9 +17,9 @@ This guide covers the M-VAVE FM-1. Qualification has not been established for th
 
 ## Candidate identity
 
-SWARA XT FM-1 by MontroneDSP, version 1.0.0-rc.1, is a release candidate awaiting physical qualification. The firmware-only package is named SWARA-XT-FM1-1.0.0-rc.1.fwsc. M-Flasher displays the transport-compatible FM-1_91434 identifier inside that package. Verify the SHA-256 supplied with the candidate before installation.
+SWARA XT FM-1 by MontroneDSP, version 1.0.0-rc.2, is a release candidate awaiting physical qualification. The firmware-only package is named SWARA-XT-FM1-1.0.0-rc.2.fwsc. M-Flasher displays the transport-compatible FM-1_91435 identifier inside that package. Verify the SHA-256 supplied with the candidate before installation.
 
-The user library initialization operation is separate from installing firmware. Verify a complete full-flash backup before confirming initialization. See the [control guide](F12-CONTROLS.md) for the exact GLOBAL → SYSTEM procedure.
+Installing firmware and initializing storage are separate actions. This candidate writes GLOBAL preferences automatically when idle. Before testing, verify the full backup and reserve empty user slots. Keep the backup for rollback because older firmware can miss newer sound pages and settings. Verify a complete full-flash backup before confirming initialization. See the [control guide](F12-CONTROLS.md) for the exact GLOBAL → SYSTEM procedure.
 
 ## Connect and back up
 

@@ -11,15 +11,28 @@
 int main(void){
     assert(STORE_MAGIC==0x314d4653u);
     fm1_ms=1000;
+#ifdef SWARA_F12_RC
+    setup_boot();
+#endif
     assert(safe_sector());
     dirty=1;clk_run=1;assert(store_setup()==2 && dirty);clk_run=0;
     fm1_in.notes=1;assert(store_setup()==2 && dirty);fm1_in.notes=0;
+#ifdef SWARA_F12_RC
+    cfg.tempo=preferred_tempo=181;assert(store_setup()==1 && !dirty);
+    cfg.tempo=preferred_tempo=120;
+    setup_boot();
+    assert(cfg.tempo==181 && clk_tempo==181);
+    memset(test_prefs[0],99,4096);
+    setup_boot();dirty=1;
+    assert(store_setup()==3 && dirty && test_prefs[0][4]==99);
+#else
     cfg.tempo=181;assert(store_setup()==1 && !dirty);
     Setup copy={0};
     assert(!settings_load(&copy,sizeof copy) && valid(&copy) && copy.tempo==181);
     host_set[4]=99; /* foreign schema */
     dirty=1;
     assert(store_setup()==3 && dirty && host_set[4]==99);
+#endif
     for(int id=0;id<7;id++){
         memset(&nav,0,sizeof nav);
         for(int i=0;i<50;i++){
