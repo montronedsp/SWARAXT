@@ -4,6 +4,7 @@
 #include <JuceHeader.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -675,30 +676,76 @@ void testLayout()
 {
     SwaraXtAudioProcessor processor;
     SwaraXtAudioProcessorEditor editor(processor);
+    auto& panel = editor.mainPanelForTests();
+    auto& tuning = panel.inputTuningForTests();
+    constexpr auto modeId = swaraxt::IDs::midiInputTuning;
+    const auto* mode = processor.getApvts().getRawParameterValue(modeId);
+    expect(mode != nullptr, "INPUT TUNE parameter exists");
+    if (mode == nullptr)
+        return;
+
+    constexpr std::array names { "OFF", "TUNED", "QUANT" };
+    const auto expectSelection = [&](int selected) {
+        expect(mode->load() == static_cast<float>(selected), "INPUT TUNE parameter has the expected value");
+        for (int i = 0; i < static_cast<int>(names.size()); ++i)
+            expect(tuning.option(i).getToggleState() == (i == selected),
+                   "only the selected INPUT TUNE segment is highlighted");
+    };
+    const auto checkSegments = [&] {
+        expect(tuning.isVisible(), "INPUT TUNE segments are visible in Global");
+        expect(tuning.getNumChildComponents() == static_cast<int>(names.size()),
+               "INPUT TUNE has three interactive segments");
+        expect(!panel.inputTuneBoxForTests().isVisible(), "INPUT TUNE binding ComboBox stays hidden");
+        for (int i = 0; i < static_cast<int>(names.size()); ++i)
+        {
+            auto& button = tuning.option(i);
+            expect(button.isVisible() && button.isEnabled() && button.getButtonText() == names[static_cast<size_t>(i)],
+                   "INPUT TUNE segment is visible, enabled and labelled");
+            const auto inner = button.getLocalBounds().reduced(3);
+            const auto bounds = panel.getLocalArea(&button, button.getLocalBounds());
+            expect(!inner.isEmpty() && tuning.getLocalBounds().contains(button.getBounds())
+                   && panel.getLocalBounds().contains(bounds), "INPUT TUNE segment has an unclipped hit area");
+            for (int earlier = 0; earlier < i; ++earlier)
+                expect(!button.getBounds().intersects(tuning.option(earlier).getBounds()),
+                       "INPUT TUNE segments do not overlap");
+            for (const auto point : { inner.getTopLeft(), inner.getCentre(), inner.getBottomRight() })
+                expect(panel.getComponentAt(panel.getLocalPoint(&button, point)) == &button,
+                       "INPUT TUNE segment receives pointer hits across its interior");
+
+            setInt(processor, modeId, (i + 1) % static_cast<int>(names.size()));
+            expectSelection((i + 1) % static_cast<int>(names.size()));
+            const auto centre = button.getLocalBounds().getCentre().toFloat();
+            const auto now = juce::Time::getCurrentTime();
+            const auto source = juce::Desktop::getInstance().getMainMouseSource();
+            const auto event = [&](juce::ModifierKeys modifiers) {
+                return juce::MouseEvent(source, centre, modifiers, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                        &button, &button, now, centre, now, 1, false);
+            };
+            static_cast<juce::Component&>(button).mouseDown(event(juce::ModifierKeys::leftButtonModifier));
+            static_cast<juce::Component&>(button).mouseUp(event({}));
+            expectSelection(i);
+        }
+    };
+
     for (auto size : { swaraxt::ui::GuiSize::small, swaraxt::ui::GuiSize::medium, swaraxt::ui::GuiSize::large })
     {
         editor.setGuiSizeForTests(size);
-        editor.resized();
-        auto& panel = editor.mainPanelForTests();
-        panel.reflow();
-        auto* combo = &panel.inputTuneBoxForTests();
-        auto* selector = combo->getParentComponent();
-        const auto bounds = panel.getLocalArea(selector, selector->getLocalBounds());
-        expect(panel.getLocalBounds().contains(bounds), "INPUT TUNE stays inside the editor");
-        expect(bounds.getWidth() > 20 && bounds.getHeight() > 20, "INPUT TUNE has a visible hit area");
+        checkSegments();
+        editor.setBoardEditorViewForTests(true);
+        expect(!tuning.isVisible(), "FX view hides the INPUT TUNE row");
+        expectSelection(2);
+        setInt(processor, modeId, 1);
+        editor.setBoardEditorViewForTests(false);
+        expect(tuning.isVisible(), "returning to Global restores the INPUT TUNE row");
+        expectSelection(1);
     }
-    const float previous = juce::Desktop::getInstance().getGlobalScaleFactor();
-    juce::Desktop::getInstance().setGlobalScaleFactor(1.5f);
+
+    auto& desktop = juce::Desktop::getInstance();
+    const float previousScale = desktop.getGlobalScaleFactor();
+    desktop.setGlobalScaleFactor(1.5f);
     editor.setGuiSizeForTests(swaraxt::ui::GuiSize::medium);
-    editor.resized();
-    editor.mainPanelForTests().reflow();
-    auto* combo = &editor.mainPanelForTests().inputTuneBoxForTests();
-    const auto hidpi = editor.mainPanelForTests().getLocalArea(
-        combo->getParentComponent(), combo->getParentComponent()->getLocalBounds());
-    expect(editor.mainPanelForTests().getLocalBounds().contains(hidpi), "HiDPI INPUT TUNE stays inside");
-    juce::Desktop::getInstance().setGlobalScaleFactor(previous);
-    expect(editor.mainPanelForTests().inputTuneBoxForTests().getNumItems() == 3,
-           "INPUT TUNE has OFF, TUNED and QUANTIZED");
+    checkSegments();
+    desktop.setGlobalScaleFactor(previousScale);
 }
 
 void expectBendGate(const char* modeName, const BendResult& r)
