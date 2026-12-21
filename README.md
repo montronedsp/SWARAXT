@@ -10,7 +10,9 @@ Developed specifically for the FM-1 hardware, the firmware combines original dig
 
 **Version 1.0.0-rc.2 · Hardware qualification pending**
 
-SWARA XT FM-1 is undergoing hardware qualification. Public firmware downloads will become available when release validation is complete.
+[Download SWARA XT FM-1 1.0.0-rc.2](https://github.com/montronedsp/SWARAXT/releases/download/fm1-v1.0.0-rc.2/SWARA-XT-FM1-1.0.0-rc.2.fwsc) · [Release notes, checksums and source](https://github.com/montronedsp/SWARAXT/releases/tag/fm1-v1.0.0-rc.2)
+
+This pre-release is for the M-VAVE FM-1. Host and target-build checks passed. Physical qualification of this firmware is pending.
 
 [Installation and compatibility guide](firmware/fm1/docs/FLASHING.md) · [SWARA XT for desktop](https://www.montronedsp.com/products/swara-xt/)
 
@@ -96,7 +98,5 @@ This firmware is being developed for the **M-VAVE FM-1**. Earlier builds were ex
 The combined firmware is licensed under the **GNU GPL version 3 only**. Individual components retain their own notices, including the MIT-licensed Clouds DSP. See the [firmware license](firmware/fm1/platform/LICENSE), [source provenance](firmware/fm1/docs/LICENSE_PROVENANCE.md) and [platform credits](firmware/fm1/platform/LICENSING.md).
 
 Thanks to Émilie Gillet and the original Shruthi and Clouds projects, to the Dinghy, Felucca, SLOOP and OberVave contributors, and to the FM-1 firmware community. SWARA XT for FM-1 is an independent MontroneDSP project with no affiliation with M-VAVE or Mutable Instruments.
-
-**Coming soon — follow MontroneDSP and watch this repository for the first public firmware release.**
 
 [MontroneDSP website](https://www.montronedsp.com)
