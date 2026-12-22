@@ -786,6 +786,7 @@ void looperSurvivesPanic()
 {
     Processor processor;
     applyDryLongRelease(processor, false);
+    setInt(processor, swaraxt::IDs::fxRenderer, 0);
     setInt(processor, swaraxt::IDs::dspFxProgram, 15);
     setInt(processor, swaraxt::IDs::dspFxParam1, 32);
     setInt(processor, swaraxt::IDs::dspFxParam2, 0);

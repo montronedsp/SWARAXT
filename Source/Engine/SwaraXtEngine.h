@@ -31,6 +31,7 @@ class AudioBuffer;
 #include "Tuning/PublishedTuning.h"
 #include "Engine/SequenceState.h"
 #include "Engine/SampleRate/HostResampler.h"
+#include "Engine/FineFxStage.h"
 #include "Engine/SampleRate/InternalSampleQueue.h"
 #include "Engine/SampleRate/PolyphaseFirResampler.h"
 #if defined(SWARAXT_RESEARCH_HOST_HYBRID)
@@ -443,6 +444,7 @@ class SwaraXtEngine {
     bool firmwareVcaStaysClosed() const noexcept;
     void updateBoardAtBlockBoundary() noexcept;
     void resetBoardState() noexcept;
+    void publishBoardTail() noexcept;
     bool boardRequiresAudio() const noexcept;
     float nextBoardGain() noexcept;
     void advanceDormantControl();
@@ -628,6 +630,8 @@ class SwaraXtEngine {
     static constexpr int kManualSwitchFadeSamples = 157;
     static constexpr int kManualSwitchPreparationSamples = 512;
     board::BoardProcessor boardProcessor_;
+    FineFxStage fineFx_;
+    bool requestedFineFx_ = false, activeFineFx_ = false;
     // Native-rate v03 post-DAC coloration. Runs only while a DSP effect is active.
     board::BoardPostDacFilter postDacFilter_;
     board::BoardControl requestedBoard_, activeBoard_;

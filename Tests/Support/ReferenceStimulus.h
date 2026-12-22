@@ -20,6 +20,8 @@ inline void setReferenceStimulus(SwaraXtAudioProcessor& processor)
         auto* parameter = processor.getApvts().getParameter(id);
         parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
     };
+    // The sealed FX references exercise the original native board.
+    set(IDs::fxRenderer, 0);
     set(IDs::filterEnvDepth, 45);
     set(IDs::osc1Shape, 1);
     set(IDs::osc2Shape, 1);

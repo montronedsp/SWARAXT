@@ -68,6 +68,7 @@ class PolyphaseFirResampler {
     }
     int size() const noexcept { return size_; }
     bool isConstant(float level) const noexcept;
+    bool historyBelow(float magnitude) const noexcept;
     // Discard sounding history without moving either cursor or the fractional phase.
     void silenceQueuedAudio() noexcept;
 
@@ -207,6 +208,14 @@ bool PolyphaseFirResampler<T, P, I>::isConstant(float level) const noexcept
     for (int i = 0; i < size_; ++i)
         if (at(i) != level) return false;
     return size_ >= minimumReadableSize();
+}
+
+template <int T, int P, bool I>
+bool PolyphaseFirResampler<T, P, I>::historyBelow(float magnitude) const noexcept
+{
+    for (int i = 0; i < size_; ++i)
+        if (!(std::abs(at(i)) <= magnitude)) return false;
+    return true;
 }
 
 template <int T, int P, bool I>

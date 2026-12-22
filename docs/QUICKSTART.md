@@ -249,7 +249,14 @@ themselves.
 
 ## DSP effects
 
-In **GLOBAL**, press **FX**.
+In **GLOBAL**, press **FX**. Choose **Fine** for the floating-point board
+and full-rate delay, or **Legacy** for the original board texture. Fine is
+selected on new instances and the program starts at **Off**. Turning FX off
+keeps the renderer selected. Earlier projects and presets reopen in Legacy.
+
+The seven standard delay programs use full-rate HD processing in Fine.
+Crush and the two Crush Delay programs retain their stepped character.
+The oscillator **ORIG / HD** switch is independent.
 
 **FX** is **Off** plus 16 programs:
 

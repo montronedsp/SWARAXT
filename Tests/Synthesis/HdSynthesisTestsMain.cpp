@@ -536,8 +536,8 @@ void testRendererState()
         return swaraxt::getParameterValue(p.getApvts(), ids::mixNoise);
     };
     const auto* rendererParam = hd->getApvts().getParameter(ids::synthesisHd);
-    check(rendererParam->getParameterIndex() == hd->getParameters().size() - 1
-              && !rendererParam->isAutomatable(), "renderer choice is appended and non-automatable");
+    check(rendererParam != nullptr && rendererParam->getParameterIndex() == 95
+              && !rendererParam->isAutomatable(), "HD Synthesis retains index 95 and is non-automatable");
     const auto loadFactory = [](SwaraXtAudioProcessor& p, int index) {
         juce::String error;
         return p.loadPresetEntry({ {}, {}, index, true }, error);

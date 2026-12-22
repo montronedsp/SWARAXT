@@ -32,7 +32,7 @@ juce::MemoryBlock legacyState(SwaraXtAudioProcessor& p)
     juce::MemoryBlock bytes;p.getStateInformation(bytes);
     auto xml=juce::AudioProcessor::getXmlFromBinary(bytes.getData(),static_cast<int>(bytes.getSize()));
     auto tree=juce::ValueTree::fromXml(*xml);
-    for(const auto* id:{IDs::filterModel,IDs::dspFxProgram,IDs::dspFxParam1,IDs::dspFxParam2,IDs::dspBoardRouting,IDs::postMixer,IDs::inputConditioning})
+    for(const auto* id:{IDs::filterModel,IDs::dspFxProgram,IDs::dspFxParam1,IDs::dspFxParam2,IDs::dspBoardRouting,IDs::postMixer,IDs::inputConditioning,IDs::fxRenderer})
         tree.removeChild(tree.getChildWithProperty("id",id),nullptr);
     juce::AudioProcessor::copyXmlToBinary(*tree.createXml(),bytes);
     return bytes;
@@ -134,6 +134,7 @@ void hostTempoTests()
 std::vector<float> render(double rate,int blockSize,int effect,int route)
 {
     SwaraXtAudioProcessor p;
+    set(p,IDs::fxRenderer,0);
     set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,float(effect));set(p,IDs::dspBoardRouting,float(route));
     set(p,IDs::dspFxParam1,82);set(p,IDs::dspFxParam2,24);
     p.prepareToPlay(rate,blockSize);
@@ -189,6 +190,7 @@ void dormantModulationTest()
 {
     SwaraXtAudioProcessor p;
     p.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
+    set(p,IDs::fxRenderer,0);
     set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,15);set(p,IDs::dspFxParam2,63);
     set(p,IDs::dspBoardRouting,4);
     for(int row=1;row<=12;++row)set(p,("mod.row"+juce::String(row)+".amount").toRawUTF8(),0);
@@ -248,6 +250,7 @@ void headroomAndTailTests()
     {
         SwaraXtAudioProcessor p;
         p.engineForTests().setFirmwareLifecycleForTests(swaraxt::SwaraXtEngine::FirmwareLifecycle::legacy);
+        set(p,IDs::fxRenderer,0);
         set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,float(choice));
         set(p,IDs::dspBoardRouting,4);set(p,IDs::dspFxParam1,127);set(p,IDs::dspFxParam2,63);
         set(p,IDs::env2Release,0);p.prepareToPlay(48000,512);
@@ -279,6 +282,7 @@ void headroomAndTailTests()
 void suspendAndResetSafety()
 {
     SwaraXtAudioProcessor p;
+    set(p,IDs::fxRenderer,0);
     set(p,IDs::filterModel,1);set(p,IDs::dspFxProgram,15);
     set(p,IDs::dspFxParam2,63);set(p,IDs::dspBoardRouting,4);
     juce::MemoryBlock emptyReplay;p.getStateInformation(emptyReplay);

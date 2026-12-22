@@ -91,8 +91,9 @@ int main(int argc,char** argv) {
             auto create=[&]{auto p=manager.createPluginInstance(*descriptions[0],48000,128,error);require(p!=nullptr,"VST3 instance creation");return p;};
             auto first=create();auto second=create();
             std::printf("HOSTED_PARAMETER_COUNT %d\n",first->getParameters().size());
-            // 96 public parameters, bypass/program, and 16 x130 JUCE MIDI proxies.
-            require(first->getParameters().size()==96+2+16*130,"Hosted parameter count");
+            constexpr int publicParameterCount = 97;
+            // The host also exposes bypass/program and 130 JUCE MIDI proxies per channel.
+            require(first->getParameters().size() == publicParameterCount + 2 + 16 * 130, "Hosted parameter count");
             juce::Array<juce::var> metadata;std::set<juce::String> ids;
             for(auto* p:first->getParameters()){
                 auto* hosted=dynamic_cast<juce::HostedAudioProcessorParameter*>(p);require(hosted!=nullptr,"Hosted parameter metadata");

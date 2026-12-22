@@ -23,7 +23,7 @@ int main()
     expect(boolean != nullptr, "MIDI Out retains AudioParameterBool compatibility");
     if (boolean == nullptr) return 1;
     expect(parameter->getParameterID() == "seq.midiOut", "MIDI Out ID unchanged");
-    expect(parameter->getParameterIndex() == 93 && processor.getParameters().size() == 96,
+    expect(parameter->getParameterIndex() == 93 && processor.getParameters().size() == 97,
            "MIDI Out retains its host index after appending HD Synthesis");
     expect(parameter->getDefaultValue() == 0.0f && parameter->isAutomatable()
            && parameter->isBoolean() && parameter->isDiscrete() && parameter->getNumSteps() == 2,

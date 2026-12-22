@@ -109,6 +109,16 @@ public:
                        : legacy_->isConstant(level);
     }
 
+    bool historyBelow(float magnitude) const noexcept
+    {
+        if (!hybrid_)
+            return legacy_->historyBelow(magnitude);
+        // The allpass state can still emit energy after the queued FIR window settles.
+        const auto limit = static_cast<double>(magnitude);
+        return fractional_->historyBelow(magnitude)
+            && interpolation_.residualEnergy() <= limit * limit;
+    }
+
     void silenceQueuedAudio() noexcept
     {
         if (hybrid_)

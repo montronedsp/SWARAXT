@@ -2,6 +2,8 @@
 
 ## 1.5.0 (Unreleased)
 
+- Fine FX brings the sixteen board programs to the host rate with floating-point processing and seven full-rate HD delays. New instances start with Fine selected and FX Off.
+- The FX page retains the Legacy board for its original texture. Projects and user presets saved before renderer selection restore Legacy.
 - The factory bank now contains the 40 original Shruthi patches. Existing projects and saved user presets retain their settings.
 - Global brings engine selection and Classic filter quality together.
 - Refined About text and retained five decorations and the MontroneDSP wordmark.

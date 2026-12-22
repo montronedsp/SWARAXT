@@ -58,6 +58,7 @@ struct ParameterCache {
         midiChannel = bindOne(IDs::midiChannel);
         midiInputTuning = bindOne(IDs::midiInputTuning);
         synthesisHd = bindOne(IDs::synthesisHd);
+        fxRenderer = bindOne(IDs::fxRenderer);
         seqMode = bindOne(IDs::seqMode);
         seqTempo = bindOne(IDs::seqTempo);
         seqSwing = bindOne(IDs::seqSwing);
@@ -154,6 +155,7 @@ struct ParameterCache {
     std::atomic<float>* midiChannel = nullptr;
     std::atomic<float>* midiInputTuning = nullptr;
     std::atomic<float>* synthesisHd = nullptr;
+    std::atomic<float>* fxRenderer = nullptr;
     std::atomic<float>* seqMode = nullptr;
     std::atomic<float>* seqTempo = nullptr;
     std::atomic<float>* seqSwing = nullptr;

@@ -142,9 +142,17 @@ else()
     add_test(NAME SwaraBoardSafetyTests COMMAND SwaraBoardSafetyTests)
 endif()
 
+add_executable(SwaraXTFineFxNumericalTests FineFxNumericalTests.cpp)
+target_link_libraries(SwaraXTFineFxNumericalTests PRIVATE SwaraBoardAlgorithm)
+swaraxt_enable_warnings(SwaraXTFineFxNumericalTests)
+swaraxt_enable_warnings_as_errors(SwaraXTFineFxNumericalTests)
+add_test(NAME SwaraXTFineFxNumericalTests COMMAND SwaraXTFineFxNumericalTests)
+
 swaraxt_add_plugin_console_test(SwaraBoardIntegrationTests IntegrationTests.cpp)
 target_compile_definitions(SwaraBoardIntegrationTests PRIVATE SWARAXT_ENABLE_IDLE_CPU_TESTS=1)
 swaraxt_add_plugin_console_test(SwaraBoardGuiTests GuiTests.cpp)
+swaraxt_add_plugin_console_test(SwaraXTFineFxIntegrationTests FineFxIntegrationTests.cpp)
+target_compile_definitions(SwaraXTFineFxIntegrationTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
 
 if(MSVC)
     swaraxt_add_plugin_console_test(SwaraBoardIntegrationSanitizerTests IntegrationTests.cpp)

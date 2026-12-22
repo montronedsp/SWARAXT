@@ -302,6 +302,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createSwaraXtParameterLayout
     params.push_back(std::make_unique<CanonicalBooleanParameter>(
         juce::ParameterID { IDs::synthesisHd, 3 }, "HD Synthesis", true,
         juce::AudioParameterBoolAttributes{}.withAutomatable(false)));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { IDs::fxRenderer, 4 }, "FX Renderer",
+        juce::StringArray { "Legacy", "Fine" }, 1));
 
     return { params.begin(), params.end() };
 }

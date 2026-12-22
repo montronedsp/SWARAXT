@@ -6,7 +6,15 @@ import hashlib
 
 
 STIMULUS_HEADER = 'Tests/Support/ReferenceStimulus.h'
-STIMULUS_SHA256 = '78ea46d599c906c69a659b637053f617cb427cd7a7c3c8a6bc3d24e86f3b43cb'
+STIMULUS_SHA256 = '80953eb8190705c28cca8af67e488d74d579707af087f63b1ceacc2f572fd415'
+
+# The layout appends one choice. The original 96 entries retain their exact source.
+FX_LAYOUT = 'Source/Plugin/SwaraXtParameterLayout.cpp'
+FX_LAYOUT_SHA256 = '9927df368d1806d415e95c1d61a82d094c6c9c0a3cc915a2dc24db3183ef42a3'
+FX_LAYOUT_BASELINE_SHA256 = (
+    'ab614c6e86e37024cf6e35338baebecc1ccc049f23a0919236d214cf8168e13f',
+    '153216cba505a7ca18605832820d156efa0862300a05076a24c5e55e8d158c44',
+)
 
 # First digest is the fixture named by the existing sealed reference package.
 # Second digest pins the reviewed fixture that establishes the same stimulus
@@ -33,6 +41,10 @@ REVIEWED_FIXTURES = {
 
 def check_fixture_override(read_bytes, root, relative, expected, data):
     """Return whether this fixture uses a reviewed source pin."""
+    if relative == FX_LAYOUT and expected in FX_LAYOUT_BASELINE_SHA256:
+        if hashlib.sha256(data.replace(b'\r\n', b'\n')).hexdigest() == FX_LAYOUT_SHA256:
+            return True
+
     pair = REVIEWED_FIXTURES.get(relative)
     if pair is None or expected != pair[0]:
         return False
