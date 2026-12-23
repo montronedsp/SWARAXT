@@ -179,8 +179,7 @@ static int setup_ready(int automatic){
     // No DSP pause for Setup. A delay can be silent between repeats for
     // 1.125 s. Keep the full quiet window when a wet path is armed.
     if(storage_reason() || panic_seen!=mono.panic)return 0;
-    unsigned blocks=(fx_busy || cloud_busy || space.on || pair.motion.fx.on)?440u:86u;
-    if(!save_pause && silent_blocks<blocks)return 0;
+    if(!save_pause && !tail_settled())return 0;
     if(!automatic)return 1;
     return !setup_busy() &&
         fm1_ms-setup_activity>=PREF_SETTLE && fm1_ms-last_change>=PREF_SETTLE &&

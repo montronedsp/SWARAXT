@@ -266,6 +266,10 @@ static void scan_library(void){
 #ifdef SWARA_F12_RC
 // Shared by the panel, initialization, both journals and the final check
 // with IRQs masked. No UI, SPI or interrupt-changing calls in this predicate.
+static int tail_settled(void){
+    // Retain more than two full maximum delay intervals on wet patches.
+    return silent_blocks>=((space.on || pair.motion.fx.on || cloud_busy || fx_busy)?440u:86u);
+}
 static unsigned storage_reason(void){
     unsigned reason=storage_device();
     if(reason)return reason;
@@ -285,7 +289,7 @@ static int swara_flash_permit(uint32_t off){
     if(!FL_IN(off,1,SLOTS_AT,SLOTS_AT+32*4096u) &&
        !FL_IN(off,1,SETTINGS_AT,SETTINGS_AT+4096u) &&
        !FL_IN(off,1,BLOBS_AT+8192u,BLOBS_AT+12288u))return 0;
-    return storage_reason()==SAVE_READY;
+    return storage_reason()==SAVE_READY && (save_pause || tail_settled());
 }
 #endif
 #endif

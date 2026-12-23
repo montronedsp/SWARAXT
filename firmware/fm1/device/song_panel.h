@@ -134,8 +134,7 @@ static unsigned pending_reason(void){
     if(reason)return reason;
     if(kind==2)return setup_ready(0)?SAVE_READY:SAVE_SETTLE;
     if(save_pause)return save_reason();
-    return silent_blocks<((space.on || pair.motion.fx.on || cloud_busy || fx_busy)?440u:86u)
-        ?SAVE_TAIL:SAVE_READY;
+    return tail_settled()?SAVE_READY:SAVE_TAIL;
 }
 static void save_tick(void){
     if(!save_pending || nav.page!=SAVE)return;

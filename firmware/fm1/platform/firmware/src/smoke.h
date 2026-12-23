@@ -72,7 +72,7 @@ static const char *const messages[]={"","Saved / verified","Busy - try later",
 #ifdef SWARA_F05
     , "Empty slot","Stop and release","No free slot"
 #ifdef SWARA_F12_RC
-    ,"Library ready","Log full / SAVE Setup","Restart / check flash"
+    ,"Library ready","Log full / SAVE Setup","Restart / check flash","STOP USB AUDIO"
 #endif
 #endif
 #endif
@@ -550,7 +550,7 @@ static void screen(int force){
     top|=(unsigned)setup_failed<<20 | (unsigned)(filter_trip!=0)<<21;
     if(family(p)==B_GLO)mid|=dirty<<28 | (unsigned)setup_failed<<29;
     if(p==PANIC){
-        mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16;
+        mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16 | (unsigned)save_pause<<23;
         bottom=mid | library_pending()<<24;
     }
 #endif
