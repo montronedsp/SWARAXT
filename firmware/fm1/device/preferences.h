@@ -158,13 +158,8 @@ static void setup_changed(void){
     status=0;
 }
 static int setup_busy(void){
-#if !defined(DINGHY_HOST) && FELUCCA_UAC
-    if(uac.alt && usb.config && uac.flowing)return 1;
-#endif
-    return save_inputs() || !quiet() || click_left || record_mode || seq_owned ||
-        seq_request || was_playing || mk_back[3] || trs_lost || fm1_in.buttons ||
-        nav.page==SAVE || nav.page==DISCARD || library_ui_state || save_pause ||
-        panic_seen!=mono.panic;
+    return storage_reason()!=SAVE_READY || nav.page==SAVE || nav.page==DISCARD ||
+        library_ui_state || save_pause || panic_seen!=mono.panic;
 }
 static int setup_ready(int automatic){
     if(!automatic)return save_idle();

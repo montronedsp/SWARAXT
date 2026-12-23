@@ -263,7 +263,37 @@ static void scan_library(void){
 #endif
 }
 #ifdef SWARA_F09
+#ifdef SWARA_F12_RC
+// Shared by the panel, initialization, both journals and the final check
+// with IRQs masked. No UI, SPI or interrupt-changing calls in this predicate.
+static unsigned storage_reason(void){
+    unsigned reason=storage_device();
+    if(reason)return reason;
+    if((reason=save_inputs()))return reason;
+    if(record_mode || seq_owned || seq_request || was_playing)return SAVE_STOP;
+    if(mk_back[3] || trs_lost || fm1_ms-midi_activity<500u)return SAVE_MIDI;
+    if(fm1_in.buttons || fm1_ms-last_change<500u || fm1_ms-last_entry<500u)return SAVE_SETTLE;
+    if(!quiet() || click_left || cloud_done!=cloud_posted)return SAVE_TAIL;
+    if(save_pause && (panic_seen!=mono.panic || fx_busy || cloud_busy))return SAVE_PAUSING;
+    return SAVE_READY;
+}
+#ifndef DINGHY_HOST
+static int swara_flash_permit(uint32_t off){
+    if(storage_device())return 0;
+    if(FL_IN(off,1,FL_OTA_LO,FL_OTA_HI))return 1; // dedicated maintenance session
+    if(!flash_irqs_live)return off==SETTINGS_AT || off==BLOBS_AT+8192u;
+    if(!FL_IN(off,1,SLOTS_AT,SLOTS_AT+32*4096u) &&
+       !FL_IN(off,1,SETTINGS_AT,SETTINGS_AT+4096u) &&
+       !FL_IN(off,1,BLOBS_AT+8192u,BLOBS_AT+12288u))return 0;
+    return storage_reason()==SAVE_READY;
+}
+#endif
+#endif
 static unsigned save_reason(void){
+#ifdef SWARA_F12_RC
+    unsigned gate=storage_reason();
+    if(gate)return gate;
+#endif
     unsigned reason=save_inputs();
     if(reason)return reason;
     if(save_pause){

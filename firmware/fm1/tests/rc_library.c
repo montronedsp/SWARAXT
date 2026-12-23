@@ -265,6 +265,10 @@ int main(void){
     old.checksum=bank_crc(&old);assert(!blob_save(0,&old,sizeof old));
     scan_library();
     assert(save_idle());
+    test_usb_active=1;
+    assert(save_reason()==SAVE_USB && save_entry(0,0,(Label){"USB"},0)==2);
+    assert(initialize_group(0)==2 && store_setup()==2 && !test_writes && !prefs_writes);
+    test_usb_active=0;
     uint32_t previous_ms=fm1_ms;
     splash_start=fm1_ms;splash_active=1;splash_moved=0;
     assert(splash_draw(1));write_ppm_as("build/host/rc-splash.ppm");

@@ -694,7 +694,7 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         static const char *const why[]={"","Reset load limit","Stop transport",
             "Stop MIDI clock","Release pedal","Release notes","MIDI pending",
             "Bypass loop first","SEL ends tails","SEL pauses audio",
-            "Pausing audio","Wait after edit"};
+            "Pausing audio","Wait after edit","STOP USB AUDIO","FLASH UNAVAILABLE"};
         line=reason?why[reason]:tip;
     }
 #endif

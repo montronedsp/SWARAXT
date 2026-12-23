@@ -160,7 +160,25 @@ static volatile uint32_t panic_seen;
 static uint8_t save_pause;
 enum { SAVE_READY, SAVE_LIMIT, SAVE_STOP, SAVE_CLOCK, SAVE_PEDAL,
        SAVE_KEYS, SAVE_MIDI, SAVE_LOOP, SAVE_TAIL, SAVE_PREPARE,
-       SAVE_PAUSING, SAVE_SETTLE };
+       SAVE_PAUSING, SAVE_SETTLE, SAVE_USB, SAVE_STORAGE };
+#ifdef SWARA_F12_RC
+#ifdef DINGHY_HOST
+static unsigned test_usb_active,test_flash_off;
+#endif
+static unsigned storage_device(void){
+#ifdef DINGHY_HOST
+    if(test_usb_active)return SAVE_USB;
+    if(test_flash_off)return SAVE_STORAGE;
+#else
+#if FELUCCA_UAC
+    // Reject even before the first packet, and across host packet gaps.
+    if(uac.alt)return SAVE_USB;
+#endif
+    if(!flash_ok)return SAVE_STORAGE;
+#endif
+    return SAVE_READY;
+}
+#endif
 static unsigned save_inputs(void){
     if(filter_trip || cloud_trip)return SAVE_LIMIT;
     if(clk_run || clk_req || clk_ext_lock)return SAVE_STOP;

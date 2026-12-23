@@ -160,6 +160,7 @@ static void idle_guards(void){
         unsigned old=field;field=value;fm1_ms+=3000;setup_tick(); \
         assert(dirty && !prefs_writes && !save_pause);field=old; \
     } while(0)
+    HOLD(test_usb_active,1);HOLD(test_flash_off,1);
     HOLD(mono.patch.gate,1);HOLD(midi_sustain,1);HOLD(clk_run,1);
     HOLD(clk_ext_lock,1);HOLD(clk_source,1);HOLD(mq_w,mq_r+1);
     HOLD(pc_pending,1);HOLD(click_left,1);HOLD(cloud_trip,1);

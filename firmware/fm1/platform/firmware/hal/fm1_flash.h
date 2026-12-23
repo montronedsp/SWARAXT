@@ -209,12 +209,33 @@ static void fl_plain_window_init(void)
     __asm__ volatile("csync\n\tsti" ::: "memory");
 }
 
+#ifdef SWARA_FLASH_ADMIT
+// One foreground caller only, never from an ISR or another critical section.
+// Startup and polling rescue precede the sole global enable in fm1_cstart.
+// Refuse recursion without releasing the outer owner's interrupt mask.
+static volatile unsigned flash_owned,flash_irqs_live;
+static inline uint32_t irq_save(void){
+    if(flash_owned)return 2;
+    fm1_irq_off();
+    flash_owned=1;
+    return flash_irqs_live;
+}
+static inline void irq_restore(uint32_t f){
+    flash_owned=0;
+    if(f==1)fm1_irq_on();
+}
+#else
 static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); return 0; }
 static inline void irq_restore(uint32_t f) { (void)f; __asm__ volatile("csync\n\tsti" ::: "memory"); }
 
+#endif
 static int fl_erase4k(uint32_t off, uint32_t *took_us)
 {
     uint32_t f = irq_save();
+#ifdef SWARA_FLASH_ADMIT
+    if(f==2)return -9;
+    if(!SWARA_FLASH_ADMIT(off)){irq_restore(f);return -10;}
+#endif
     int rc = FL_FAR(fl_erase4k_ram)(off, took_us);
     irq_restore(f);
     return rc;
@@ -229,6 +250,10 @@ static int fl_write(uint32_t off, const uint8_t *src_ram, uint32_t n)
         uint32_t f;
         if (chunk > n) chunk = n;
         f = irq_save();
+#ifdef SWARA_FLASH_ADMIT
+        if(f==2)return -9;
+        if(!SWARA_FLASH_ADMIT(off)){irq_restore(f);return -10;}
+#endif
         rc = FL_FAR(fl_prog_ram)(off, src_ram, chunk, &took);
         irq_restore(f);
         if (rc) return rc;

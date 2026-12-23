@@ -129,6 +129,10 @@ static volatile uint32_t fm1_ms;                /* milliseconds since power-on (
 
 /* ---- flash: read anywhere; erase / program only the update's staging area and the app's store (store.h) */
 #include "store.h"
+#ifdef SWARA_F12_RC
+static int swara_flash_permit(uint32_t off);
+#define SWARA_FLASH_ADMIT(off) swara_flash_permit(off)
+#endif
 #include "fm1_flash.h"
 static uint8_t flash_ok;
 static int st_read(uint32_t off, void *dst, uint32_t n)
@@ -136,6 +140,9 @@ static int st_read(uint32_t off, void *dst, uint32_t n)
     uint8_t *d = dst;
     while (n) {
         uint32_t k = n > 256u ? 256u : n, f = irq_save();
+#ifdef SWARA_FLASH_ADMIT
+        if(f==2)return -9;
+#endif
         int rc = FL_FAR(fl_read_ram)(off, d, k);
         irq_restore(f);
         if (rc)
@@ -535,6 +542,9 @@ void fm1_cstart(void)
     fm1_timer5_start(isr_timer5, 4);
     fm1_guard_lock_top();
     fm1_irq_enable_all();
+#ifdef SWARA_FLASH_ADMIT
+    flash_irqs_live=1;
+#endif
     app_main();
     for (;;)
         platform_poll();
