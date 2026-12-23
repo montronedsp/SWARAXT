@@ -4,12 +4,13 @@ from pathlib import Path
 import hashlib
 import sys
 clouds="--clouds" in sys.argv
-schedule=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
-variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32,"startup":33,"rc":36}
+profile=sys.argv[sys.argv.index("--schedule")+1] if "--schedule" in sys.argv else None
+schedule="rc" if profile=="rc-trace" else profile
+variants={"base":21,"trace":22,"redraw":23,"service":24,"retry":25,"early":26,"match":27,"stage":28,"bank":29,"live":30,"dly":31,"modes":32,"startup":33,"rc":37,"rc-trace":38}
 early=schedule in ('early','stage','bank','live','dly','modes','startup','rc')
-traced=early or schedule in ('trace','match')
-if schedule is not None:
-    assert clouds and schedule in variants
+traced=(early and profile!='rc') or schedule in ('trace','match')
+if profile is not None:
+    assert clouds and profile in variants
 fx=clouds or "--fx" in sys.argv
 instrument=fx or "--instrument" in sys.argv
 factory=instrument or "--factory" in sys.argv
@@ -28,9 +29,11 @@ dis=(build/'dinghy.dis').read_text()
 assert 'ELF32-pi32v2' in table
 if clouds:
     image=(build/'dinghy.bin').read_bytes()
-    assert ('trace_peak' in table)==(traced)
+    assert ('trace_peak' in table)==traced
+    if not traced:
+        assert not re.search(r'\btrace_\w+',table)
     if schedule:
-        assert f'FM-1_914{variants[schedule]}'.encode() in image
+        assert f'FM-1_914{variants[profile]}'.encode() in image
         # APP_VER is consumed only by the optional backup kit. Verify it in
         # the compiler invocations, and FELUCCA_ID in the actual app above.
         import json
@@ -39,8 +42,8 @@ if clouds:
         app=[row for row in commands if 'firmware/src/swara.c' in row or 'firmware/src/dual.cpp' in row]
         assert len(app)==2
         for row in app:
-            assert [v for v in row if v.startswith('-DAPP_VER=')]==[f'-DAPP_VER="{("1.0.0-rc.3" if schedule=="rc" else "0."+str(variants[schedule]))}"']
-            assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[schedule]}"']
+            assert [v for v in row if v.startswith('-DAPP_VER=')]==[f'-DAPP_VER="{("1.0.0-rc.4" if schedule=="rc" else "0."+str(variants[profile]))}"']
+            assert [v for v in row if v.startswith('-DFELUCCA_ID=')]==[f'-DFELUCCA_ID="FM-1_914{variants[profile]}"']
             assert '-DSWARA_F11=1' in row
             flags=[v for v in row if v.startswith('-DSWARA_SCHED_')]
             assert ('-DSWARA_F12=1' in row)==(schedule in ('match','stage','bank','live','dly','modes','startup','rc'))
@@ -50,7 +53,12 @@ if clouds:
             assert ('-DSWARA_F12_STARTUP=1' in row)==(schedule in ('startup','rc'))
             assert ('-DSWARA_F12_MODES=1' in row)==(schedule in ('modes','startup','rc'))
             assert ('-DSWARA_F12_DLY=1' in row)==(schedule in ('dly','modes','startup','rc'))
-            assert flags==([f'-DSWARA_SCHED_{x}=1' for x in ('TRACE','REDRAW','SERVICE','EARLY')] if early else ['-DSWARA_SCHED_TRACE=1'] if traced else [] if schedule=='base' else [f'-DSWARA_SCHED_{schedule.upper()}=1'])
+            expected_flags=['-DSWARA_SCHED_TRACE=1'] if traced else []
+            if early:
+                expected_flags.extend(f'-DSWARA_SCHED_{x}=1' for x in ('REDRAW','SERVICE','EARLY'))
+            elif not traced and schedule!='base':
+                expected_flags.append(f'-DSWARA_SCHED_{schedule.upper()}=1')
+            assert flags==expected_flags
 assert not [x for x in table.splitlines() if '*UND*' in x and len(x.split())>3]
 assert not re.search(r'\b(?:malloc|calloc|realloc|free|printf|__\w*(?:muldi3|divdi3|moddi3|ashldi3|ashrdi3|lshrdi3|sf3|df3))\b',table)
 if dual:
@@ -142,7 +150,12 @@ if clouds:
                    'cloud_trip','cloud_trip_ticks','cloud_posted','cloud_done','cloud_busy',
                    'profile_fir','profile_circuit','trip_share'):
         assert re.search(r'\.bss\s+00000004 '+symbol+r'$',table,re.M),symbol
-    if schedule in ('dly','modes','startup','rc'):
+    if profile=='rc':
+        # The trace-free allocation uses r0 for two reads instead of r12.
+        assert irq.count(' = 67588 ')==10
+        for reg,reads in ((0,2),(3,1),(4,2),(12,3)):
+            assert f'r{reg} = 67588 ' in irq and irq.count(f' = [r{reg}+0]')==reads
+    elif schedule in ('dly','modes','startup','rc'):
         # The compiler reuses r4 on entry and rematerializes the TIMER4
         # address in r12 on converging paths. Check the actual reads too.
         # 91432 has one fewer address materialization, still eight reads.
@@ -155,7 +168,7 @@ if clouds:
     # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
     assert ' < 375)' in irq and ' = 139320 ' in irq
     print('PASS Classic probes, ISR guard, overrun and wet telemetry')
-    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',76 if schedule=='rc' else 60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
+    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',76 if schedule=='rc' and traced else 60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
         body=dis.split('\n'+name+':\n',1)[1].split('\n\n',1)[0]
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==edges
         assert 'sp += -%d'%frame0 in body
@@ -257,6 +270,6 @@ for name,expected in [('_ustack_lo',0x1c74100),('_ustack_top',0x1c7a000),('_ssta
                       ('_sstack_top',0x1c7c000),('_guard0',0x1c74000),('_guard1',0x1c7a000)]:
     assert int(re.search(r'^(\w+) .* '+name+r'$',table,re.M)[1],16)==expected
 print('User/interrupt stack reserves 24320/7936 bytes with two 256-byte guard bands. Hardware high-water unknown.')
-for file in ['dinghy.bin','loader/ota.bin','SWARA-XT-FM1-1.0.0-rc.3.fwsc' if schedule=='rc' else f'SWARA-FM-F{12 if early or schedule=="match" else 11}-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
+for file in ['dinghy.bin','loader/ota.bin','SWARA-XT-FM1-1.0.0-rc.4'+('-diagnostics' if traced else '')+'.fwsc' if schedule=='rc' else f'SWARA-FM-F{12 if early or schedule=="match" else 11}-{schedule}.fwsc' if schedule else 'SWARA-FM-MIDI-F10.fwsc' if clouds else 'SWARA-FM-FX-F08.fwsc' if fx else 'SWARA-FM-INSTRUMENT-F07-R1.fwsc' if instrument else 'SWARA-FM-FACTORY-F06.fwsc' if factory else 'SWARA-FM-PATTERN-F05.fwsc' if song else 'SWARA-FM-MOD-F04.fwsc' if motion else 'SWARA-FM-CLASSIC-F03-D.fwsc' if fourth else 'SWARA-FM-CLASSIC-F03-C.fwsc' if third else 'SWARA-FM-CLASSIC-F03-B.fwsc' if second else 'SWARA-FM-CLASSIC-F03-A.fwsc' if classic else 'SWARA-FM-DUAL-F02.fwsc' if dual else 'SWARA-FM-SAW-F01-D.fwsc']:
     data=(build/file).read_bytes()
     print(file,len(data),hashlib.sha256(data).hexdigest())

@@ -9,7 +9,7 @@
 #ifdef SWARA_F12_RC
 #define APP_NAME "SWARA XT FM-1"
 #ifndef APP_VER
-#define APP_VER "1.0.0-rc.3"
+#define APP_VER "1.0.0-rc.4"
 #endif
 #else
 #define APP_NAME "SWARA XT  /  FM-1"

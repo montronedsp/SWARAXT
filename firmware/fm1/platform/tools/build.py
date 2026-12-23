@@ -187,10 +187,14 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx, cloud
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")
         flags.append(f'-DDATA_FAMILY="{DATA_FAMILY}"')
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
+    diagnostic = schedule == "rc-trace"
+    if diagnostic:
+        schedule = "rc"
     if schedule:
         flags.append("-DSWARA_F11=1")
         if schedule in ("early", "match", "stage", "bank", "live", "dly", "modes", "startup", "rc"):
-            flags.append("-DSWARA_SCHED_TRACE=1")
+            if schedule != "rc" or diagnostic:
+                flags.append("-DSWARA_SCHED_TRACE=1")
             if schedule != "match":
                 flags.extend(["-DSWARA_SCHED_REDRAW=1", "-DSWARA_SCHED_SERVICE=1", "-DSWARA_SCHED_EARLY=1"])
             if schedule != "early":
@@ -362,8 +366,8 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry", "early", "match", "stage", "bank", "live", "dly", "modes", "startup", "rc"),
-                    help="isolated FM-1 scheduling experiments, requires --clouds")
+    ap.add_argument("--schedule", choices=("base", "trace", "redraw", "service", "retry", "early", "match", "stage", "bank", "live", "dly", "modes", "startup", "rc", "rc-trace"),
+                    help="FM-1 profiles, requires --clouds (rc-trace adds correlated timing diagnostics)")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--clouds", action="store_true", help="F09 Clouds reverb, FM-1 only")
     modes.add_argument("--fx", action="store_true", help="F08 SWARA XT effects, FM-1 only")
@@ -429,12 +433,13 @@ def main():
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
     if a.schedule:
-        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28, "bank": 29, "live": 30, "dly": 31, "modes": 32, "startup": 33, "rc": 36}[a.schedule]
+        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28, "bank": 29, "live": 30, "dly": 31, "modes": 32, "startup": 33, "rc": 37, "rc-trace": 38}[a.schedule]
         PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
         name = f"SWARA-FM-F{12 if number >= 26 else 11}-{a.schedule}.fwsc"
-        if a.schedule == "rc":
-            VERSION = "1.0.0-rc.3"
-            name = f"SWARA-XT-FM1-{VERSION}.fwsc"
+        if a.schedule in ("rc", "rc-trace"):
+            VERSION = "1.0.0-rc.4"
+            suffix = "-diagnostics" if a.schedule == "rc-trace" else ""
+            name = f"SWARA-XT-FM1-{VERSION}{suffix}.fwsc"
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:

@@ -111,13 +111,25 @@ static void motion_strip(int p,const char **labels,const char **v,char buf[4][6]
 #ifdef SWARA_SCHED_TRACE
 #include "schedule_panel.h"
 #endif
+#ifdef SWARA_F12_RC
+static void timing_peak(int y,const char *label,uint32_t ticks,uint16_t colour){
+    char line[24];
+    memcpy(line,label,8);
+    if(ticks)format_peak(line,ticks);
+    else memcpy(line+8,"--",3);
+    center(0,y,240,&FONT_S,line,colour);
+}
+#endif
 static void motion_title(int p){
 #ifdef SWARA_SCHED_TRACE
     if(p==TIMING && trace_page){trace_rows(0);return;}
 #endif
     const ModPatch *m=&pair.motion;
     if(p==TIMING){
-#ifdef DINGHY_HOST
+#ifdef SWARA_F12_RC
+        timing_peak(8,"ISR max ",peak_ticks,AMBER);
+        timing_peak(33,"End max ",cloud_span,C_WHITE);
+#elif defined(DINGHY_HOST)
         center(0,8,240,&FONT_S,"Hardware timer only",AMBER);
         center(0,33,240,&FONT_S,"No device reading",C_WHITE);
 #else
@@ -172,7 +184,18 @@ static void motion_help(int p){
 #ifdef SWARA_SCHED_TRACE
     if(p==TIMING && trace_page){trace_rows(1);return;}
 #endif
-#if defined(SWARA_F09) && !defined(DINGHY_HOST)
+#ifdef SWARA_F12_RC
+    if(p==TIMING){
+        timing_peak(2,"Wet max ",cloud_peak,C_WHITE);
+        if(!missed && !filter_trip && !cloud_trip)
+            center(0,25,240,&FONT_S,"No faults",C_WHITE);
+        if(missed)center(0,25,80,&FONT_S,"OVERRUN",AMBER);
+        if(filter_trip)center(80,25,80,&FONT_S,"LOAD",AMBER);
+        if(cloud_trip)center(160,25,80,&FONT_S,cloud_trip==WET_LATE?"WET LAG":
+                             cloud_trip==WET_WORK?"WET CPU":"WET ISR",AMBER);
+        return;
+    }
+#elif defined(SWARA_F09) && !defined(DINGHY_HOST)
     if(p==TIMING){
         char line[24]="Wet max ";
         format_peak(line,cloud_peak);

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-only
-# Local FM-1 diagnostics only. No flasher, network or installation.
+# Local FM-1 build profiles.
 set -euo pipefail
 case "${1:-}" in
-    match|stage|bank|live|dly|modes|startup|rc) profile=$1 ;;
-    *) echo "Usage: bash tools/build-f12.sh match|stage|bank|live|dly|modes|startup|rc" >&2; exit 2 ;;
+    match|stage|bank|live|dly|modes|startup|rc|rc-trace) profile=$1 ;;
+    *) echo "Usage: bash tools/build-f12.sh match|stage|bank|live|dly|modes|startup|rc|rc-trace" >&2; exit 2 ;;
 esac
 mount=${FM_BUILD_MOUNT:?Set the dedicated build mount}
 mountpoint -q "$mount"

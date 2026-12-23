@@ -50,6 +50,9 @@ static void library_ui_title(void){
         center(0,6,240,&FONT_S,"Initialize User Library",AMBER);
         center(0,32,240,&FONT_S,library_ui_yes?"Backup verified: YES":"Backup verified: NO",C_WHITE);
     }else{
+#ifdef SWARA_SCHED_TRACE
+        center(0,6,240,&FONT_S,"Diagnostics build",AMBER);
+#endif
         center(0,32,240,&FONT_S,"MontroneDSP " APP_VER,C_WHITE);
     }
 }

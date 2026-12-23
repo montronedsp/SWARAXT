@@ -7,9 +7,10 @@ const root=process.env.FM_ROOT;
 const m=await import(root+'/refs/mflasher/web/lib/formats.js');
 const digest=b=>createHash("sha256").update(b).digest("hex");
 const clouds=process.argv.includes("--clouds");
-const variants={base:'91421',trace:'91422',redraw:'91423',service:'91424',retry:'91425',early:'91426',match:'91427',stage:'91428',bank:'91429',live:'91430',dly:'91431',modes:'91432',startup:'91433',rc:'91436'};
-const schedule=process.argv.includes('--schedule')?process.argv[process.argv.indexOf('--schedule')+1]:null;
-if(schedule!==null)assert.ok(clouds && Object.hasOwn(variants,schedule));
+const variants={base:'91421',trace:'91422',redraw:'91423',service:'91424',retry:'91425',early:'91426',match:'91427',stage:'91428',bank:'91429',live:'91430',dly:'91431',modes:'91432',startup:'91433',rc:'91437','rc-trace':'91438'};
+const profile=process.argv.includes('--schedule')?process.argv[process.argv.indexOf('--schedule')+1]:null;
+const schedule=profile==='rc-trace'?'rc':profile;
+if(profile!==null)assert.ok(clouds && Object.hasOwn(variants,profile));
 const fx=clouds || process.argv.includes("--fx");
 const instrument=fx || process.argv.includes("--instrument");
 const factory=instrument || process.argv.includes("--factory");
@@ -20,11 +21,11 @@ const third=fourth || process.argv.includes('--classic-c');
 const second=third || process.argv.includes('--classic-b');
 const classic=second || process.argv.includes('--classic');
 const dual=classic || process.argv.includes('--dual');
-const dualBuild=schedule?schedule:clouds?'f10':fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
-const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',schedule?variants[schedule]:clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
+const dualBuild=profile?profile:clouds?'f10':fx?'f08':instrument?'f07r1':factory?'f06':song?'f05':motion?'f04':fourth?'f03d':third?'f03c':second?'f03b':classic?'f03':'f02';
+const jobs=dual ? [[dualBuild+(process.argv.includes('--replay')?'-replay':''),'dinghy',profile?variants[profile]:clouds?'91419':fx?'91413':instrument?'91412':factory?'91410':song?'91409':motion?'91408':fourth?'91407':third?'91406':second?'91405':classic?'91404':'91403']] : process.argv.includes('--voice') ? [['f01d','dinghy','91402']] : [['dinghy','dinghy','990'],['felucca','felucca','900'],['bowzee','felucca','900'],['f01c','dinghy','91401'],['obervave',null,'9540']];
 for(const [folder,base,id] of jobs){
  const where=root+'/out/'+folder+'/build/';
- const file=schedule==='rc'?where+'SWARA-XT-FM1-1.0.0-rc.3.fwsc':base?where+(schedule?(Number(id)>=91426?'SWARA-FM-F12-':'SWARA-FM-F11-')+schedule:clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
+ const file=schedule==='rc'?where+'SWARA-XT-FM1-1.0.0-rc.4'+(profile==='rc-trace'?'-diagnostics':'')+'.fwsc':base?where+(schedule?(Number(id)>=91426?'SWARA-FM-F12-':'SWARA-FM-F11-')+schedule:clouds?'SWARA-FM-MIDI-F10':fx?'SWARA-FM-FX-F08':instrument?'SWARA-FM-INSTRUMENT-F07-R1':factory?'SWARA-FM-FACTORY-F06':song?'SWARA-FM-PATTERN-F05':motion?'SWARA-FM-MOD-F04':fourth?'SWARA-FM-CLASSIC-F03-D':third?'SWARA-FM-CLASSIC-F03-C':second?'SWARA-FM-CLASSIC-F03-B':classic?'SWARA-FM-CLASSIC-F03-A':dual?'SWARA-FM-DUAL-F02':folder==='f01d'?'SWARA-FM-SAW-F01-D':folder==='f01c'?'SWARA-FM-PLATFORM-TEST-F01-C':base)+'.fwsc':root+'/refs/obervave-4.0.fwsc';
  const raw=fs.readFileSync(file);
  function inspect(buf){
    const pkg=m.parsePackage(buf);
@@ -57,7 +58,11 @@ for(const [folder,base,id] of jobs){
           assert.ok(bytes.includes(title));
       }
       if(schedule==='rc'){
-        assert.ok(bytes.includes('MontroneDSP 1.0.0-rc.3') && bytes.includes('Initialize User Library'));
+        assert.ok(bytes.includes('MontroneDSP 1.0.0-rc.4') && bytes.includes('Initialize User Library'));
+        for(const str of ['ISR max ','End max ','Wet max ','OVERRUN','LOAD','WET LAG','WET CPU','WET ISR'])
+          assert.ok(bytes.includes(str),str);
+        for(const str of ['Post us','Valid job','Wet faults','Diagnostics build'])
+          assert.equal(bytes.includes(str),profile==='rc-trace',str);
         for(const str of ['MontroneDSP','SWARA XT FM-1'])
           assert.ok(bytes.includes(Buffer.from(str,'utf16le')));
       }

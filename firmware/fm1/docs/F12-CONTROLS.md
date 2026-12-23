@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the SWARA XT FM-1 1.0.0-rc.3 review candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers the SWARA XT FM-1 1.0.0-rc.4 review candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Startup sound
 
@@ -42,7 +42,7 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | ENV · AMP ENV | Attack | Decay | Sustain | Release | Speed 1×–8× | — |
 | FILTER ENV | Attack | Decay | Sustain | Release | Speed 1×–8× | — |
 | LFO 1 / 2 | Wave | Rate or beat | Attack | Mode | — | — |
-| TIMING | LFO 1 sync | Division 1 | LFO 2 sync | Division 2 | — | Diagnostic detail |
+| TIMING | LFO 1 sync | Division 1 | LFO 2 sync | Division 2 | — | Trace in diagnostic build |
 | FX · Board | Program | X | Y | Off / On | Right to Clouds | HD / Legacy on regular delays |
 | Clouds | Mix | Decay | Damp | Off / On | Left to Board | — |
 | ARP | Direction | Octaves | Rhythm | Division | — | Toggle arpeggiator |
@@ -99,6 +99,17 @@ On Delay, Delay FB, Delay Dub, 1/16, 1/12, 1/8 and 3/16, tap the physical **SEL*
 All seven delays share the current choice. SAVE records it with the sound, even when the board is bypassed. Browsing and bypass leave it alone. Switching during playback briefly fades the board and clears its repeats. Choose the mode before a passage if the existing tail matters.
 
 Clouds follows the board output. It can also run with the board bypassed. The board and reverb have independent bypasses. A held loop is audio in RAM and cannot be saved as part of a sound.
+
+### Timing and fault indicators
+
+Tap **LFO** until the title reads **TIMING**. The standard build keeps one timing screen. Times are in microseconds, with percentages shown up to the 5,805 µs audio block deadline. A dash means no sample has been recorded. Restart to reset the peaks.
+
+- **ISR max** is the longest measured audio interrupt.
+- **End max** is the longest elapsed time from audio application entry through the Clouds worker's processing end.
+- **Wet max** is the longest time spent in the Clouds worker.
+- **OVERRUN** shows an audio deadline miss. **LOAD** shows the Classic load guard. **WET LAG**, **WET CPU** and **WET ISR** show why Clouds was limited.
+
+On the diagnostic build, tap the physical **SEL** button on TIMING to cycle through the block timestamps, scheduling details, refusal counts and summary.
 
 ### Playing and recording
 

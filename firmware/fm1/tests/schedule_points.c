@@ -72,6 +72,44 @@ static void correlation(void){
     puts("PASS correlated End peak, different maxima, timer wrap, frozen page, alternate header, canceled/invalid jobs, five refusal and deadline classes");
 }
 #endif
+#ifdef SWARA_F12_RC
+static void timing_pixels(unsigned y,unsigned h){
+    for(unsigned i=0;i<240*h;i++)assert(fb[240*y+i]==swap16(cv_px[i]));
+}
+static void timing_summary(void){
+    page_to(TIMING);
+    screen(1);
+    cv_begin(240,58,INK);
+    center(0,8,240,&FONT_S,"ISR max --",AMBER);
+    center(0,33,240,&FONT_S,"End max --",C_WHITE);
+    timing_pixels(70,58);
+
+    peak_ticks=3756u*24;cloud_span=4787u*24;cloud_peak=957u*24;
+    screen(0);
+    cv_begin(240,58,INK);
+    center(0,8,240,&FONT_S,"ISR max 3756 us 64%",AMBER);
+    center(0,33,240,&FONT_S,"End max 4787 us 82%",C_WHITE);
+    timing_pixels(70,58);
+    cv_begin(240,48,INK);
+    center(0,2,240,&FONT_S,"Wet max 957 us 16%",C_WHITE);
+    center(0,25,240,&FONT_S,"No faults",C_WHITE);
+    timing_pixels(128,48);
+
+    missed=1;filter_trip=1;cloud_trip=WET_LATE;
+    screen(0);
+    cv_begin(240,48,INK);
+    center(0,2,240,&FONT_S,"Wet max 957 us 16%",C_WHITE);
+    center(0,25,80,&FONT_S,"OVERRUN",AMBER);
+    center(80,25,80,&FONT_S,"LOAD",AMBER);
+    center(160,25,80,&FONT_S,"WET LAG",AMBER);
+    timing_pixels(128,48);
+
+    missed=filter_trip=cloud_trip=0;
+    peak_ticks=cloud_span=cloud_peak=0;
+    screen(0);
+    puts("PASS compact TIMING values, percentages and simultaneous fault indicators");
+}
+#endif
 static void strips(void){
     page_to(TIMING);
     screen(1);
@@ -118,6 +156,9 @@ static void service(void){
 int main(int argc,char **argv){
     (void)argc;(void)argv;
     apply();instrument_boot();scan_library();publish();
+#ifdef SWARA_F12_RC
+    timing_summary();
+#endif
     strips();
 #ifdef SWARA_SCHED_TRACE
 #ifdef SWARA_SCHED_SERVICE
