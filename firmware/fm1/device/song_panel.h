@@ -277,7 +277,8 @@ static void song_confirm(void){
             if(unreadable_groups&(1u<<g)){
                 // A failed previous scan can have hidden an occupied slot.
                 // Re-index and show its real name before taking consent.
-                scan_pages();sequence_default();overwrite=0;
+                if(storage_reason()){status=2;return;}
+                rescan_group(g);sequence_default();overwrite=0;
                 status=(unreadable_groups&(1u<<g))?4:0;
                 return;
             }

@@ -12,7 +12,7 @@ If incompatible data blocks the library or GLOBAL, use the confirmed Initialize 
 
 ## Local build
 
-Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` for the standard candidate (FM-1_91437). Use `bash tools/build-f12.sh rc-trace` for the diagnostic candidate (FM-1_91438) with per-block scheduling telemetry. Both are local 1.0.0-rc.4 review builds. Historical checkpoints are pinned by their source revisions.
+Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` for the standard candidate (FM-1_91439). Use `bash tools/build-f12.sh rc-trace` for the diagnostic candidate (FM-1_91440) with per-block scheduling telemetry. Both are local 1.0.0-rc.5 review builds. Historical checkpoints are pinned by their source revisions.
 
 ## Development
 

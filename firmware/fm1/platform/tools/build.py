@@ -433,11 +433,11 @@ def main():
         PRODUCT, VERSION = "FM-1_91419", "0.19"
         name = "SWARA-FM-MIDI-F10.fwsc"
     if a.schedule:
-        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28, "bank": 29, "live": 30, "dly": 31, "modes": 32, "startup": 33, "rc": 37, "rc-trace": 38}[a.schedule]
+        number = {"base": 21, "trace": 22, "redraw": 23, "service": 24, "retry": 25, "early": 26, "match": 27, "stage": 28, "bank": 29, "live": 30, "dly": 31, "modes": 32, "startup": 33, "rc": 39, "rc-trace": 40}[a.schedule]
         PRODUCT, VERSION = f"FM-1_914{number}", f"0.{number}"
         name = f"SWARA-FM-F{12 if number >= 26 else 11}-{a.schedule}.fwsc"
         if a.schedule in ("rc", "rc-trace"):
-            VERSION = "1.0.0-rc.4"
+            VERSION = "1.0.0-rc.5"
             suffix = "-diagnostics" if a.schedule == "rc-trace" else ""
             name = f"SWARA-XT-FM1-{VERSION}{suffix}.fwsc"
     fm1pkg_make.SDK = a.sdk

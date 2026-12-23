@@ -6,7 +6,7 @@ Local and remote FM1 matched a83674725c35a8f0ee23ceb2ab7b5ad98772f0d8. RC2 (9143
 
 Use tools/build-f12.sh rc with the pinned JieLi Linux 20260730.1 release, AC79 ROM inventory and SDK loader. platform/tools/build.py selects PI32v2, -Os, function sections and no builtins. Production enables F02 through F09, compact and preview Classic tables, F11 redraw/service/early, F12 bank/live/dly/modes/startup/RC. Only rc-trace adds scheduling trace to this combination. The other checkpoint profiles are historical.
 
-RC4 app 531608 / 581564 bytes. Sections in hex, text 80ab4, RAM text b6c, data 678, bss 16268, pool 5125c. Pool spare 11684 bytes. BSS uses 92392 of 98304 bytes before accounting for other sections in their own regions. Static foreground path estimate 10784 / 24320 and nested IRQ estimate 1092 / 7936 bytes with 256-byte guard bands. No measured watermark or CPU peak for this exact binary. Earlier Stage observations cannot qualify it.
+RC4 app 531608 / 581564 bytes. Sections in hex, text 80ab4, RAM text b6c, data 678, bss 16268, pool 5125c. Pool spare 11684 bytes. Initialized data, alignment and BSS together use 92392 of 98304 bytes. Static foreground path estimate 10784 / 24320 and nested IRQ estimate 1092 / 7936 bytes with 256-byte guard bands. No measured watermark or CPU peak for this exact binary. Earlier Stage observations cannot qualify it.
 
 ### Execution and storage ownership
 

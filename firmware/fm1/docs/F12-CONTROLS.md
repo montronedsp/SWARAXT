@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers the SWARA XT FM-1 1.0.0-rc.4 review candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers the SWARA XT FM-1 1.0.0-rc.5 review candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Startup sound
 

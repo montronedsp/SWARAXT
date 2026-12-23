@@ -273,8 +273,23 @@ static int read_group(unsigned g,Sector *latest,Sector *scratch){
     }
     return readable;
 }
+// Only foreground entry points can acquire this pair. Wet service may run
+// between reads but neither the worker nor either ISR calls the store.
+static Sector store_workspace[2]
+#ifndef DINGHY_HOST
+    __attribute__((section(".pool.storage"),aligned(4)))
+#endif
+    ;
+static unsigned store_owned;
+static int rescan_group(unsigned g){
+    if(store_owned || g>=GROUPS)return 0;
+    store_owned=1;
+    int ok=read_group(g,store_workspace,store_workspace+1);
+    store_owned=0;
+    return ok;
+}
 static __attribute__((noinline)) void scan_pages(void){
-    Sector latest,scratch;
+    if(store_owned)return;
     protected_groups=owned_groups=0;
     memset(user_effects,0,sizeof user_effects);
     memset(pages_index,0,sizeof pages_index);
@@ -282,7 +297,7 @@ static __attribute__((noinline)) void scan_pages(void){
     for(unsigned j=0;j<16;j++)users[j].name=bank.patch[j].name;
     for(unsigned j=0;j<8;j++)songs[j].name=bank.song[j].name;
     for(unsigned g=0;g<GROUPS;g++)
-        if(!read_group(g,&latest,&scratch))read_group(g,&latest,&scratch);
+        if(!rescan_group(g))rescan_group(g);
 }
 static int group_needs_init(unsigned type,unsigned n){
     return !!(protected_groups&(1u<<(type?n/4:n/8)));
@@ -370,20 +385,20 @@ static unsigned commit_group(unsigned group,Sector *fresh,Sector *check){
     index_group(group,check,0,1);
     return 1;
 }
-static __attribute__((noinline)) unsigned initialize_group(unsigned group){
+static unsigned initialize_locked(unsigned group){
     if(group>=GROUPS)return 4;
     if(!save_idle())return 2;
-    Sector fresh,check;
-    if(!read_group(group,&fresh,&check))return 4;
+    Sector *fresh=store_workspace,*check=store_workspace+1;
+    if(!read_group(group,fresh,check))return 4;
     if((owned_groups&(1u<<group)) && !(protected_groups&(1u<<group)))return 1;
     // Confirmed reclamation writes an identical copy of the active valid
     // records (or an empty anchor). The active sector is never erased.
-    unsigned result=commit_group(group,&fresh,&check);
+    unsigned result=commit_group(group,fresh,check);
     if(result!=1)return result;
     // A pair of foreign sectors needs two distinct authorized transactions.
     // Re-read after the anchor so interruption never blesses the other side.
-    if(!read_group(group,&fresh,&check))return 4;
-    return (protected_groups&(1u<<group))?commit_group(group,&fresh,&check):1;
+    if(!read_group(group,fresh,check))return 4;
+    return (protected_groups&(1u<<group))?commit_group(group,fresh,check):1;
 }
 typedef struct {
     SoundImage image;
@@ -391,7 +406,7 @@ typedef struct {
 } SaveImage;
 static SaveImage pending_image;
 static void freeze_entry(SaveImage *out,unsigned type,Label name,int link){
-    *out=(SaveImage){0};
+    memset(out,0,sizeof *out);
     SoundImage *x=&out->image;
     if(type)x->sequence=freeze_sequence(name);
     else{
@@ -401,14 +416,14 @@ static void freeze_entry(SaveImage *out,unsigned type,Label name,int link){
         if(link){x->linked=1;x->sequence=freeze_sequence(song_name);}
     }
 }
-static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
+static unsigned save_locked(unsigned type,unsigned n,Label name,int link){
     if(!save_idle())return 2;
     if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
     unsigned group=type?n/4:n/8;
-    Sector fresh,check;
-    if(!read_group(group,&fresh,&check))return 4;
+    Sector *fresh=store_workspace,*check=store_workspace+1;
+    if(!read_group(group,fresh,check))return 4;
     if(group_needs_init(type,n))return 3;
-    StorePage *p=&fresh.page;
+    StorePage *p=&fresh->page;
     SaveImage live;
     freeze_entry(&live,type,name,link);
     const SaveImage *request=save_pending?&pending_image:&live;
@@ -417,11 +432,25 @@ static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,La
         p->sounds[n%8]=request->image;
         p->effects[n%8]=request->effects;
     }
-    unsigned result=commit_group(group,&fresh,&check);
+    unsigned result=commit_group(group,fresh,check);
     if(result==1 && same_bytes(request,&live,sizeof live)){
         if(type){song_name=name;pattern_dirty=0;}
         else{patch_name=name;sound_dirty=0;loaded_program=0;}
     }
+    return result;
+}
+static __attribute__((noinline)) unsigned initialize_group(unsigned group){
+    if(store_owned)return 2;
+    store_owned=1;
+    unsigned result=initialize_locked(group);
+    store_owned=0;
+    return result;
+}
+static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
+    if(store_owned)return 2;
+    store_owned=1;
+    unsigned result=save_locked(type,n,name,link);
+    store_owned=0;
     return result;
 }
 #else

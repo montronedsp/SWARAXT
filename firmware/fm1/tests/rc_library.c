@@ -265,6 +265,10 @@ int main(void){
     old.checksum=bank_crc(&old);assert(!blob_save(0,&old,sizeof old));
     scan_library();
     assert(save_idle());
+    store_owned=1;
+    assert(!rescan_group(0) && initialize_group(0)==2 &&
+           save_entry(0,0,(Label){"NESTED"},0)==2 && !test_writes);
+    store_owned=0;
     test_usb_active=1;
     assert(save_reason()==SAVE_USB && save_entry(0,0,(Label){"USB"},0)==2);
     assert(initialize_group(0)==2 && store_setup()==2 && !test_writes && !prefs_writes);
