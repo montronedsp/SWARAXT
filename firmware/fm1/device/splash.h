@@ -119,7 +119,7 @@ static int splash_draw(unsigned force){
             section_rows(0,202,240,38);
             // Product and release candidate sit under the approved artwork.
             cv_text(16,12,&FONT_S,"FM-1",AMBER);
-            const char *version="1.0.0-rc.2";
+            const char *version=APP_VER;
             cv_text(224-text_w(&FONT_S,version),12,&FONT_S,version,AMBER);
             cv_blit(0,202);
         }

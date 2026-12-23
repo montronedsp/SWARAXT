@@ -50,7 +50,9 @@ static void global_title(unsigned p){
 #ifdef SWARA_F12_RC
     if(p==PANIC){library_ui_title();return;}
 #endif
+#ifndef SWARA_F12_RC
     center(0,6,240,&FONT_S,p==GLOBAL?"PERFORMANCE":p==G_MIDI?"MIDI":p==G_CLOCK?"CLOCK":"SYSTEM",AMBER);
+#endif
     center(0,32,240,&FONT_S,p==GLOBAL?(filter_patch.on?"CLASSIC / FX + SEQ LOCK":"DRY / FX + SEQ LOCK"):
            p==G_MIDI?"PC bank / Seq USB out":p==G_CLOCK?"Auto follows MIDI":"SELECT  Timing",C_WHITE);
 }

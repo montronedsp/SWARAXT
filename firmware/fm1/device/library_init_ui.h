@@ -50,8 +50,7 @@ static void library_ui_title(void){
         center(0,6,240,&FONT_S,"Initialize User Library",AMBER);
         center(0,32,240,&FONT_S,library_ui_yes?"Backup verified: YES":"Backup verified: NO",C_WHITE);
     }else{
-        center(0,6,240,&FONT_S,"SYSTEM",AMBER);
-        center(0,32,240,&FONT_S,"MontroneDSP 1.0.0-rc.2",C_WHITE);
+        center(0,32,240,&FONT_S,"MontroneDSP " APP_VER,C_WHITE);
     }
 }
 static void library_ui_bottom(void){

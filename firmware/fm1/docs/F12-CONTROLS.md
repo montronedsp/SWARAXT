@@ -1,6 +1,6 @@
 # SWARA XT FM-1 · F12 performance guide
 
-This guide covers SWARA XT FM-1 1.0.0-rc.2. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
+This guide covers the SWARA XT FM-1 1.0.0-rc.3 review candidate. It retains Stage scheduling and the compact 91429 bank. Installation and physical storage tests require separate owner approval.
 
 ## Startup sound
 
@@ -22,7 +22,7 @@ Version 5 and 6 pages and the older SWARA banks remain readable. New saves use v
 
 Flo Bass opens with your saved filter mode. The factory default is Classic. PLAY starts the melody without a held key. From HOME, turn ALGORITHM one click left for MIXER or one click right for OSC 1. The next clockwise click from OSC 1 opens OSC 2. On MIXER, press SEL to reach trim, tracking, sub shape and the source mask. SEL returns to MIXER.
 
-**SELECT** is a rotary encoder. **SEL** is a separate push button. Turn ALGORITHM in either direction to step around the current page family, or tap the family button repeatedly to move forward. EDIT, LFO and SEQ remember the page. Entering ENV always starts at AMP ENV. Entering GLO starts at Performance. FX always opens the board.
+**SELECT** is a rotary encoder. **SEL** is a separate push button. Turn ALGORITHM in either direction to step around the current page family, or tap the family button repeatedly to move forward. EDIT and LFO remember the page. Entering SEQ opens Randomize. Tap SEQ again for Steps, then Clock, Play Mode, Pitch and Routing. The Amber bar shows the section and page number. Page buttons glow dimly at idle and the selected section lights brighter. ARP and FX also light brightly when enabled. Entering ENV always starts at AMP ENV. Entering GLO starts at Performance. FX always opens the board.
 
 MASTER controls output volume. OCT – and OCT + change keyboard octave from −2 to +2. Held keys retain their original release pitch. HOME cancels a dialog. It does not undo a sound edit. An asterisk marks changes in RAM. The 27 keys use monophonic note priority except during explicit step selection. USB notes from the keyboard use the chosen channel, or channel 1 in Omni.
 
@@ -46,10 +46,10 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | FX · Board | Program | X | Y | Off / On | Right to Clouds | HD / Legacy on regular delays |
 | Clouds | Mix | Decay | Damp | Off / On | Left to Board | — |
 | ARP | Direction | Octaves | Rhythm | Division | — | Toggle arpeggiator |
-| SEQ · STEPS | Note, CV or degree | Rest / Note / Tie | Velocity | Value | Step | Toggle step selection |
+| SEQ · RANDOMIZE | Lane | Low | High | Undo / redo | Lane | Randomize |
+| STEPS | Note, CV or degree | Rest / Note / Tie | Velocity | Value | Step | Toggle step selection |
 | CLOCK | Tempo | Length | Division | Swing | — | — |
 | PLAY MODE | Step / Arp / Seq | Gate | Rotation | Groove | — | Undo / redo |
-| RANDOM | Lane | Low | High | Undo / redo | Lane | Randomize |
 | PITCH | Representation | Tuning | Step | Coarse pitch | Step | — |
 | ROUTING | Auto / Int | — | USB sequence out | Free / Note / Jam | — | — |
 | GLO · Performance | Dry / Classic | FX lock | Seq lock | — | — | — |

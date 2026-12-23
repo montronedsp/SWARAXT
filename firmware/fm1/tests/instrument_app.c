@@ -84,15 +84,7 @@ static void boot_controls(void){
     turn(ENC_SELECT,-1);page_to(MODE_PAGE);turn(MODE_ENCODER,1);block();assert(classic_running);
     puts("PASS filter-only bypass, HOME LFO2 in both states, immediate skip, Step modulation with held N53 and silent stop");
 }
-static void edits(void){
-    press(BTN_SEQ);assert(nav.page==STEPS);
-    turn(ENC_KNOB2,-1);assert(pattern.cell[0].event==SEQ_REST);
-    turn(ENC_KNOB2,1);assert(pattern.cell[0].event==SEQ_NOTE);
-    press(BTN_SEQ);assert(nav.page==CLOCK);
-    press(BTN_SEQ);assert(nav.page==PLAYMODE);
-    turn(ENC_KNOB1,1);assert(arp_enabled && !step_only);
-    turn(ENC_KNOB1,1);assert(!arp_enabled && !step_only && pattern.mode==TRANSPORT_FREE);
-    press(BTN_SEQ);assert(nav.page==RANDOMIZE);
+static void randomize_round_trip(void){
     turn(ENC_KNOB2,-127);turn(ENC_KNOB3,127);
     assert(random_low==-48 && random_high==48);
     Pattern before=pattern;
@@ -101,6 +93,27 @@ static void edits(void){
     turn(ENC_KNOB4,-1);assert(!memcmp(&before,&pattern,sizeof before));
     turn(ENC_KNOB4,1);assert(!memcmp(&after,&pattern,sizeof after));
     turn(ENC_KNOB4,-1);
+}
+static void edits(void){
+#ifdef SWARA_F12_RC
+    press(BTN_HOME);press(BTN_SEQ);assert(nav.page==RANDOMIZE);
+    turn(ENC_ALGORITHM,-1);assert(nav.page==ROUTING);
+    turn(ENC_ALGORITHM,1);assert(nav.page==RANDOMIZE);
+    randomize_round_trip();
+    press(BTN_HOME);press(BTN_REC);assert(nav.page==STEPS && !record_mode);
+    press(BTN_HOME);press(BTN_SEQ);assert(nav.page==RANDOMIZE);
+#endif
+    press(BTN_SEQ);assert(nav.page==STEPS);
+    turn(ENC_KNOB2,-1);assert(pattern.cell[0].event==SEQ_REST);
+    turn(ENC_KNOB2,1);assert(pattern.cell[0].event==SEQ_NOTE);
+    press(BTN_SEQ);assert(nav.page==CLOCK);
+    press(BTN_SEQ);assert(nav.page==PLAYMODE);
+    turn(ENC_KNOB1,1);assert(arp_enabled && !step_only);
+    turn(ENC_KNOB1,1);assert(!arp_enabled && !step_only && pattern.mode==TRANSPORT_FREE);
+#ifndef SWARA_F12_RC
+    press(BTN_SEQ);assert(nav.page==RANDOMIZE);
+    randomize_round_trip();
+#endif
     press(BTN_SEQ);assert(nav.page==PITCHPAGE);
     turn(ENC_KNOB1,1);turn(ENC_KNOB4,1);
     assert(live_pitch.cv[0]==49*1024 && pattern.cell[0].note==48);
@@ -112,9 +125,35 @@ static void edits(void){
     press(BTN_SEQ);assert(nav.page==ROUTING);
     turn(ENC_KNOB3,1);assert(send_sequence);
     turn(ENC_KNOB4,1);assert(pattern.mode==TRANSPORT_NOTE);
-    press(BTN_SEQ);assert(nav.page==STEPS);
+    press(BTN_SEQ);assert(nav.page==SEQ_FIRST);
     puts("PASS six pages, step event order, independent pitch lanes, range bounds and reversible randomization");
 }
+#ifdef SWARA_F12_RC
+static void page_lights(void){
+    const unsigned pages_mask=(1u<<BTN_HOME)|(1u<<BTN_EDIT)|(1u<<BTN_ENV)|(1u<<BTN_LFO)|
+        (1u<<BTN_ARP)|(1u<<BTN_SEQ)|(1u<<BTN_GLO)|(1u<<BTN_FX)|(1u<<BTN_SAVE);
+    navigation_backlight();
+    assert(host_glow==pages_mask);
+    const int page_list[]={HOME,MIX,OSC2,ENV1,ENV2,LFO2,TIMING,ARP,RANDOMIZE,STEPS,G_CLOCK,FX,SAVE,LOAD};
+    const int light_list[]={BTN_HOME,BTN_EDIT,BTN_EDIT,BTN_ENV,BTN_ENV,BTN_LFO,BTN_LFO,
+                            BTN_ARP,BTN_SEQ,BTN_SEQ,BTN_GLO,BTN_FX,BTN_SAVE,-1};
+    arp_enabled=0;pair.motion.fx.on=0;space.on=0;
+    for(unsigned i=0;i<sizeof page_list/sizeof *page_list;i++){
+        page_to(page_list[i]);navigation_lights();
+        assert((host_leds&pages_mask)==(light_list[i]<0?0:1u<<light_list[i]));
+        assert(host_glow==pages_mask);
+    }
+    page_to(HOME);arp_enabled=1;space.on=1;navigation_lights();
+    assert((host_leds&pages_mask)==((1u<<BTN_HOME)|(1u<<BTN_ARP)|(1u<<BTN_FX)));
+    space.on=0;pair.motion.fx.on=1;navigation_lights();
+    assert(host_leds&(1u<<BTN_FX));
+    filter_trip=1;navigation_lights();
+    assert(!(host_leds&(1u<<BTN_FX)));
+    filter_trip=0;pair.motion.fx.on=0;arp_enabled=0;navigation_lights();
+    assert((host_leds&pages_mask)==(1u<<BTN_HOME));
+    puts("PASS dim navigation buttons, bright page family, and FX/ARP status");
+}
+#endif
 static void routes(void){
     for(unsigned type=0;type<4;type++){
         choose_pitch(&live_pitch,&pattern,type);
@@ -189,4 +228,8 @@ static void storage(void){
     bad=bank;bad.pitch[2].tuning=37;bad.checksum=bank_crc(&bad);assert(!bank_valid(&bad));
     puts("PASS legacy schema 2 migration, independent pitch-lane recall, CRC-protected range rejection and tuning limits");
 }
-int main(void){boot_controls();edits();routes();storage();}
+int main(void){boot_controls();edits();
+#ifdef SWARA_F12_RC
+    page_lights();
+#endif
+routes();storage();}

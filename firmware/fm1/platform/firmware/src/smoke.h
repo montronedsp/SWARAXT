@@ -15,6 +15,12 @@
 typedef struct { uint8_t schema,octave,ch,internal,tempo,click; } Setup;
 static Setup cfg = {1,2,0,0,120,0}; /* octave stored with a +2 bias */
 static Nav nav;
+static const uint8_t page_buttons[]={
+    BTN_HOME,BTN_EDIT,BTN_ENV,BTN_LFO,BTN_ARP,BTN_SEQ,BTN_GLO,
+#ifdef SWARA_F12_RC
+    BTN_FX,BTN_SAVE,
+#endif
+};
 static uint32_t idle_ok, dirty, chosen, cursor, status, last_change;
 static uint8_t held[27];
 #ifdef SWARA_F02
@@ -36,9 +42,16 @@ static const char *const pages[]={"HOME",
 #else
     "OSC 1","OSC 2","MIX","FILTER","VOICE","MATRIX","ENV 1","ENV 2",
 #endif
-    "LFO 1","LFO 2","TIMING","ARP","STEPS","CLOCK","PLAY MODE",
+    "LFO 1","LFO 2","TIMING","ARP",
+#if defined(SWARA_F07) && defined(SWARA_F12_RC)
+    "RANDOM",
+#endif
+    "STEPS","CLOCK","PLAY MODE",
 #ifdef SWARA_F07
-    "RANDOM","PITCH","ROUTING",
+#ifndef SWARA_F12_RC
+    "RANDOM",
+#endif
+    "PITCH","ROUTING",
 #endif
     "GLOBAL",
 #ifdef SWARA_F12
@@ -223,6 +236,40 @@ static void confirmed(void){
     }
 }
 static void center(int,int,int,const felucca_font_t*,const char*,uint16_t);
+#ifdef SWARA_F12_RC
+static const char *const page_titles[PAGES]={
+    [HOME]="Home",[MIX]="Mixer",[OSC1]="Oscillator 1",[OSC2]="Oscillator 2",
+    [FILTER]="Filter",[VOICE]="Mixer Detail",[MATRIX]="Mod Matrix",
+    [ENV1]="Filter Env",[ENV2]="Amp Env",[LFO1]="LFO 1",[LFO2]="LFO 2",
+    [TIMING]="Timing",[ARP]="Arpeggiator",[STEPS]="Steps",[CLOCK]="Seq Clock",
+    [PLAYMODE]="Play Mode",[RANDOMIZE]="Randomize",[PITCHPAGE]="Seq Pitch",
+    [ROUTING]="Seq Routing",[GLOBAL]="Performance",[G_MIDI]="MIDI",
+    [G_CLOCK]="Global Clock",[PANIC]="System",[LOAD]="Browse",[SAVE]="Save",
+    [DISCARD]="Confirm",[FX]="Board FX"
+};
+static void page_heading(const char *title){
+    const felucca_font_t *font=text_w(&FONT_L,title)<=224?&FONT_L:&FONT_S;
+    cv_begin(240,40,INK);
+    center(0,font==&FONT_L?4:12,240,font,title,C_WHITE);
+    cv_blit(0,30);
+}
+static void page_section(int page){
+    static const char *const groups[]={"HOME","EDIT","ENV","LFO","ARP","SEQ","GLO"};
+    int group=family(page);
+    if(!group){
+        cv_text(6,7,&FONT_S,page==FX?"FX":page==HOME?"HOME":"LIBRARY",INK);
+        return;
+    }
+    const char *name=groups[group];
+    cv_text(6,7,&FONT_S,name,INK);
+    if(count[group]>1){
+        char index[]="1/1";
+        index[0]+=(char)(page-first[group]);
+        index[2]+=(char)(count[group]-1);
+        cv_text(10+text_w(&FONT_S,name),7,&FONT_S,index,INK);
+    }
+}
+#endif
 #ifdef SWARA_F01_D
 #include "voice_panel.h"
 #ifdef SWARA_F03
@@ -262,13 +309,12 @@ static void controls(uint32_t b){
 #endif
 #endif
     int e,delta[4],i;
-    static const uint8_t buttons[]={BTN_HOME,BTN_EDIT,BTN_ENV,BTN_LFO,BTN_ARP,BTN_SEQ,BTN_GLO};
 #ifdef SWARA_F12_RC
     Preferences prior_preferences=preferences();
     if(b)setup_activity=fm1_ms;
 #endif
     int old_oct=cfg.octave, old_ch=cfg.ch, old_clk=cfg.internal, old_t=cfg.tempo, old_click=cfg.click;
-    for(i=0;i<7;i++)if(b&(1u<<buttons[i])){page_to(navigate(&nav,i));break;}
+    for(i=B_HOME;i<=B_GLO;i++)if(b&(1u<<page_buttons[i])){page_to(navigate(&nav,i));break;}
 #ifdef SWARA_F05
     if(b&(1u<<BTN_PLAY)){
         if(clk_run){record_mode=0;++panel_revision;}
@@ -489,7 +535,7 @@ static void screen(int force){
     uint32_t bottom=p | (uint32_t)cfg.ch<<5 | (uint32_t)cfg.internal<<10 | (uint32_t)cfg.tempo<<11 |
                     (uint32_t)cfg.click<<19 | ext<<20;
 #ifdef SWARA_F12_RC
-    top|=(unsigned)setup_failed<<20;
+    top|=(unsigned)setup_failed<<20 | (unsigned)(filter_trip!=0)<<21;
     if(family(p)==B_GLO)mid|=dirty<<28 | (unsigned)setup_failed<<29;
     if(p==PANIC){
         mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16;
@@ -650,10 +696,15 @@ static void screen(int force){
                              cloud_trip==WET_WORK?"WET CPU":"WET ISR",INK);
         else
 #endif
+#ifdef SWARA_F12_RC
+        if(filter_trip)cv_text(6,7,&FONT_S,"LOAD LIMIT",INK);
+        else page_section(p);
+#else
         cv_text(6,7,&FONT_S,pages[p],INK);
+#endif
 #ifdef SWARA_F05
 #ifdef SWARA_F12_RC
-        if(dirty)cv_text(75,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
+        if(dirty && !filter_trip)cv_text(75,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
         if(sound_dirty || pattern_dirty)cv_text(86,7,&FONT_S,"*",INK);
 #else
         if(dirty || sound_dirty || pattern_dirty)cv_text(86,7,&FONT_S,"*",INK);
@@ -674,11 +725,20 @@ static void screen(int force){
         }
         if(cfg.octave<2)oct[4]='-';
         oct[5]=(char)('0'+(cfg.octave<2?2-cfg.octave:cfg.octave-2));
+#ifdef SWARA_F12_RC
+        static unsigned old_heading=~0u;
+        unsigned heading=p==FX && space_page?PAGES:p;
+        if(force || heading!=old_heading){
+            old_heading=heading;
+            if(p!=HOME)page_heading(heading==PAGES?"Clouds":page_titles[p]);
+            else{
+#else
         if(force){
+#endif
             const char *name=APP_NAME;
 #ifdef SWARA_F03
-            #ifdef SWARA_F12_RC
-            name=filter_trip?"LOAD LIMIT / FILTER":filter_patch.on?APP_NAME:"SWARA XT FM-1 / Dry";
+#ifdef SWARA_F12_RC
+            name=page_titles[HOME];
 #else
             name=filter_trip?"LOAD LIMIT / FILTER":filter_patch.on?APP_NAME:"SWARA FM  /  DRY";
 #endif
@@ -688,7 +748,11 @@ static void screen(int force){
             if(!filter_trip && (p==ENV1 || p==ENV2))name=p==ENV1?"FILTER ENV":"AMP ENV";
 #endif
             char title[25]="SWARA  DRY  ";
-            if(p==HOME && !filter_trip){
+            if(p==HOME
+#ifndef SWARA_F12_RC
+               && !filter_trip
+#endif
+               ){
                 if(filter_patch.on)memcpy(title+7,"CLS",3);
                 memcpy(title+12,patch_name.text,sizeof patch_name.text);
 #ifdef SWARA_F06
@@ -709,6 +773,9 @@ static void screen(int force){
             }
 #endif
             cv_begin(240,40,INK);center(0,12,240,&FONT_S,name,C_WHITE);cv_blit(0,30);
+#ifdef SWARA_F12_RC
+            }
+#endif
         }
         cv_begin(240,58,INK);
 #ifdef SWARA_F12
@@ -788,6 +855,28 @@ static void screen(int force){
         cv_blit(0,128);
     }
 }
+#ifdef SWARA_F12_RC
+static void navigation_backlight(void){
+    for(unsigned i=0;i<sizeof page_buttons;i++)fm1_led_key_glow(page_buttons[i],1);
+}
+static void navigation_lights(void){
+    static unsigned previous=~0u;
+    int page=nav.page, group=family(page);
+    unsigned bright=group!=B_HOME || page==HOME?1u<<page_buttons[group]:0;
+    if(arp_enabled)bright|=1u<<BTN_ARP;
+    if(page==FX || ((pair.motion.fx.on || (space.on && !cloud_trip)) && !filter_trip))
+        bright|=1u<<BTN_FX;
+    if(page==SAVE)bright|=1u<<BTN_SAVE;
+    unsigned changed=previous==~0u?~0u:bright^previous;
+    if(changed){
+        previous=bright;
+        for(unsigned i=0;i<sizeof page_buttons;i++){
+            unsigned bit=1u<<page_buttons[i];
+            if(changed&bit)fm1_led_key(page_buttons[i],(bright&bit)!=0);
+        }
+    }
+}
+#endif
 static void app_main(void){
     uint32_t prev=0,k,force=1;
 #ifndef SWARA_F12_RC
@@ -814,6 +903,9 @@ static void app_main(void){
     splash_sync_pending=1;
 #endif
 #endif
+#endif
+#ifdef SWARA_F12_RC
+    navigation_backlight();
 #endif
     for(;;){
         uint32_t keys,down,up,rel,b,lit=0,base;
@@ -869,7 +961,12 @@ static void app_main(void){
 #endif
         for(k=0;k<27u;k++)fm1_led_key(KEY_LED(k),lit>>k&1u);
         fm1_led_key(BTN_OCT_DOWN,cfg.octave<2);fm1_led_key(BTN_OCT_UP,cfg.octave>2);
-        fm1_led_key(BTN_GLO,family(nav.page)==B_GLO);fm1_led_key(BTN_PLAY,clk_run);
+        fm1_led_key(BTN_PLAY,clk_run);
+#ifdef SWARA_F12_RC
+        fm1_led_key(BTN_REC,record_mode!=0);
+        navigation_lights();
+#else
+        fm1_led_key(BTN_GLO,family(nav.page)==B_GLO);
 #ifdef SWARA_F05
 #ifdef SWARA_F08
 #ifdef SWARA_F09
@@ -880,6 +977,7 @@ static void app_main(void){
 #endif
         fm1_led_key(BTN_REC,record_mode!=0);fm1_led_key(BTN_ARP,arp_enabled);
         fm1_led_key(BTN_SEQ,pattern_page(nav.page) && nav.page!=ARP);
+#endif
 #endif
 #ifdef SWARA_F09
         // Also cover IRQs during controls and MIDI, before drawing.

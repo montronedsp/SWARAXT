@@ -17,7 +17,11 @@ static void space_fault(char line[24],unsigned trip,uint32_t ticks){
     format_peak(line,ticks);
 }
 static void space_title(void){
+#ifdef SWARA_F12_RC
+    center(0,8,240,&FONT_S,"Stereo reverb",AMBER);
+#else
     center(0,0,240,&FONT_L,"Clouds",AMBER);
+#endif
     unsigned trip=cloud_trip;
     if(trip){
         char line[24];

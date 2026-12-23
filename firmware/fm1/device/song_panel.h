@@ -329,7 +329,7 @@ static void song_confirm(void){
 }
 static void recorder(void){
     if(nav.page!=STEPS && nav.page!=CLOCK){
-        nav.last[B_SEQ]=0;page_to(STEPS);return;
+        nav.last[B_SEQ]=STEPS-first[B_SEQ];page_to(STEPS);return;
     }
     step_keys=0;
     record_mode=record_mode?0:nav.page==STEPS?1:2;
@@ -439,19 +439,28 @@ static void song_edit(int p,int select,const int *d){
 }
 static void draw_steps(unsigned head){
     cv_begin(240,58,INK);
+#ifdef SWARA_F12_RC
+    char step[4];number(step,step_cursor+1);
+    cv_text(6,0,&FONT_S,song_name.text,C_WHITE);
+    center(107,0,78,&FONT_S,arp_enabled?"ARP ON":step_only?"STEP":"SEQ",AMBER);
+    center(188,0,50,&FONT_S,step,C_WHITE);
+    const int top=17,note_y=33,mark_h=35,velocity_shift=4;
+#else
+    const int top=1,note_y=29,mark_h=51,velocity_shift=3;
+#endif
     for(unsigned i=0;i<16;++i){
         int x=8+i*14;
         Cell a=pattern.cell[i];
         int active=((i+16-pattern.rotation)&15)<pattern.length;
         int marked=i==step_cursor;
         uint16_t c=marked?INK:active?C_WHITE:RGB(146,146,136);
-        if(marked)cv_rect(x,1,13,51,AMBER);
-        if(!active){for(int j=0;j<5;j++){cv_rect(x+4+j,3+j,1,1,c);cv_rect(x+8-j,3+j,1,1,c);}}
+        if(marked)cv_rect(x,top,13,mark_h,AMBER);
+        if(!active){for(int j=0;j<5;j++){cv_rect(x+4+j,top+2+j,1,1,c);cv_rect(x+8-j,top+2+j,1,1,c);}}
         if(a.event==SEQ_NOTE){
-            int h=4+(a.velocity>>3);
-            cv_rect(x+3,29-h,7,h,c);
-        }else if(a.event==SEQ_REST)cv_rect(x+2,22,9,2,c);
-        else{cv_rect(x+1,19,6,2,c);cv_rect(x+6,21,6,2,c);}
+            int h=4+(a.velocity>>velocity_shift);
+            cv_rect(x+3,note_y-h,7,h,c);
+        }else if(a.event==SEQ_REST)cv_rect(x+2,note_y-7,9,2,c);
+        else{cv_rect(x+1,note_y-10,6,2,c);cv_rect(x+6,note_y-8,6,2,c);}
         cv_rect(x+3,49-a.cc,7,1+a.cc,marked?INK:AMBER);
         if(i==head)cv_rect(x,54,13,4,C_WHITE);
     }
@@ -475,6 +484,9 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         }
         return;
     }
+#ifdef SWARA_F12_RC
+    int new_heading=force || (old&31u)!=(unsigned)p;
+#endif
     head=next;last=fm1_ms;old=key;revision=panel_revision;
     static const char *const divs[]={"1/1","1/2","1/2T","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32","1/32T","1/64"};
     static const char *const dirs[]={"Up","Down","UpDn","Rand","Order"};
@@ -482,29 +494,40 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     static const char *const grooves[]={"Swing","Shuf","Push","Lag","Human","Monkey"};
     static const char *const events[]={"Note","Rest","Tie"};
     static const char *const types[]={"Sound","Seq","Setup"};
-    char buf[4][8]={{0}},num[5],bpm[5];
+    char buf[4][8]={{0}},bpm[5];
     const char *labels[4]={"--","--","--","--"};
     const char *v[4]={buf[0],buf[1],buf[2],buf[3]};
     const char *tip="";
     number(bpm,cfg.tempo);
     cv_begin(240,30,AMBER);
+#ifdef SWARA_F12_RC
+    if(filter_trip)cv_text(6,7,&FONT_S,"LOAD LIMIT",INK);
+    else page_section(p);
+#else
     cv_text(6,7,&FONT_S,pages[p],INK);
+#endif
     if(pattern_page(p)?pattern_dirty:kind==2?dirty:kind?pattern_dirty:sound_dirty)cv_text(95,7,&FONT_S,"*",INK);
 #ifdef SWARA_F12_RC
-    if(dirty)cv_text(83,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
+    if(dirty && !filter_trip)cv_text(83,7,&FONT_S,setup_failed || !safe_sector()?"!":"G",INK);
 #endif
     center(110,7,60,&FONT_S,ext?"EXT":bpm,INK);
     center(174,7,66,&FONT_S,run?"PLAY":"STOP",INK);cv_blit(0,0);
+#ifdef SWARA_F12_RC
+    if(new_heading)page_heading(page_titles[p]);
+#else
     cv_begin(240,40,INK);
+#endif
     if(pattern_page(p)){
-        number(num,step_cursor+1);
+#ifndef SWARA_F12_RC
+        char num[5];number(num,step_cursor+1);
         cv_text(6,12,&FONT_S,song_name.text,C_WHITE);
         center(107,12,78,&FONT_S,arp_enabled?"ARP ON":step_only?"STEP":"SEQ",AMBER);
         center(188,12,50,&FONT_S,num,C_WHITE);cv_blit(0,30);
+#endif
         draw_steps(head);
     }else{
         Label name=p==SAVE?draft:candidate();
-        center(0,12,240,&FONT_S,p==DISCARD?(kind?"Discard seq edits?":
+        const char *prompt=p==DISCARD?(kind?"Discard seq edits?":
 #ifdef SWARA_F07
 #ifdef SWARA_F12
                 confirm_sequence?"Replace sound + seq?":
@@ -521,24 +544,30 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
             p==SAVE?(overwrite?"Overwrite slot?":kind==2?"Device settings":"Name / destination"):
 #ifdef SWARA_F07
 #ifdef SWARA_F12
-            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":has_sequence(browse[0])?(may_replace_sequence()?"Sound + sequence":"Sound / keep playing"):"Sound only",C_WHITE);
+            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":has_sequence(browse[0])?(may_replace_sequence()?"Sound + sequence":"Sound / keep playing"):"Sound only";
 #else
-            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":"Sound + XT sequence",C_WHITE);
+            kind?"Sequence library":seq_lock?"Sound / SEQ LOCK":"Sound + XT sequence";
 #endif
 #else
-            kind?"Sequence library":"Sound / SEQ LOCK",C_WHITE);
+            kind?"Sequence library":"Sound / SEQ LOCK";
 #endif
-        cv_blit(0,30);cv_begin(240,58,INK);
+#ifdef SWARA_F12_RC
+        const int name_y=4,detail_y=22;
+#else
+        const int name_y=6,detail_y=32;
+        center(0,12,240,&FONT_S,prompt,C_WHITE);cv_blit(0,30);
+#endif
+        cv_begin(240,58,INK);
         const char *entry=kind==2?"GLOBAL":name.text[0]?name.text:"Empty";
 #ifdef SWARA_F06
         unsigned id=browse[0];
         int xt=p!=SAVE && !kind && id && id<=FACTORY_COUNT;
         if(xt)entry=programs[id-1].title;
 #endif
-        center(0,6,240,&FONT_S,entry,AMBER);
+        center(0,name_y,240,&FONT_S,entry,AMBER);
         if(p==SAVE && kind!=2){
             Label oldname=user_label();
-            center(0,32,240,&FONT_S,oldname.text[0]?oldname.text:"Empty",C_WHITE);
+            center(0,detail_y,240,&FONT_S,oldname.text[0]?oldname.text:"Empty",C_WHITE);
         }
 #ifdef SWARA_F06
         else if(xt){
@@ -553,10 +582,13 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
             unsigned display_id=id;
 #endif
             bank_id[12]+=display_id/10;bank_id[13]+=display_id%10;
-            center(0,32,240,&FONT_S,bank_id,C_WHITE);
-        }else if(kind==1 && browse[1]==2)center(0,32,240,&FONT_S,"Down arp / 2 oct",C_WHITE);
+            center(0,detail_y,240,&FONT_S,bank_id,C_WHITE);
+        }else if(kind==1 && browse[1]==2)center(0,detail_y,240,&FONT_S,"Down arp / 2 oct",C_WHITE);
 #endif
-        else if(kind!=2)center(0,32,240,&FONT_S,browse[kind]<(kind?SEQ_ROM:SOUND_ROM)?"Read only":"User",C_WHITE);
+        else if(kind!=2)center(0,detail_y,240,&FONT_S,browse[kind]<(kind?SEQ_ROM:SOUND_ROM)?"Read only":"User",C_WHITE);
+#ifdef SWARA_F12_RC
+        center(0,41,240,&FONT_S,prompt,C_WHITE);
+#endif
         cv_blit(0,70);
     }
     if(p==STEPS){
