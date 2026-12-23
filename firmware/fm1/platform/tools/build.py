@@ -187,31 +187,36 @@ def build_app(voice, dual, classic, motion, song, factory, instrument, fx, cloud
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")
         flags.append(f'-DDATA_FAMILY="{DATA_FAMILY}"')
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
-    diagnostic = schedule == "rc-trace"
-    if diagnostic:
-        schedule = "rc"
-    if schedule:
+    # Production is one explicit combination. Checkpoint experiments below
+    # are retained only for source replay and cannot select RC scheduling.
+    if schedule in ("rc", "rc-trace"):
+        build_f12_bank()
         flags.append("-DSWARA_F11=1")
-        if schedule in ("early", "match", "stage", "bank", "live", "dly", "modes", "startup", "rc"):
-            if schedule != "rc" or diagnostic:
-                flags.append("-DSWARA_SCHED_TRACE=1")
+        if schedule == "rc-trace":
+            flags.append("-DSWARA_SCHED_TRACE=1")
+        flags.extend(["-DSWARA_SCHED_REDRAW=1", "-DSWARA_SCHED_SERVICE=1",
+                      "-DSWARA_SCHED_EARLY=1", "-DSWARA_F12=1", "-DSWARA_F12_BANK=1",
+                      "-Ibuild/gen", "-DSWARA_F12_LIVE=1", "-DSWARA_F12_DLY=1",
+                      "-DSWARA_F12_MODES=1", "-DSWARA_F12_STARTUP=1", "-DSWARA_F12_RC=1"])
+    elif schedule:
+        flags.append("-DSWARA_F11=1")
+        if schedule in ("early", "match", "stage", "bank", "live", "dly", "modes", "startup"):
+            flags.append("-DSWARA_SCHED_TRACE=1")
             if schedule != "match":
                 flags.extend(["-DSWARA_SCHED_REDRAW=1", "-DSWARA_SCHED_SERVICE=1", "-DSWARA_SCHED_EARLY=1"])
             if schedule != "early":
                 flags.append("-DSWARA_F12=1")
-            if schedule in ("bank", "live", "dly", "modes", "startup", "rc"):
+            if schedule in ("bank", "live", "dly", "modes", "startup"):
                 build_f12_bank()
                 flags.extend(["-DSWARA_F12_BANK=1", "-Ibuild/gen"])
-            if schedule in ("live", "dly", "modes", "startup", "rc"):
+            if schedule in ("live", "dly", "modes", "startup"):
                 flags.append("-DSWARA_F12_LIVE=1")
-            if schedule in ("dly", "modes", "startup", "rc"):
+            if schedule in ("dly", "modes", "startup"):
                 flags.append("-DSWARA_F12_DLY=1")
-            if schedule in ("modes", "startup", "rc"):
+            if schedule in ("modes", "startup"):
                 flags.append("-DSWARA_F12_MODES=1")
-            if schedule in ("startup", "rc"):
+            if schedule == "startup":
                 flags.append("-DSWARA_F12_STARTUP=1")
-            if schedule == "rc":
-                flags.append("-DSWARA_F12_RC=1")
         elif schedule != "base":
             flags.append("-DSWARA_SCHED_" + schedule.upper() + "=1")
     if dual:

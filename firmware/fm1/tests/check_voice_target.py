@@ -84,7 +84,7 @@ if song:
     pulse_frame=20 if clouds else 12
     assert re.search(r'\bsp \+= -%d\b'%pulse_frame,seq)
     # In F10 the first call also moves the saved score pointer to r1.
-    copies=re.findall(r'r2 = (\d+)\n(?:[^\n]*\br[01] = [^\n]*\n){1,2}[^\n]*call[^\n]*<memcpy ',seq)
+    copies=re.findall(r'r2 = (\d+)\n(?:[^\n]*\b(?:r[01]|r1_r0) = [^\n]*\n){1,2}[^\n]*call[^\n]*<memcpy ',seq)
     assert seq.count('<memcpy ')==2
     assert copies==['74','32'],copies
     for func in ['dual_random_byte','apply_player']:
@@ -155,6 +155,12 @@ if clouds:
         assert irq.count(' = 67588 ')==10
         for reg,reads in ((0,2),(3,1),(4,2),(12,3)):
             assert f'r{reg} = 67588 ' in irq and irq.count(f' = [r{reg}+0]')==reads
+    elif profile=='rc-trace':
+        # RC5 diagnostics retain all eight TIMER4 reads. Inspect the
+        # register assignment independently from the standard profile.
+        assert irq.count(' = 67588 ')==8
+        for reg,reads in ((3,1),(4,3),(14,4)):
+            assert f'r{reg} = 67588 ' in irq and irq.count(f' = [r{reg}+0]')==reads
     elif schedule in ('dly','modes','startup','rc'):
         # The compiler reuses r4 on entry and rematerializes the TIMER4
         # address in r12 on converging paths. Check the actual reads too.
@@ -168,7 +174,7 @@ if clouds:
     # The pinned backend tests elapsed >> 8 against 375 (96,000 ticks).
     assert ' < 375)' in irq and ' = 139320 ' in irq
     print('PASS Classic probes, ISR guard, overrun and wet telemetry')
-    for name,frame0,edges in [('cloud_render',20,set()),('cloud_service',76 if schedule=='rc' and traced else 60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
+    for name,frame0,edges in [('cloud_render',24 if profile=='rc-trace' else 20,set()),('cloud_service',60,{'cloud_lfo_step'}),('cloud_lfo_step',16,set())]:
         body=dis.split('\n'+name+':\n',1)[1].split('\n\n',1)[0]
         assert set(re.findall(r'\bcall\s+[^\n<]*<(\w+) ',body))==edges
         assert 'sp += -%d'%frame0 in body
@@ -262,7 +268,7 @@ if third:
     assert len(re.findall(r'!= 5\) goto -',fir))==2
     assert 'sp += -92' in fir
     print('PASS two five-stage tail loops, first-note and trip latches, 92 B FIR local frame')
-frame=204 if schedule in ("dly","modes","startup","rc") else 212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
+frame=196 if profile=="rc-trace" else 204 if schedule in ("dly","modes","startup","rc") else 212 if traced else 204 if clouds else 176 if fx else 156 if factory else 168 if song else 136 if third else 132 if second else 112 if classic else 80 if dual else 32
 assert re.search(r'\bsp \+= -%d\b'%frame,irq)
 print("PI32v2 app has no named unresolved symbols, heap or floating helpers")
 print("ISR direct calls",sorted(calls),f", {frame} B local frame in addition to saved registers and callees")
