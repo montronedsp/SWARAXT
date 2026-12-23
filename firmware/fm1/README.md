@@ -10,6 +10,10 @@ New user sounds include board power, program, X/Y, delay quality and all Clouds 
 
 If incompatible data blocks the library or GLOBAL, use the confirmed Initialize User Library operation in GLOBAL → SYSTEM. Save and verify a full-flash backup before confirming. The initialized library retains the existing SWARA presets and legacy banks. See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
 
+## Local review
+
+On the RC5 branch, press SAVE, turn SELECT for the destination and use K2 on Sound to include the current sequence. SEL commits or asks before overwriting. HOME cancels a waiting request. For review evidence see the [architecture inventory](docs/STABILIZATION.md) and [qualification and hardware procedure](docs/RC5-QUALIFICATION.md).
+
 ## Local build
 
 Use the pinned Linux JieLi toolchain and AC79 SDK with the retained F10 ROM inventory. Set FM_BUILD_MOUNT, FM_ROOT, JIELI_TOOLCHAIN and AC79_SDK. FM_ROOT contains F10-review/Source/ROM. Run `bash tools/build-f12.sh rc` for the standard candidate (FM-1_91439). Use `bash tools/build-f12.sh rc-trace` for the diagnostic candidate (FM-1_91440) with per-block scheduling telemetry. Both are local 1.0.0-rc.5 review builds. Historical checkpoints are pinned by their source revisions.

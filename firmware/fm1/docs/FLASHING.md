@@ -1,8 +1,8 @@
 # Installing SWARA XT on the FM-1
 
-**Public pre-release 1.0.0-rc.2 by MontroneDSP. Physical qualification is pending.**
+**MontroneDSP · Local 1.0.0-rc.5 review builds. Physical qualification is pending.** Installation requires separate owner approval. Do not initialize the library or overwrite user data as part of installation.
 
-Use the [pre-release downloads](https://github.com/montronedsp/SWARAXT/releases/tag/fm1-v1.0.0-rc.2) and make a verified full-flash backup before installation.
+The [published RC2 preview](https://github.com/montronedsp/SWARAXT/releases/tag/fm1-v1.0.0-rc.2) has its own [RC2 instructions](https://github.com/montronedsp/SWARAXT/blob/fm1-v1.0.0-rc.2/firmware/fm1/docs/FLASHING.md). Keep the original firmware and backup for recovery.
 
 ## Check your hardware
 
@@ -17,9 +17,12 @@ Use this package only for the M-VAVE FM-1 with one of the two listed 1 MiB chips
 
 ## Candidate identity
 
-SWARA XT FM-1 by MontroneDSP, version 1.0.0-rc.2, is a release candidate awaiting physical qualification. The firmware-only package is named SWARA-XT-FM1-1.0.0-rc.2.fwsc. M-Flasher displays the transport-compatible FM-1_91435 identifier inside that package. Verify the SHA-256 supplied with the candidate before installation.
+| Review file | M-Flasher identity | Purpose |
+| --- | --- | --- |
+| SWARA-XT-FM1-1.0.0-rc.5.fwsc | FM-1_91439 | Standard candidate |
+| SWARA-XT-FM1-1.0.0-rc.5-diagnostics.fwsc | FM-1_91440 | Separate scheduling measurements only |
 
-Installing firmware and initializing storage are separate actions. This candidate writes GLOBAL preferences automatically when idle. Before testing, verify the full backup and reserve empty user slots. Keep the backup for rollback because older firmware can miss newer sound pages and settings. Verify a complete full-flash backup before confirming initialization. See the [control guide](F12-CONTROLS.md) for the exact GLOBAL → SYSTEM procedure.
+Check the filename, SHA-256 in SHA256SUMS and the corresponding identity before writing. Both candidates can prepare retired settings storage on startup and save preferences automatically when idle. **Back up before installation.** Earlier firmware can miss newer sound pages and settings. See the [control guide](F12-CONTROLS.md) for separate initialization instructions.
 
 ## Connect and back up
 
@@ -32,12 +35,12 @@ Installing firmware and initializing storage are separate actions. This candidat
 
 On Windows, use `Get-FileHash -Algorithm SHA256 -LiteralPath 'your-backup.bin'` in PowerShell. On Linux, use `sha256sum 'your-backup.bin'`. On macOS, use `shasum -a 256 'your-backup.bin'`. Substitute the actual backup filename.
 
-## Install the pre-release
+## Install the approved review build
 
-1. Download the official SWARA XT **`.fwsc`** for the supported FM-1 revision and compare its SHA-256 with the published checksum.
-2. In Download Mode, choose **Flash Firmware** and select that file. Open **Review & Flash**. Confirm that the package targets your FM-1 and review the tool's flash map. The verified application range is 0x04000–0x92FFF. The package uses transport identity FM-1_91435. Use the firmware-only operation with the existing bootloader preserved. Cancel if the plan targets the bootloader, calibration or user storage, or differs from the release instructions.
+1. Select only the separately approved review file. Verify its SHA-256 as above.
+2. In Download Mode, choose **Flash Firmware** and select that file. Open **Review & Flash**. Confirm that the package targets your FM-1 and review the tool's flash map. The verified application range is 0x04000–0x92FFF. Match the transport identity to the table above. Use the firmware-only operation with the existing bootloader preserved. Cancel if the plan targets the bootloader, calibration or user storage, or differs from the release instructions.
 3. Confirm **Write … Sectors**. Keep the FM-1 connected and powered until M-Flasher reports that the operation and verification have completed. If the tool reports an error, follow the [upstream troubleshooting guide](https://jvitkauskas.github.io/m-apps/flasher/guide/).
-4. Power-cycle the FM-1 after the tool confirms it is safe. Check that the SWARA XT startup screen appears. At low volume, play and release a note, load a read-only factory sound and confirm that the sound browser and sequencer respond. Check preset saving only after the factory sound and basic playback checks succeed. Use an empty user slot for the first save, then restart and recall it.
+4. Power-cycle the FM-1 after the tool confirms it is safe. Check that the SWARA XT startup screen appears. At low volume, play and release a note, load a read-only factory sound and confirm that the sound browser and sequencer respond. Leave preset writes for the separately approved [hardware procedure](RC5-QUALIFICATION.md).
 
 ## Return to your original firmware
 

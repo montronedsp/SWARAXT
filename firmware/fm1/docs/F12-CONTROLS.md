@@ -8,15 +8,15 @@ The short startup sound plays through the internal speaker when the jack switch 
 
 ## Initialize the User Library
 
-The release candidate provides 128 sound and 64 sequence slots. A fresh or previously used FM-1 may have incompatible data in the 128 KiB SWARA user library region, 0x97000–0xB6FFF. Initialization also checks the separate GLOBAL sector at 0xFC000. Before reclaiming incompatible data, save a verified 1 MiB full-flash backup of your own FM-1 and keep a private copy.
+There are 128 user sounds and 64 user sequences. Only initialize if the instrument asks or you need to prepare a previously used library. This can erase incompatible data. First make and verify a complete 1 MiB backup of **this FM-1** using the [backup instructions](FLASHING.md). Keep a second private copy.
 
-1. Stop transport and external clock. Release notes and sustain.
-2. From HOME press GLO, then turn ALGORITHM one click left to SYSTEM. Turn K4 right to open **Initialize User Library**.
-3. Verify that your backup is complete. Turn K1 right to select **Backup verified: YES** and press the physical SEL button.
-4. Wait for **Library ready**. The operation progresses through sixteen groups, preserving each group's newest valid SWARA records. The final step prepares GLOBAL storage. You can repeat an interrupted initialization without rewriting completed groups. HOME cancels the remaining work.
-5. SAVE can now use every sound and sequence slot. Subsequent saves alternate verified journal pages, so a failed inactive write can be retried.
+1. Stop playback, external MIDI traffic and USB audio capture. Release notes and sustain, disengage the looper and let the last echoes fade.
+2. From HOME press GLO. Turn ALGORITHM one click left to SYSTEM. Turn K4 right to open **Initialize User Library**.
+3. Turn K1 right to select **I have a backup: YES**. This is your confirmation. The instrument cannot check the backup. Press SEL only when ready.
+4. Keep power connected. The instrument waits for quiet, checks sixteen groups and prepares GLOBAL. It keeps the latest valid SWARA records. HOME stops after the current operation. Playing or restarting capture can interrupt preparation. Completed changes remain in place.
+5. Wait for **Library ready**. If interrupted, stop all activity and repeat the procedure. If the screen reports a read failure or **Spare protected**, stop and keep your backup.
 
-Version 5 and 6 pages and the older SWARA banks remain readable. New saves use version 7 with the same record positions. Earlier firmware can miss the new pages and GLOBAL settings. Retain the pre-initialization backup for rollback, and save a new private backup after qualification.
+Older SWARA sounds and sequences remain available at their original numbers. Recall and deliberately save an older sound to keep its current effects and sequence choices. Keep your original backup for rollback because older firmware may miss newer saves.
 
 ## Get playing
 
@@ -55,10 +55,11 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | GLO · Performance | Dry / Classic | FX lock | Seq lock | — | — | — |
 | MIDI | Receive channel | PC on/off | Default bank | USB sequence out | — | — |
 | CLOCK | Auto / Int | Tempo | Click | — | — | — |
-| SYSTEM | — | — | — | — | Turn to TIMING | Panic and stop |
+| SYSTEM | Confirm backup when prompted | — | — | Initialize Library | Turn to TIMING | Panic and stop, or confirm initialization |
 | BROWSE | Sound / Seq | Position | Sound group | Jump | Position | Load or confirm discard |
-| SAVE | Type | Destination | Letter position | Character | Destination | Continue / confirm |
-| SAVE WITH SEQUENCE? | Left No / right Yes | — | — | — | Left No / right Yes | Continue / confirm |
+| SAVE · Sound | Type | Include sequence | Letter position | Character | Destination | Save or confirm overwrite |
+| SAVE · Seq | Type | Destination | Letter position | Character | Destination | Save or confirm overwrite |
+| SAVE · Setup | Type | — | — | — | — | Save settings |
 
 ### Sound design
 
@@ -125,11 +126,12 @@ The Factory bank has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiz
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 
-1. SAVE starts on Sound from sound pages, Seq from sequence or arp pages and Setup from GLOBAL. K1 can change the type. K2 or SELECT chooses the destination. Turn PRESETS to seek an available empty slot forward or backward. K3 selects one of ten character positions and K4 changes the letter.
-2. Stop the transport and external clock. Release notes and the pedal. Bypass an active looper. Allow the sound to settle. Follow the displayed reason if SAVE pauses to silence a tail. This pause does not change the stored patch. HOME cancels.
-3. For Sound, press SAVE or SEL to reach **SAVE WITH SEQUENCE?**. Choose explicitly with K1 or SELECT. Left means NO, right means YES. Repeated presses without a choice cannot write a sound. YES embeds an independent copy. NO removes any prior attachment when the replacement is confirmed.
-4. Press SEL or SAVE to proceed. An occupied slot requires a further explicit confirmation. Removing an attached sequence has its own warning. Check the destination and old name before confirming. HOME abandons the write. A saved sound with a sequence does not replace the standalone sequence slot or clear its separate dirty indicator.
-5. Wait for verified readback. A message requesting library initialization identifies a pair containing unrecognized data. Follow the confirmed initialization procedure at the top of this guide.
+1. Press SAVE. It opens on Sound from sound pages, Seq from sequence or arp pages and Setup from GLOBAL. K1 changes the type. Opening SAVE leaves your performance running.
+2. Turn **SELECT** to choose a slot, or turn PRESETS to find the next empty slot in either direction. On Seq, K2 also changes the slot. K3 chooses one of ten letter positions and K4 changes the character.
+3. For Sound, set **K2 · SEQ** after choosing the destination. Turn right for Yes to embed a copy of the **current** pattern. Turn left for No to save just the sound. Yes is preselected for a linked destination or an edited pattern. Check the pattern before replacing a link. The separate sequence slot and its edit marker stay independent.
+4. Press **SEL** once to save. For an occupied slot check its name, then press SEL again to confirm. **Replace + REMOVE seq?** means the old attachment will be removed. HOME backs out.
+5. If you see **WAITING FOR IDLE**, stop playback and incoming MIDI, release notes and sustain, disengage the looper and let the effects fade. For **STOP USB AUDIO**, close the capture stream on the computer. Classic, board FX and Clouds can stay enabled. The request completes automatically when safe. HOME cancels a waiting request. Changing the destination, name or options also cancels it, so press SEL again after editing.
+6. Keep power connected through **SAVING**. Wait for **Saved / verified** before switching off. For **SEL Retry read**, stop playing and press SEL to refresh the slot. Check the name again before saving. For **STORAGE PROTECTED**, see the initialization instructions above. If a save fails, check the destination before retrying.
 
 **FX LOCK** controls recall. With the lock off, loading a new-format user sound restores board On/Off, program, both controls, HD or Legacy and Clouds On/Off, Mix, Decay and Damp. With the lock on, panel and MIDI recalls keep your current effects. Modulation routes still follow the incoming sound. SAVE always captures your current settings, including bypassed controls, with either lock position. A temporary pause for saving leaves those settings intact. Audio in the delay, looper and reverb buffers is never saved.
 
@@ -141,9 +143,9 @@ Turn PRESETS to open BROWSE and move one position. No automatic audition occurs.
 
 GLOBAL remembers the MIDI receive channel, Program Change switch, default bank, FX LOCK, SEQ LOCK, Dry or Classic, Auto or Internal clock, internal BPM, click, keyboard octave, ADSR encoder speed and USB sequence output. With no saved settings, Classic and SEQ LOCK start on, FX LOCK, PC and sequence output start off and the bank is User. A companion sequence can change the current BPM. Only an explicit tempo edit changes the startup BPM. Bank Select messages, external clock ownership, playback, notes and warnings stay temporary.
 
-- **G** means a preference change is pending. Finish playing, stop the transport and external clock, release notes and sustain, release any loop and let the effects decay. Stop an active USB audio stream. Leave the controls idle. Allow at least 2.5 seconds of quiet and up to ten seconds between commits. The instrument waits through playback without pausing it. Wait for G to clear before powering off. The separate star indicates unsaved sound or pattern edits.
-- **!** means the settings could not be committed. Check GLO. If prompted to initialize, verify the full backup first and follow the SYSTEM procedure above. If a save failed, retry with SAVE from GLOBAL at a deliberate break. Do not rely on persistence while the warning remains.
-- Normal use needs no manual Setup save. A very long session can fill both settings logs before restart. The automatic writer cannot erase a sector during use. In that case use SAVE from GLOBAL while stopped and follow the pause prompt. A restart can prepare a retired log but loses pending edits. If the warning persists, keep the backup and stop writing.
+- **G** means a preference change is waiting to save. The star shows separate sound or pattern edits. Stop playback, external MIDI traffic and USB capture, release keys and pedal, disengage the looper and allow the effects to fade. Leave the panel idle for at least two seconds. With effects, allow about 2.6 seconds of silence. Automatic saves are spaced at least ten seconds apart. Wait for **G** to disappear before power-off.
+- To save settings yourself, open GLO, press SAVE, check that Setup is selected and press SEL. This also handles **Log full / SAVE Setup** during a long session. Do this at a break in the performance.
+- **!** means settings need attention. Check GLO. For **Initialize in SYSTEM**, first verify your backup. For **Spare protected** or a persistent read error, keep your backup and stop writing. A restart loses unsaved edits. Check which values were recalled before editing again.
 
 ## MIDI and recovery
 
