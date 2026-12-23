@@ -51,7 +51,7 @@ static int effects_valid(const SoundEffects *e){
     return e->mode>=MODE_HD && e->mode<=MODE_LEGACY && e->clouds.mix<=127 &&
         e->clouds.decay<=127 && e->clouds.damp<=127 && e->clouds.on<=1;
 }
-static unsigned protected_groups,owned_groups;
+static unsigned protected_groups,owned_groups,unreadable_groups;
 #else
 static unsigned protected_slots;
 #endif
@@ -101,6 +101,14 @@ static int sector_valid(const Sector *s,unsigned i){
 static uint8_t test_store[32][4096];
 static unsigned test_initialized,test_failure,test_writes;
 #ifdef SWARA_F12_RC
+static unsigned test_read_once;
+static int nor_program(uint8_t *sector,unsigned offset,const void *src,unsigned n){
+    const uint8_t *in=src;
+    if(!n || offset>=4096 || n>256-(offset&255u))return 0;
+    for(unsigned j=0;j<n;j++)if((sector[offset+j]&in[j])!=in[j])return 0;
+    for(unsigned j=0;j<n;j++)sector[offset+j]&=in[j];
+    return 1;
+}
 static unsigned test_read_failure; // One-based sector number; zero = none.
 #endif
 #endif
@@ -108,6 +116,7 @@ static int store_read(unsigned sector,unsigned offset,void *dst,unsigned n){
     if(sector>=32 || offset>=4096 || n>4096-offset)return 0;
 #ifdef DINGHY_HOST
 #ifdef SWARA_F12_RC
+    if(test_read_once==sector+1){test_read_once=0;return 0;}
     if(test_read_failure==sector+1)return 0;
 #endif
     if(!test_initialized){memset(test_store,255,sizeof test_store);test_initialized=1;}
@@ -128,6 +137,33 @@ static int store_read(unsigned sector,unsigned offset,void *dst,unsigned n){
 }
 static int store_commit(unsigned i,const Sector *s){
     if(i>=32 || !sector_valid(s,i) || !save_idle())return 0;
+#ifdef SWARA_F12_RC
+    // Same v7 bytes, but size, CRC and identity now precede the rest of the
+    // payload. Commit only the magic last. Never issue a cross-page program.
+    const uint8_t *bytes=(const uint8_t*)s;
+#ifdef DINGHY_HOST
+    ++test_writes;
+    uint8_t *raw=test_store[i];
+    memset(raw,255,test_failure==6?128:4096);
+    if(test_failure==1 || test_failure==6)return 0;
+    unsigned limit=test_failure==2?1623:4096;
+    for(unsigned pos=4;pos<limit;){
+        unsigned n=256-(pos&255);
+        if(n>limit-pos)n=limit-pos;
+        if(!nor_program(raw,pos,bytes+pos,n))return 0;
+        pos+=n;
+    }
+    if(test_failure==2)return 0;
+    if(!nor_program(raw,0,bytes,test_failure==3?2:4))return 0;
+    if(test_failure==4)raw[41]^=1;
+    return test_failure!=3 && test_failure!=5;
+#else
+    uint32_t off=SLOTS_AT+4096u*i,took;
+    fm1_wdt_feed();
+    return flash_ok && !fl_erase4k(off,&took) &&
+        !fl_write(off+4,bytes+4,4092) && !fl_write(off,bytes,4);
+#endif
+#else
 #ifdef DINGHY_HOST
     ++test_writes;
     uint8_t *raw=test_store[i];
@@ -143,6 +179,7 @@ static int store_commit(unsigned i,const Sector *s){
     return test_failure!=3;
 #else
     return !area_save(SLOTS_AT+4096u*i,1,PAGE_MAGIC,&s->page,sizeof s->page);
+#endif
 #endif
 }
 static void index_sector(const Sector *s){
@@ -175,13 +212,22 @@ static uint32_t next_generation(uint32_t old){
     return old==UINT32_MAX?2u:old+1u;
 }
 static int swara_torn(const Sector *s,unsigned sector){
-    // A cut write may lack its final header. The payload's complete
-    // group/side/version/generation prefix is sufficient to recognize it.
     const StorePage *p=&s->page;
-    return s->magic==PAGE_MAGIC ||
-        ((p->version==5 || p->version==FIRST_OWNED_VERSION || p->version==OWNED_PAGE_VERSION) &&
-         p->group==sector/2 && p->side==sector%2 && p->generation &&
-         (p->generation&1u)!=p->side);
+    if((p->version!=5 && p->version!=FIRST_OWNED_VERSION && p->version!=OWNED_PAGE_VERSION) ||
+       p->group!=sector/2 || p->side!=sector%2 || !p->generation ||
+       (p->generation&1u)==p->side)return 0;
+    // Require independent header evidence, not magic or a payload prefix
+    // alone. A partial commit can leave some magic bits erased.
+    if(s->size==sizeof *p && (s->magic&PAGE_MAGIC)==PAGE_MAGIC &&
+       s->crc!=UINT32_MAX)return 1;
+    // Old header-last writes may have no header at all. Require at least
+    // one complete nonempty record and a plausible unused tail. Ambiguous
+    // early interruptions need owner-confirmed reclamation.
+    if(!uniform(s,12,255) || (!uniform(p->reserved,sizeof p->reserved,255) &&
+                              !uniform(p->reserved,sizeof p->reserved,0)))return 0;
+    for(unsigned j=0;j<8;j++)if(image_valid(p->sounds+j))return 1;
+    for(unsigned j=0;j<4;j++)if(sequence_valid(p->songs+j))return 1;
+    return 0;
 }
 static void index_group(unsigned g,const Sector *latest,unsigned foreign,int readable){
     unsigned bit=1u<<g;
@@ -198,7 +244,7 @@ static void index_group(unsigned g,const Sector *latest,unsigned foreign,int rea
     }
     if(latest->page.generation && latest->page.version>=FIRST_OWNED_VERSION)owned_groups|=bit;
     else owned_groups&=~bit;
-    if(!readable || (foreign && !(owned_groups&bit)))protected_groups|=bit;
+    if(!readable || foreign)protected_groups|=bit;
     else protected_groups&=~bit;
 }
 static int read_group(unsigned g,Sector *latest,Sector *scratch){
@@ -218,8 +264,13 @@ static int read_group(unsigned g,Sector *latest,Sector *scratch){
     }
     // A read failure cannot authorize an erase or hide a previously indexed
     // sound during an ordinary save. A subsequent complete read re-admits it.
-    if(readable || latest->page.generation)index_group(g,latest,foreign,readable);
-    else protected_groups|=1u<<g;
+    if(readable){
+        unreadable_groups&=~(1u<<g);
+        index_group(g,latest,foreign,1);
+    }else{
+        unreadable_groups|=1u<<g;
+        protected_groups|=1u<<g;
+    }
     return readable;
 }
 static __attribute__((noinline)) void scan_pages(void){
@@ -230,7 +281,8 @@ static __attribute__((noinline)) void scan_pages(void){
     memset(users,0,sizeof users);memset(songs,0,sizeof songs);
     for(unsigned j=0;j<16;j++)users[j].name=bank.patch[j].name;
     for(unsigned j=0;j<8;j++)songs[j].name=bank.song[j].name;
-    for(unsigned g=0;g<GROUPS;g++)read_group(g,&latest,&scratch);
+    for(unsigned g=0;g<GROUPS;g++)
+        if(!read_group(g,&latest,&scratch))read_group(g,&latest,&scratch);
 }
 static int group_needs_init(unsigned type,unsigned n){
     return !!(protected_groups&(1u<<(type?n/4:n/8)));
@@ -265,8 +317,11 @@ static __attribute__((noinline)) void scan_pages(void){
 static int read_entry(unsigned kind,unsigned index,void *out){
     if(kind>1 || index>=(kind?SONGS:SOUNDS))return 0;
     const Entry *entry=kind?songs+index:users+index;
-    if(!entry->name.text[0])return 0;
     unsigned g=kind?index/4:index/8;
+#ifdef SWARA_F12_RC
+    if(unreadable_groups&(1u<<g))return 0;
+#endif
+    if(!entry->name.text[0])return 0;
     unsigned gen=pages_index[g].generation;
     unsigned len=kind?sizeof(SequenceImage):sizeof(SoundImage);
     unsigned offset=kind?__builtin_offsetof(Sector,page.songs):__builtin_offsetof(Sector,page.sounds);
@@ -302,10 +357,13 @@ static unsigned commit_group(unsigned group,Sector *fresh,Sector *check){
     fresh->magic=PAGE_MAGIC;fresh->size=sizeof *p;
     fresh->crc=bank_crc_n(p,sizeof *p);
     if(!save_idle())return 2;
-    if(!store_commit(dst,fresh) || !store_read(dst,0,check,sizeof *check) ||
+    const uint32_t generation=p->generation,crc=fresh->crc;
+    (void)store_commit(dst,fresh);
+    // Keep fresh immutable until the target is reconciled, including when
+    // program completion was reported as a failure. Never retry a write.
+    if((!store_read(dst,0,check,sizeof *check) && !store_read(dst,0,check,sizeof *check)) ||
+       check->page.generation!=generation || check->crc!=crc ||
        !sector_valid(check,dst) || !same_bytes(fresh,check,sizeof *check)){
-        // The inactive copy may be torn, or the write may have succeeded
-        // despite a lost acknowledgement. Reconcile from flash before retry.
         read_group(group,fresh,check);
         return 4;
     }
@@ -320,7 +378,12 @@ static __attribute__((noinline)) unsigned initialize_group(unsigned group){
     if((owned_groups&(1u<<group)) && !(protected_groups&(1u<<group)))return 1;
     // Confirmed reclamation writes an identical copy of the active valid
     // records (or an empty anchor). The active sector is never erased.
-    return commit_group(group,&fresh,&check);
+    unsigned result=commit_group(group,&fresh,&check);
+    if(result!=1)return result;
+    // A pair of foreign sectors needs two distinct authorized transactions.
+    // Re-read after the anchor so interruption never blesses the other side.
+    if(!read_group(group,&fresh,&check))return 4;
+    return (protected_groups&(1u<<group))?commit_group(group,&fresh,&check):1;
 }
 static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
     if(!save_idle())return 2;

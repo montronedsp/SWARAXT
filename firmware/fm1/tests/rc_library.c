@@ -87,7 +87,7 @@ static void initialize_fixture(void){
     // A real read failure must never allow erasing a sector.
     test_read_failure=9;writes=test_writes;
     open_init();accept_init();wait_ui();
-    assert(status==4 && test_writes==writes+1); // Group 3 repaired; group 4 refused.
+    assert(status==4 && test_writes==writes+2); // Group 3 repaired; group 4 refused.
     test_read_failure=0;cold_scan();
     assert((owned_groups&15)==15 && (protected_groups&16));
     open_init();accept_init();wait_ui();assert(status==13);
@@ -110,7 +110,9 @@ static void faults(void){
         unsigned g=n/8,src=2*g+((pages_index[g].generation-1)&1);
         uint8_t prior[4096];memcpy(prior,test_store[src],sizeof prior);
         test_failure=phase;
-        assert(save_entry(0,n,(Label){"CUT"},0)==4);
+        unsigned before=test_writes;
+        assert(save_entry(0,n,(Label){"CUT"},0)==(phase==5?1:4));
+        assert(test_writes==before+1);
         test_failure=0;cold_scan();
         assert(!memcmp(prior,test_store[src],sizeof prior) && !group_needs_init(0,n));
         SoundImage x;assert(read_entry(0,n,&x));
@@ -225,6 +227,35 @@ static void wrap_generation(void){
     SoundImage x;assert(read_entry(0,8*g,&x) && !strcmp(x.patch.name.text,"WRAP"));
     puts("PASS generation wrap keeps alternate-sector journal writable");
 }
+static void ownership(void){
+    const unsigned g=15,i=30;
+    uint8_t *raw=test_store[i+1];
+    memset(test_store+i,255,8192);
+    cold_scan();
+    unsigned w=test_writes;
+    test_failure=5;
+    assert(initialize_group(g)==1 && test_writes==w+1);
+    assert(save_entry(1,63,(Label){"ACK"},0)==1 && test_writes==w+2);
+    test_failure=0;
+    Sector wire;memcpy(&wire,raw,4096);memset(raw,255,4096);
+    memcpy(raw+12,&wire.page,16);
+    cold_scan();assert(group_needs_init(1,63));
+    assert(save_entry(1,63,(Label){"NO"},0)==3 && test_writes==w+2);
+    assert(!memcmp(raw+12,&wire.page,16));
+    memcpy(raw+12,&wire.page,sizeof wire.page);
+    cold_scan();assert(!group_needs_init(1,63));
+    memcpy(raw,&wire,4096);test_read_once=i+1;cold_scan();
+    assert(!group_needs_init(1,63));
+    test_failure=6;
+    assert(save_entry(1,63,(Label){"ERASE"},0)==4);
+    test_failure=0;cold_scan();
+    SequenceImage x;
+    assert(read_entry(1,63,&x) && !strcmp(x.song.name.text,"ACK"));
+    assert(group_needs_init(1,63) && initialize_group(g)==1);
+    uint8_t ff=255,zero[2]={0};
+    assert(!nor_program(raw,0,&ff,1) && !nor_program(raw,255,zero,2));
+    puts("PASS independent sector evidence, old headerless records, ACK init/sequence, transient read, partial erase, NOR boundaries");
+}
 int main(void){
     apply();instrument_boot();setup_boot();scan_library();filter_patch.on=0;fm1_ms=2000;
     Library old={.magic=0x35464d53u,.schema=4,.generation=42};
@@ -240,7 +271,7 @@ int main(void){
     splash_active=0;fm1_ms=previous_ms;
     uint8_t legacy[sizeof host_blob];memcpy(legacy,host_blob,sizeof legacy);
     initialize_fixture();
-    faults();blank_torn();rc1_migration();full_capacity();wrap_generation();
+    faults();blank_torn();rc1_migration();full_capacity();wrap_generation();ownership();
     assert(!memcmp(legacy,host_blob,sizeof legacy));
     puts("PASS all user slots overwritten and recalled, legacy flash left unchanged");
     return 0;
