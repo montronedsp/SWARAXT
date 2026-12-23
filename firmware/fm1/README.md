@@ -1,6 +1,6 @@
 # SWARA XT FM-1
 
-MontroneDSP · Version 1.0.0-rc.2. Physical qualification is pending. [Pre-release downloads](https://github.com/montronedsp/SWARAXT/releases/tag/fm1-v1.0.0-rc.2).
+MontroneDSP · Published preview 1.0.0-rc.2. Physical qualification is pending. [Pre-release downloads](https://github.com/montronedsp/SWARAXT/releases/tag/fm1-v1.0.0-rc.2).
 
 SWARA XT FM-1 provides the SWARA XT 1.4.2 dual oscillator engine, Classic IR3109 filter, modulation matrix, arpeggiator, sequencer, sixteen board effects and independent Clouds-derived stereo reverb. The 56 XT factory sounds and three onboard sounds are followed by 128 user sounds and 64 user sequences.
 
