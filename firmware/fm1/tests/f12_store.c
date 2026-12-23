@@ -6,13 +6,29 @@
 
 static void press(unsigned b){controls(1u<<b);}
 static void turn(unsigned k,int n){host_enc[k]=n;controls(0);}
+#ifdef SWARA_F12_RC
+static void complete_save(void){
+    for(int i=0;i<500 && save_pending;i++){
+        int32_t pcm[512]={0};
+        publish();app_audio(pcm,256);cloud_service();fm1_ms+=6;save_tick();
+    }
+    assert(!save_pending);
+}
+#endif
 static void save_dialog(int yes){
     press(BTN_SAVE);assert(nav.page==SAVE && !sequence_prompt);
+#ifdef SWARA_F12_RC
+    unsigned writes=test_writes;
+    press(BTN_SAVE);assert(test_writes==writes && !save_pending);
+    turn(ENC_KNOB2,yes?1:-1);assert(sequence_answer==1+yes);screen(1);
+    press(BTN_SEL);complete_save();
+#else
     press(BTN_SEL);assert(sequence_prompt && !sequence_answer);screen(1);
     unsigned writes=test_writes;
     press(BTN_SAVE);assert(test_writes==writes && !sequence_answer);
     turn(ENC_SELECT,yes?1:-1);assert(sequence_answer==1+yes);screen(1);
     press(BTN_SEL);
+#endif
 }
 static void legacy(void){
     Library b={0};b.magic=0x35464d53u;b.generation=42;
@@ -54,7 +70,11 @@ static void dialog(void){
     unsigned before=test_writes;
     save_dialog(0);assert(overwrite);screen(1);press(BTN_HOME);
     assert(test_writes==before && users[0].linked);
-    save_dialog(0);assert(overwrite);press(BTN_SEL);assert(status==1 && !users[0].linked);
+    save_dialog(0);assert(overwrite);press(BTN_SEL);
+#ifdef SWARA_F12_RC
+    complete_save();
+#endif
+    assert(status==1 && !users[0].linked);
     pattern.swing=88;assert(load_sound(SOUND_ROM,1)==5 && pattern.swing==88);
     assert(test_writes==before+1);
     puts("PASS explicit choice, overwrite, cancel, removal, independent and linked pattern including lanes and ties");

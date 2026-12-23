@@ -79,26 +79,49 @@ static void ports(void){
 #ifdef SWARA_F12
 #include "f12_midi.h"
 static unsigned generation(void){return pages_index[0].generation;}
+#ifdef SWARA_F12_RC
+static void finish_request(void){
+    for(int i=0;i<30000 && save_pending;i++){block();save_tick();}
+    assert(!save_pending && !save_pause && status==1);
+}
+static void answer_no(void){
+    host_enc[ENC_KNOB2]=-1;controls(0);assert(sequence_answer==1);
+    press(BTN_SEL);
+}
+#else
 static void answer_no(void){
     press(BTN_SEL);assert(sequence_prompt && !sequence_answer);
     host_enc[ENC_SELECT]=-1;controls(0);press(BTN_SEL);
 }
+#endif
 #else
 static unsigned generation(void){return bank.generation;}
 static void answer_no(void){press(BTN_SEL);}
 #endif
 static void storage(void){
     block();assert(classic_running && !generation());
+#ifdef SWARA_F12_RC
+    press(BTN_SAVE);assert(!save_pause && !save_idle());
+    answer_no();assert(save_pending && !generation());
+    finish_request();assert(generation()==1);
+#else
     press(BTN_SAVE);assert(save_pause && !save_idle());
     press(BTN_SEL);assert(status==2 && !generation());
     block();assert(!classic_running && filter_patch.on && save_idle());
     answer_no();assert(status==1 && generation()==1 && !save_pause);
+#endif
     block();assert(classic_running);
     press(BTN_SAVE);block();answer_no();assert(overwrite);
     press(BTN_HOME);block();assert(generation()==1 && !save_pause && classic_running);
     press(BTN_SAVE);block();
     mq[mq_w%64][0]=0x90;mq[mq_w%64][1]=61;mq[mq_w%64][2]=82;mq[mq_w++%64][3]=1;
-    assert(save_reason()==SAVE_MIDI);press(BTN_SEL);assert(!overwrite);
+    assert(save_reason()==SAVE_MIDI);press(BTN_SEL);
+#ifdef SWARA_F12_RC
+    assert(overwrite && !save_pending);press(BTN_SEL);save_tick();
+    assert(save_pending && !save_pause);
+#else
+    assert(!overwrite);
+#endif
     drain(1);block();assert(!save_pause && save_reason()==SAVE_KEYS && classic_running);
     packet(0xb0,64,127);packet(0x80,61,0);drain(0);
     assert(save_reason()==SAVE_PEDAL);press(BTN_SAVE);assert(generation()==1);
@@ -106,6 +129,9 @@ static void storage(void){
     packet(0xf8,0,0);assert(save_reason()==SAVE_CLOCK);
     packet(0xfa,0,0);assert(save_reason()==SAVE_STOP);
     clock_set_sync(1);block();clock_set_sync(0);
+#ifdef SWARA_F12_RC
+    for(int i=0;i<100;i++)block();
+#endif
     loop_status=LOOP_HELD;assert(save_reason()==SAVE_LOOP);loop_status=0;
     cloud_trip=1;assert(save_reason()==SAVE_LIMIT);cloud_trip=0;
     space.on=1;TEST_BOARD_MODE(1);pair.motion.fx=(FxPatch){8,47,35,1};
@@ -113,11 +139,26 @@ static void storage(void){
     for(int i=0;i<18;i++)block();
     stop(53);block();assert(cloud_busy && fx_busy);
     press(BTN_SAVE);assert(save_reason()==SAVE_TAIL && !save_pause);
+#ifdef SWARA_F12_RC
+    answer_no();assert(overwrite && !save_pause && generation()==1);
+    press(BTN_SEL);assert(save_pending && !save_pause);
+    unsigned muted=0;
+    for(int i=0;i<30000 && save_pending;i++){
+        block();save_tick();
+        if(save_pending==2){
+            assert(save_idle() && !cloud_busy && !fx_busy && !classic_running);
+            assert(!slots[current].pair.motion.fx.on && space.on && pair.motion.fx.on && TEST_FINE_SELECTED);
+            muted=1;
+        }
+    }
+    assert(muted && status==1 && generation()==2 && !save_pending);
+#else
     press(BTN_SEL);assert(save_pause && generation()==1 && !overwrite);
     block();assert(save_idle() && !cloud_busy && !fx_busy && !classic_running);
     assert(!slots[current].pair.motion.fx.on && space.on && pair.motion.fx.on && TEST_FINE_SELECTED);
     answer_no();assert(overwrite && generation()==1);
     press(BTN_SEL);assert(status==1 && generation()==2);
+#endif
     block();assert(classic_running && space.on && cloud_busy && TEST_FINE_SELECTED);
     scan_library();
 #ifdef SWARA_F12
@@ -142,23 +183,40 @@ static void storage(void){
     assert(!TEST_FINE_SELECTED);
 #endif
     pair.motion.fx.on=0;clear_all();block();page_to(STEPS);press(BTN_SAVE);
-    block();press(BTN_SEL);assert(status==1 && generation()==3);
+    block();press(BTN_SEL);
+#ifdef SWARA_F12_RC
+    finish_request();
+#endif
+    assert(status==1 && generation()==3);
     page_to(GLOBAL);press(BTN_SAVE);block();assert(kind==2);
 #ifdef SWARA_F12_RC
-    press(BTN_SEL);assert(status==1 && prefs_log.generation && generation()==3);
+    press(BTN_SEL);finish_request();assert(status==1 && prefs_log.generation && generation()==3);
 #else
     press(BTN_SEL);assert(status==1 && host_set[0] && generation()==3);
 #endif
+#ifdef SWARA_F12_RC
+    puts("PASS Classic SAVE cancellation, MIDI, sustain, transport, wet trip, natural tail, captured FX, sound/sequence/setup readback");
+#else
     puts("PASS Classic SAVE acknowledgment, cancel, overwrite, pending input, pedal, clock, held loop, wet trip, explicit tail stop, FX settings, sound/sequence/setup readback in RAM");
+#endif
 }
 static void save_factory(void){
     for(unsigned i=0;i<FACTORY_COUNT;i++){
         page_to(LOAD);kind=0;browse[0]=i+1;press(BTN_SEL);
         assert(nav.page==HOME && loaded_program==i+1);
         block();press(BTN_SAVE);block();
-        assert(save_idle());unsigned gen=generation();
+#ifndef SWARA_F12_RC
+        assert(save_idle());
+#else
+        assert(!save_pause);
+#endif
+        unsigned gen=generation();
         answer_no();assert(overwrite && generation()==gen);
-        press(BTN_SEL);assert(status==1);
+        press(BTN_SEL);
+#ifdef SWARA_F12_RC
+        finish_request();
+#endif
+        assert(status==1);
         scan_library();
 #ifdef SWARA_F12
         SoundImage image;assert(read_entry(0,0,&image));
