@@ -6,18 +6,6 @@ This guide covers the SWARA XT FM-1 1.0.0-rc.5 review candidate. It retains Stag
 
 The short startup sound plays through the internal speaker when the jack switch confirms an empty audio socket. MASTER controls its level. The startup animation may hold its initial frame for up to 200 ms while the jack switch settles, and then runs for 1.900 seconds. A connected jack, uncertain detection, a note, transport activity or panel interaction cancels the startup sound. It is omitted from USB capture. Physical jack detection and display/audio timing remain to be verified on the instrument.
 
-## Initialize the User Library
-
-There are 128 user sounds and 64 user sequences. Only initialize if the instrument asks or you need to prepare a previously used library. This can erase incompatible data. First make and verify a complete 1 MiB backup of **this FM-1** using the [backup instructions](FLASHING.md). Keep a second private copy.
-
-1. Stop playback, external MIDI traffic and USB audio capture. Release notes and sustain, disengage the looper and let the last echoes fade.
-2. From HOME press GLO. Turn ALGORITHM one click left to SYSTEM. Turn K4 right to open **Initialize User Library**.
-3. Turn K1 right to select **I have a backup: YES**. This is your confirmation. The instrument cannot check the backup. Press SEL only when ready.
-4. Keep power connected. The instrument waits for quiet, checks sixteen groups and prepares GLOBAL. It keeps the latest valid SWARA records. HOME stops after the current operation. Playing or restarting capture can interrupt preparation. Completed changes remain in place.
-5. Wait for **Library ready**. If interrupted, stop all activity and repeat the procedure. If the screen reports a read failure or **Spare protected**, stop and keep your backup.
-
-Older SWARA sounds and sequences remain available at their original numbers. Recall and deliberately save an older sound to keep its current effects and sequence choices. Keep your original backup for rollback because older firmware may miss newer saves.
-
 ## Get playing
 
 Flo Bass opens with your saved filter mode. The factory default is Classic. PLAY starts the melody without a held key. From HOME, turn ALGORITHM one click left for MIXER or one click right for OSC 1. The next clockwise click from OSC 1 opens OSC 2. On MIXER, press SEL to reach trim, tracking, sub shape and the source mask. SEL returns to MIXER.
@@ -55,7 +43,7 @@ Read columns left to right as K1 through K4. A dash means no assignment. SELECT 
 | GLO · Performance | Dry / Classic | FX lock | Seq lock | — | — | — |
 | MIDI | Receive channel | PC on/off | Default bank | USB sequence out | — | — |
 | CLOCK | Auto / Int | Tempo | Click | — | — | — |
-| SYSTEM | Confirm backup when prompted | — | — | Initialize Library | Turn to TIMING | Panic and stop, or confirm initialization |
+| SYSTEM | Confirm backup during recovery | — | — | Recovery only if blocked | Turn to TIMING | Panic and stop, or confirm initialization |
 | BROWSE | Sound / Seq | Position | Sound group | Jump | Position | Load or confirm discard |
 | SAVE · Sound | Type | Include sequence | Letter position | Character | Destination | Save or confirm overwrite |
 | SAVE · Seq | Type | Destination | Letter position | Character | Destination | Save or confirm overwrite |
@@ -122,7 +110,7 @@ On the diagnostic build, tap the physical **SEL** button on TIMING to cycle thro
 
 ## Finding and saving sounds
 
-The Factory bank has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots keep their numbers.
+The Factory bank has 56 XT sounds, INIT, Amber Bass and Glass FM. In Extra, Ibiza Bass now leads straight to Sport Sub, Unwanted Truths and Vowel drone. The XT counter excludes the three onboard sounds. The 128 User sound slots and 64 User sequence slots are ready to use on blank storage. Existing SWARA sounds and sequences, including compatible older saves, appear automatically at their original numbers. You can browse and recall them without rewriting them.
 
 Turn PRESETS to open BROWSE and move one position. No automatic audition occurs. Use K1 for Sound or Seq. From Flo Bass turn K3 left to jump directly to User. The six sound groups are Shruthi, Extra, MontroneDSP, INIT, FM-1 and User. Follow! stays the final read-only entry, immediately before U001. It retains its Shruthi credit, resonance 30 and filter envelope depth 12. K4 jumps ten positions in factory sounds, sixteen from User or eight in the sequence library. SELECT, K2 and PRESETS move individually. USED and EMPTY show occupancy. Press SEL to load. HOME cancels a discard prompt.
 
@@ -131,7 +119,7 @@ Turn PRESETS to open BROWSE and move one position. No automatic audition occurs.
 3. For Sound, set **K2 · SEQ** after choosing the destination. Turn right for Yes to embed a copy of the **current** pattern. Turn left for No to save just the sound. Yes is preselected for a linked destination or an edited pattern. Check the pattern before replacing a link. The separate sequence slot and its edit marker stay independent.
 4. Press **SEL** once to save. For an occupied slot check its name, then press SEL again to confirm. **Replace + REMOVE seq?** means the old attachment will be removed. HOME backs out.
 5. If you see **WAITING FOR IDLE**, stop playback and incoming MIDI, release notes and sustain, disengage the looper and let the effects fade. For **STOP USB AUDIO**, close the capture stream on the computer. Classic, board FX and Clouds can stay enabled. The request completes automatically when safe. HOME cancels a waiting request. Changing the destination, name or options also cancels it, so press SEL again after editing.
-6. Keep power connected through **SAVING**. Wait for **Saved / verified** before switching off. For **SEL Retry read**, stop playing and press SEL to refresh the slot. Check the name again before saving. For **STORAGE PROTECTED**, see the initialization instructions above. If a save fails, check the destination before retrying.
+6. Keep power connected through **SAVING**. Wait for **Saved / verified** before switching off. For **SEL Retry read**, stop playing and press SEL to refresh the slot. Check the name again before saving. For **STORAGE PROTECTED**, choose another available slot or see [Blocked storage](#blocked-storage). If a save fails, check the destination before retrying.
 
 **FX LOCK** controls recall. With the lock off, loading a new-format user sound restores board On/Off, program, both controls, HD or Legacy and Clouds On/Off, Mix, Decay and Damp. With the lock on, panel and MIDI recalls keep your current effects. Modulation routes still follow the incoming sound. SAVE always captures your current settings, including bypassed controls, with either lock position. A temporary pause for saving leaves those settings intact. Audio in the delay, looper and reverb buffers is never saved.
 
@@ -146,6 +134,17 @@ GLOBAL remembers the MIDI receive channel, Program Change switch, default bank, 
 - **G** means a preference change is waiting to save. The star shows separate sound or pattern edits. Stop playback, external MIDI traffic and USB capture, release keys and pedal, disengage the looper and allow the effects to fade. Leave the panel idle for at least two seconds. With effects, allow about 2.6 seconds of silence. Automatic saves are spaced at least ten seconds apart. Wait for **G** to disappear before power-off.
 - To save settings yourself, open GLO, press SAVE, check that Setup is selected and press SEL. This also handles **Log full / SAVE Setup** during a long session. Do this at a break in the performance.
 - **!** means settings need attention. Check GLO. For **Initialize in SYSTEM**, first verify your backup. For **Spare protected** or a persistent read error, keep your backup and stop writing. A restart loses unsaved edits. Check which values were recalled before editing again.
+
+## Blocked storage
+
+If SAVE shows **SYSTEM: Init Library**, incompatible data blocks the selected destination. Other available slots still work. If GLO shows **Initialize in SYSTEM**, the conflict affects GLOBAL settings. SYSTEM offers K4 only when it detects a conflict. For **SEL Retry read**, retry in SAVE and check the slot name before proceeding. A failed read alone never calls for initialization.
+
+**Recovery can erase incompatible data.** First make and verify a complete 1 MiB [backup of this FM-1](FLASHING.md). Keep a second private copy.
+
+1. Stop playback, external MIDI traffic and USB audio capture. Release notes and sustain, disengage the looper and let echoes fade.
+2. From HOME press GLO and turn ALGORITHM one click left to SYSTEM. Turn K4 right. Check whether the screen says **Initialize User Library**, **Initialize GLOBAL** or **Library + GLOBAL**. Recovery covers all detected conflicts shown, including blocked slots beyond the one you selected.
+3. Turn K1 right to select **I have a backup: YES**. The instrument cannot check your backup. Press SEL to confirm or HOME to cancel.
+4. Keep power connected until **Repair complete**. The instrument waits for quiet and keeps valid SWARA records. HOME stops after the current operation. If interrupted, completed changes remain in place. Resume only if SYSTEM still offers recovery. If a separate slot still needs a read retry, SYSTEM shows the SAVE retry hint instead of **Repair complete**. For a persistent read error or **Spare protected**, stop and keep your backup.
 
 ## MIDI and recovery
 

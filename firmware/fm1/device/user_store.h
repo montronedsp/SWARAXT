@@ -44,8 +44,8 @@ _Static_assert(NSLOT==8 && SLOT_SECT==4 && SLOTS_AT==0x97000u &&
 static Entry users[SOUNDS],songs[SONGS];
 static PageIndex pages_index[GROUPS];
 #ifdef SWARA_F12_RC
-// Both RC1 and RC2 pages establish ownership. Older pages are upgraded
-// only by an ordinary replacement commit or confirmed initialization.
+// The v6/v7 census is independent of write eligibility. Blank sectors
+// and valid v5 pages also support ordinary transactional saves.
 enum { FIRST_OWNED_VERSION=6, OWNED_PAGE_VERSION=7 };
 static int effects_valid(const SoundEffects *e){
     return e->mode>=MODE_HD && e->mode<=MODE_LEGACY && e->clouds.mix<=127 &&
@@ -302,10 +302,9 @@ static __attribute__((noinline)) void scan_pages(void){
 static int group_needs_init(unsigned type,unsigned n){
     return !!(protected_groups&(1u<<(type?n/4:n/8)));
 }
-static unsigned library_pending(void){
-    unsigned n=0;
-    for(unsigned g=0;g<GROUPS;g++)if(!(owned_groups&(1u<<g)) || (protected_groups&(1u<<g)))++n;
-    return n;
+static unsigned library_conflicts(void){
+    // A read failure requires a retry, never consent to erase.
+    return protected_groups & ~unreadable_groups;
 }
 #else
 // Do not extend the main loop's permanent frame by a sector, or put
@@ -390,7 +389,7 @@ static unsigned initialize_locked(unsigned group){
     if(!save_idle())return 2;
     Sector *fresh=store_workspace,*check=store_workspace+1;
     if(!read_group(group,fresh,check))return 4;
-    if((owned_groups&(1u<<group)) && !(protected_groups&(1u<<group)))return 1;
+    if(!(protected_groups&(1u<<group)))return 1;
     // Confirmed reclamation writes an identical copy of the active valid
     // records (or an empty anchor). The active sector is never erased.
     unsigned result=commit_group(group,fresh,check);

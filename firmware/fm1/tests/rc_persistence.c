@@ -226,13 +226,17 @@ static void protection(void){
     // A corrupted latest record must fall back to the last good one.
     test_prefs[0][32*prefs_log.slot+9]^=1;setup_boot();assert(cfg.ch==old);
     // Foreign data after a valid record: no silent erase. Confirm via SYSTEM.
-    memset(test_prefs[0]+2048,33,32);setup_boot();assert(!safe_sector());
+    unsigned library_writes=test_writes;
+    memset(test_prefs[0]+2048,33,32);setup_boot();
+    assert(!safe_sector() && setup_needs_init() && !library_conflicts());
     cfg.ch=12;setup_changed();fm1_ms+=600;assert(store_setup()==3 && !prefs_erases);
     save_pause=0;page_to(PANIC);turn(ENC_KNOB4,1);press(BTN_SEL);
     assert(!prefs_erases && library_ui_state==1);
     turn(ENC_KNOB1,1);press(BTN_SEL);
     for(int i=0;i<200 && library_ui_state==2;i++){blocks(1);library_ui_tick();}
     assert(status==13 && safe_sector() && prefs_erases==1);
+    assert(!setup_needs_init() && test_writes==library_writes);
+    turn(ENC_KNOB4,1);assert(!library_ui_state);
     setup_boot();assert(cfg.ch==12);
     PreferenceRecord spare;
     assert(prefs_read(1,0,&spare) && prefs_record_valid(&spare) && spare.prefs.basic.ch==old);
@@ -264,6 +268,12 @@ static void protection(void){
     setup_boot();assert(cfg.ch==16);
     memset(test_prefs[1],0x57,4096);setup_boot();
     assert(prefs_log.foreign[1] && prefs_erases==erases+1);
+    page_to(PANIC);turn(ENC_KNOB4,1);
+    assert(!setup_needs_init() && !library_ui_state && uniform(test_prefs[1],4096,0x57));
+    prefs_fault=4;setup_boot();prefs_fault=0;
+    assert(!prefs_log.readable && !setup_needs_init());
+    turn(ENC_KNOB4,1);assert(!library_ui_state && prefs_erases==erases+1);
+    assert(test_writes==library_writes);
     puts("PASS legacy v1 migration, dual-log rotation, no automatic live erase, interrupted erase recovery, foreign spare protected");
 }
 static void endurance(void){

@@ -72,7 +72,7 @@ static const char *const messages[]={"","Saved / verified","Busy - try later",
 #ifdef SWARA_F05
     , "Empty slot","Stop and release","No free slot"
 #ifdef SWARA_F12_RC
-    ,"Library ready","Log full / SAVE Setup","Restart / check flash","STOP USB AUDIO"
+    ,"Repair complete","Log full / SAVE Setup","Restart / check flash","STOP USB AUDIO"
 #endif
 #endif
 #endif
@@ -551,7 +551,8 @@ static void screen(int force){
     if(family(p)==B_GLO)mid|=dirty<<28 | (unsigned)setup_failed<<29;
     if(p==PANIC){
         mid=p | status<<6 | library_ui_state<<12 | library_ui_yes<<14 | library_ui_next<<16 | (unsigned)save_pause<<23;
-        bottom=mid | library_pending()<<24;
+        bottom=mid | (unsigned)(library_conflicts()!=0)<<27 | (unsigned)setup_needs_init()<<28 |
+               (unsigned)(unreadable_groups!=0)<<29 | (unsigned)!prefs_log.readable<<30;
     }
 #endif
     char bpm[10],ch[5],oct[8]="OCT +0",note[9]="Ready";
@@ -846,7 +847,7 @@ static void screen(int force){
         if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,
             setup_failed==PREF_FULL?"Log full / SAVE Setup":setup_failed==PREF_IO?"Restart / check flash":
             setup_failed==3 && prefs_log.foreign[1]?"Spare protected":
-            setup_failed==3 || (prefs_log.readable && !safe_sector())?"Initialize in SYSTEM":
+            setup_needs_init()?"Initialize in SYSTEM":
             setup_failed?"Setup save failed":
             dirty?"GLOBAL save pending":"GLOBAL autosave",C_WHITE);
 #else

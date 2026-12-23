@@ -8,9 +8,11 @@ Press ENV and turn SELECT to choose 1×, 2×, 4× or 8× envelope steps. On FX, 
 
 New user sounds include board power, program, X/Y, delay quality and all Clouds controls. FX LOCK affects recall only. GLOBAL saves preferences automatically after playback and tails stop. Wait for G to disappear before power-off.
 
-If incompatible data blocks the library or GLOBAL, use the confirmed Initialize User Library operation in GLOBAL → SYSTEM. Save and verify a full-flash backup before confirming. The initialized library retains the existing SWARA presets and legacy banks. See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
+See the [performance and control guide](docs/F12-CONTROLS.md), [MIDI program map](docs/F12-MIDI.md) and [installation guide](docs/FLASHING.md).
 
 ## Local review
+
+Blank storage is ready for SAVE. The firmware recognizes existing SWARA libraries and compatible older records at startup. GLOBAL → SYSTEM offers recovery only when incompatible data blocks a write. Before reclaiming that data, make and verify a full-flash backup. This change follows the original RC5 review builds identified in the qualification report.
 
 On the RC5 branch, press SAVE, turn SELECT for the destination and use K2 on Sound to include the current sequence. SEL commits or asks before overwriting. HOME cancels a waiting request. For review evidence see the [architecture inventory](docs/STABILIZATION.md) and [qualification and hardware procedure](docs/RC5-QUALIFICATION.md).
 

@@ -164,6 +164,10 @@ static void setup_boot(void){
 static int safe_sector(void){
     return prefs_log.readable && !prefs_log.foreign[0];
 }
+static int setup_needs_init(void){
+    // Only the dedicated primary is reclaimable. Never offer to clear the spare.
+    return prefs_log.readable && prefs_log.foreign[0];
+}
 static void setup_changed(void){
     Preferences now=preferences();
     dirty=!same_bytes(&now,&prefs_log.saved,sizeof now);
@@ -271,6 +275,7 @@ static unsigned initialize_setup(void){
     PreferenceLog scanned;
     if(!prefs_scan(&scanned))return 4;
     if(boot_unreadable)return PREF_IO;
+    if(!scanned.foreign[0])return 1; // No longer blocked. Leave pending edits to autosave.
     if(!scanned.generation && valid(&scanned.saved.basic)){
         Setup legacy=scanned.saved.basic;
         scanned.saved=prefs_log.saved;

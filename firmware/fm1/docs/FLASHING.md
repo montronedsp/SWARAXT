@@ -22,7 +22,7 @@ Use this package only for the M-VAVE FM-1 with one of the two listed 1 MiB chips
 | SWARA-XT-FM1-1.0.0-rc.5.fwsc | FM-1_91439 | Standard candidate |
 | SWARA-XT-FM1-1.0.0-rc.5-diagnostics.fwsc | FM-1_91440 | Separate scheduling measurements only |
 
-Check the filename, SHA-256 in SHA256SUMS and the corresponding identity before writing. Both candidates can prepare retired settings storage on startup and save preferences automatically when idle. **Back up before installation.** Earlier firmware can miss newer sound pages and settings. See the [control guide](F12-CONTROLS.md) for separate initialization instructions.
+Check the filename, SHA-256 in SHA256SUMS and the corresponding identity before writing. Both candidates can prepare retired settings storage on startup and save preferences automatically when idle. **Back up before installation.** Earlier firmware can miss newer sound pages and settings. Blank storage and compatible SWARA libraries work immediately. If incompatible data blocks a save, see [Blocked storage](F12-CONTROLS.md#blocked-storage).
 
 ## Connect and back up
 
