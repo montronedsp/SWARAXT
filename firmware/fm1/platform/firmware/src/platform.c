@@ -131,6 +131,7 @@ static volatile uint32_t fm1_ms;                /* milliseconds since power-on (
 #include "store.h"
 #ifdef SWARA_F12_RC
 static int swara_flash_permit(uint32_t off);
+static void prefs_maintenance_boot(void);
 #define SWARA_FLASH_ADMIT(off) swara_flash_permit(off)
 #endif
 #include "fm1_flash.h"
@@ -526,6 +527,9 @@ void fm1_cstart(void)
     flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());
 #endif
     ota_boot_cleanup();
+#ifdef SWARA_FLASH_ADMIT
+    if(flash_ok)prefs_maintenance_boot();
+#endif
     lcd_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     fm1_input_init();

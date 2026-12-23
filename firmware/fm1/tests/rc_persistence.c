@@ -165,7 +165,8 @@ static void idle_guards(void){
     HOLD(clk_ext_lock,1);HOLD(clk_source,1);HOLD(mq_w,mq_r+1);
     HOLD(pc_pending,1);HOLD(click_left,1);HOLD(cloud_trip,1);
     HOLD(filter_trip,1);HOLD(loop_status,LOOP_PLAYING);HOLD(record_mode,1);
-    HOLD(seq_owned,1);HOLD(silent_blocks,439);HOLD(cloud_done,cloud_posted+1);
+    HOLD(seq_owned,1);HOLD(silent_blocks,85);
+    space.on=1;HOLD(silent_blocks,439);space.on=0;HOLD(cloud_done,cloud_posted+1);
 #undef HOLD
     midi_activity=fm1_ms;setup_tick();assert(dirty && !prefs_writes);
     turn(ENC_KNOB2,1);assert(!dirty);
@@ -229,6 +230,37 @@ static void protection(void){
     assert(prefs_log.foreign[1] && prefs_erases==erases+1);
     puts("PASS legacy v1 migration, dual-log rotation, no automatic live erase, interrupted erase recovery, foreign spare protected");
 }
+static void endurance(void){
+    memset(test_prefs,255,sizeof test_prefs);
+    setup_boot();save_pause=0;page_to(HOME);space.on=pair.motion.fx.on=0;
+    blocks(500);
+    unsigned w=prefs_writes,erases=prefs_erases;
+    cfg.ch=1;setup_changed();prefs_fault=4;blocks(400);
+    if(!setup_failed)fprintf(stderr,"global retry dirty=%d ready=%d reason=%d busy=%d silence=%d now=%u active=%u interval=%u writes=%u/%u ch=%d\n",dirty,setup_ready(1),storage_reason(),setup_busy(),silent_blocks,fm1_ms,setup_activity,setup_last_write,prefs_writes,w,cfg.ch);
+    assert(dirty && setup_failed && prefs_writes==w);
+    prefs_fault=0;blocks(2000);
+    assert(!dirty && prefs_writes==w+1 && !setup_failed);
+    assert(store_setup()==1 && prefs_writes==w+1);
+    // Keep alternating through more than four log retirements.
+    for(unsigned i=1;i<770;i++){
+        cfg.ch=1+i%15;setup_changed();fm1_ms+=600;
+        assert(store_setup()==1);
+        if(i%128==1){
+            uint8_t expected_ch=cfg.ch;
+            setup_boot();assert(cfg.ch==expected_ch);
+        }
+    }
+    assert(prefs_erases==erases+6 && prefs_writes==w+770);
+    memset(test_prefs[1],0x57,4096);setup_boot();
+    for(unsigned i=0;i<126;i++){
+        cfg.ch=1+(i+3)%15;setup_changed();fm1_ms+=600;assert(store_setup()==1);
+    }
+    assert(prefs_log.next[0]==128);
+    cfg.ch=16;setup_changed();fm1_ms+=600;
+    assert(store_setup()==3 && prefs_erases==erases+6);
+    assert(uniform(test_prefs[1],4096,0x57));
+    puts("PASS transient GLOBAL retry, no-op, six retired logs and full primary with protected foreign spare");
+}
 int main(int argc,char **argv){
     assert(argc==3);
     int reading=!strcmp(argv[1],"read");
@@ -239,7 +271,7 @@ int main(int argc,char **argv){
         assert(!fclose(f));prefs_fixture=test_initialized=1;
     }
     instrument_boot();setup_boot();scan_library();publish();fm1_ms=2000;
-    if(reading){cold_fixture();idle_guards();protection();}
+    if(reading){cold_fixture();idle_guards();protection();endurance();}
     else{
         assert(!strcmp(argv[1],"write"));
         single_edits();save_fixture();

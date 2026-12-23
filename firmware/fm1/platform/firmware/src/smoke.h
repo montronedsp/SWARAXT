@@ -72,7 +72,7 @@ static const char *const messages[]={"","Saved / verified","Busy - try later",
 #ifdef SWARA_F05
     , "Empty slot","Stop and release","No free slot"
 #ifdef SWARA_F12_RC
-    ,"Library ready"
+    ,"Library ready","Log full / SAVE Setup","Restart / check flash"
 #endif
 #endif
 #endif
@@ -832,7 +832,10 @@ static void screen(int force){
 #endif
 #ifdef SWARA_F12_RC
         if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,
-            setup_failed?"Setup save failed":!safe_sector()?"Initialize in SYSTEM":
+            setup_failed==PREF_FULL?"Log full / SAVE Setup":setup_failed==PREF_IO?"Restart / check flash":
+            setup_failed==3 && prefs_log.foreign[1]?"Spare protected":
+            setup_failed==3 || (prefs_log.readable && !safe_sector())?"Initialize in SYSTEM":
+            setup_failed?"Setup save failed":
             dirty?"GLOBAL save pending":"GLOBAL autosave",C_WHITE);
 #else
         if(!status && family(p)==B_GLO)center(0,12,240,&FONT_S,p==PANIC?"SEL Panic / SAVE Setup":"ALG Page / SAVE Setup",C_WHITE);
