@@ -143,8 +143,9 @@ static void save_tick(void){
         return;
     }
     // Drain already silent wet workers before a multi-page erase/program.
-    // Setup uses one append and needs no voice reset.
-    if(kind!=2 && !save_pause && (filter_patch.on || space.on || fx_busy || cloud_busy)){
+    // A normal Setup append needs no pause. Explicit full-log recycling does.
+    int recycle=kind==2 && prefs_log.next[0]>=PREF_COUNT && prefs_log.next[1]>=PREF_COUNT;
+    if((kind!=2 || recycle) && !save_pause && (filter_patch.on || space.on || fx_busy || cloud_busy)){
         pause_for_save();
         return;
     }

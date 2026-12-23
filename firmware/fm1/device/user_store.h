@@ -421,7 +421,12 @@ static unsigned save_locked(unsigned type,unsigned n,Label name,int link){
     if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
     unsigned group=type?n/4:n/8;
     Sector *fresh=store_workspace,*check=store_workspace+1;
+    PageIndex prior=pages_index[group];
     if(!read_group(group,fresh,check))return 4;
+    // A changed active copy invalidates the slot name and overwrite consent
+    // shown on the panel. Require a new request against the refreshed index.
+    if(save_pending && (prior.generation!=pages_index[group].generation ||
+                        prior.crc!=pages_index[group].crc))return 4;
     if(group_needs_init(type,n))return 3;
     StorePage *p=&fresh->page;
     SaveImage live;

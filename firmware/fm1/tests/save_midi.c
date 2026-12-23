@@ -128,7 +128,16 @@ static void storage(void){
     packet(0xb0,64,0);drain(0);press(BTN_HOME);
     packet(0xf8,0,0);assert(save_reason()==SAVE_CLOCK);
     packet(0xfa,0,0);assert(save_reason()==SAVE_STOP);
-    clock_set_sync(1);block();clock_set_sync(0);
+    clock_set_sync(1);block();
+#ifdef SWARA_F12_RC
+    packet(0xf8,0,0);assert(!clk_source && storage_reason()==SAVE_MIDI);
+    for(int i=0;i<100;i++)block();
+    um_byte(0x90);assert(storage_reason()==SAVE_MIDI);um_byte(0xF7);
+    for(int i=0;i<100;i++)block();
+    um_byte(0xfe);assert(storage_reason()!=SAVE_MIDI);
+    midi_in_event(0x00f7f006u);assert(storage_reason()==SAVE_MIDI);
+#endif
+    clock_set_sync(0);
 #ifdef SWARA_F12_RC
     for(int i=0;i<100;i++)block();
 #endif

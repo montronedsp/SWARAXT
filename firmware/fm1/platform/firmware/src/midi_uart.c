@@ -38,6 +38,11 @@ static uint32_t um_len(uint32_t s)                 /* data bytes of a channel st
 
 static void um_byte(uint32_t b)
 {
+#ifdef STORAGE_RX
+    // Include unfinished channel messages and SysEx. Active sensing and
+    // empty DMA sentinels must not keep an otherwise idle session busy.
+    if(b<0xF8u)STORAGE_RX();
+#endif
     if (b >= 0xF8u) {                              /* realtime: the state is kept; clock and transport */
 #ifdef MIDI_RT_PORT
         if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu)

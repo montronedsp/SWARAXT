@@ -45,7 +45,15 @@ static void clock_rt(uint32_t st);
 #ifdef SWARA_F05
 static volatile uint32_t trs_lost;
 static void clock_input(uint32_t st,uint32_t source);
+#ifdef SWARA_F12_RC
+// Real-time bytes bypass the voice queue, including when Internal ignores
+// external tempo. Track traffic separately from transport ownership.
+static volatile uint32_t midi_activity;
+#define STORAGE_RX() (midi_activity=fm1_ms)
+#define MIDI_RT_PORT(st,src) do { STORAGE_RX();clock_input(st,src); } while(0)
+#else
 #define MIDI_RT_PORT(st,src) clock_input(st,src)
+#endif
 #endif
 static volatile uint32_t peak_ticks, missed;
 #ifdef SWARA_SCHED_TRACE
@@ -110,7 +118,6 @@ static void motion_cc(uint32_t n,uint32_t value){
 #include "program_change.h"
 #endif
 #ifdef SWARA_F12_RC
-static uint32_t midi_activity;
 static volatile uint32_t silent_blocks;
 #define MIDI_ACTIVITY() (midi_activity=fm1_ms)
 #endif

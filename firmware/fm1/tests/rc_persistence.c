@@ -296,6 +296,24 @@ static void endurance(void){
     assert(store_setup()==3 && prefs_erases==erases+6);
     assert(uniform(test_prefs[1],4096,0x57));
     puts("PASS transient GLOBAL retry, no-op, six retired logs and full primary with protected foreign spare");
+    memset(test_prefs,255,sizeof test_prefs);
+    PreferenceRecord rec={.magic=PREF_MAGIC,.generation=UINT32_MAX,
+                          .prefs=preferences(),.version=2};
+    rec.crc=bank_crc_n(&rec,sizeof rec-4);
+    assert(prefs_append(0,127,&rec));
+    setup_boot();assert(prefs_log.generation==UINT32_MAX);
+    cfg.ch=2;setup_changed();fm1_ms+=600;
+    assert(store_setup()==1 && prefs_log.generation==2 && prefs_log.side==1);
+    cfg.ch=3;setup_changed();fm1_ms+=600;
+    assert(store_setup()==1 && prefs_log.generation==3);
+    erases=prefs_erases;
+    test_usb_active=1;prefs_maintenance_boot();test_usb_active=0;
+    assert(prefs_erases==erases);
+    prefs_fault=6;setup_boot();prefs_fault=0;
+    assert(prefs_erases==erases+1 && cfg.ch==3 && prefs_verified(&prefs_log));
+    setup_boot();assert(cfg.ch==3 && !prefs_log.next[0] && prefs_erases==erases+2);
+    puts("PASS settings generation wrap, pre-stream maintenance, USB veto and interrupted retirement");
+
 }
 int main(int argc,char **argv){
     assert(argc==3);
