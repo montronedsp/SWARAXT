@@ -62,7 +62,7 @@ static const char *const pages[]={"HOME",
     "BROWSE","SAVE","DISCARD","FX"};
 static const char *const messages[]={"","Saved / verified","Busy - try later",
 #ifdef SWARA_F12_RC
-    "Init library first",
+    "STORAGE PROTECTED",
 #else
     "Storage protected",
 #endif
@@ -179,6 +179,8 @@ static unsigned trace_page;
 #endif
 #ifdef SWARA_F12_RC
 static unsigned library_ui_state,library_ui_yes,library_ui_next;
+static unsigned save_pending;
+static void cancel_save(void){save_pending=0;save_pause=0;}
 static void library_ui_close(void);
 static void library_ui_edit(int select,const int *d);
 static void library_ui_confirm(void);
@@ -187,6 +189,7 @@ static void library_ui_title(void);
 static void page_to(int p){
 #ifdef SWARA_F12_RC
     if(p!=PANIC)library_ui_close();
+    if(p!=SAVE)cancel_save();
 #endif
 #if defined(SWARA_F12) && !defined(SWARA_F12_LIVE)
     if(p!=nav.page)memset(envelope_turns,0,sizeof envelope_turns);
@@ -340,7 +343,11 @@ static void controls(uint32_t b){
         return;
     }
 #ifdef SWARA_F05
+#ifdef SWARA_F12_RC
+    if(b&(1u<<BTN_SAVE)){if(nav.page!=SAVE)begin_save();}
+#else
     if(b&(1u<<BTN_SAVE)){if(nav.page==SAVE)confirmed();else begin_save();}
+#endif
 #else
     if(b&(1u<<BTN_SAVE)){if(nav.page==SAVE)confirmed();else page_to(SAVE);}
 #endif
@@ -378,7 +385,12 @@ static void controls(uint32_t b){
 #endif
 #ifdef SWARA_F05
 #ifdef SWARA_F12
-    if(e && nav.page==SAVE)seek_empty(e);
+    if(e && nav.page==SAVE){
+#ifdef SWARA_F12_RC
+        cancel_save();
+#endif
+        seek_empty(e);
+    }
 #endif
     if(e && nav.page!=SAVE && nav.page!=DISCARD)browse_move(e);
 #else
@@ -987,6 +999,7 @@ static void app_main(void){
         if(cloud_posted!=cloud_done)cloud_service();
 #endif
 #ifdef SWARA_F12_RC
+        save_tick();
         library_ui_tick();
         if(!splash_active)setup_tick();
 #endif

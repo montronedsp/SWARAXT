@@ -125,18 +125,56 @@ static Label candidate(void){
 #endif
     return builtins[i];
 }
+#ifdef SWARA_F12_RC
+static void sequence_default(void){
+    if(!kind)sequence_answer=(users[destination[0]].linked || pattern_dirty)?2:1;
+}
+static unsigned pending_reason(void){
+    unsigned reason=storage_reason();
+    if(reason)return reason;
+    if(kind==2)return setup_ready(0)?SAVE_READY:SAVE_SETTLE;
+    if(save_pause)return save_reason();
+    return silent_blocks<((space.on || pair.motion.fx.on || cloud_busy || fx_busy)?440u:86u)
+        ?SAVE_TAIL:SAVE_READY;
+}
+static void save_tick(void){
+    if(!save_pending || nav.page!=SAVE)return;
+    if(pending_reason()){
+        if(save_pending==2){save_pending=1;++panel_revision;}
+        return;
+    }
+    // Drain already silent wet workers before a multi-page erase/program.
+    // Setup uses one append and needs no voice reset.
+    if(kind!=2 && !save_pause && (filter_patch.on || space.on || fx_busy || cloud_busy)){
+        pause_for_save();
+        return;
+    }
+    if(save_pending==1){save_pending=2;++panel_revision;return;}
+    unsigned result=kind==2?store_setup():save_entry(kind,destination[kind],draft,sequence_answer==2);
+    if(result==2){save_pending=1;++panel_revision;return;}
+    cancel_save();
+    if(result==1){
+        if(kind<2)browse[kind]=destination[kind]+(kind?SEQ_ROM:SOUND_ROM);
+        page_to(HOME);
+    }
+    status=result;overwrite=0;++panel_revision;
+}
+#endif
 static void begin_name(void){
     draft=kind?song_name:patch_name;
     for(int i=0;i<10;i++)if(!draft.text[i])draft.text[i]=' ';
     letter=overwrite=0;
 #ifdef SWARA_F12
     sequence_prompt=sequence_answer=0;
+#ifdef SWARA_F12_RC
+    sequence_default();
+#endif
 #endif
 }
 static void begin_save(void){
     kind=family(nav.page)==B_GLO?2:pattern_page(nav.page) || ((nav.page==LOAD || nav.page==DISCARD) && kind==1);
     begin_name();page_to(SAVE);
-#ifdef SWARA_F09
+#if defined(SWARA_F09) && !defined(SWARA_F12_RC)
     if(save_reason()==SAVE_PREPARE)pause_for_save();
 #endif
 }
@@ -233,6 +271,23 @@ static void song_confirm(void){
         pattern_dirty=1;last_change=fm1_ms;
 #endif
     }else if(p==SAVE){
+#ifdef SWARA_F12_RC
+        if(save_pending)return;
+        if(kind<2){
+            unsigned g=destination[kind]/(kind?4:8);
+            if(unreadable_groups&(1u<<g)){
+                // A failed previous scan can have hidden an occupied slot.
+                // Re-index and show its real name before taking consent.
+                scan_pages();sequence_default();overwrite=0;
+                status=(unreadable_groups&(1u<<g))?4:0;
+                return;
+            }
+            if(group_needs_init(kind,destination[kind])){status=3;return;}
+            if(!overwrite && user_label().text[0]){overwrite=1;return;}
+            freeze_entry(&pending_image,kind,draft,sequence_answer==2);
+        }
+        overwrite=0;save_pending=1;
+#else
 #ifdef SWARA_F09
         unsigned reason=save_reason();
         if(reason){
@@ -256,6 +311,7 @@ static void song_confirm(void){
             page_to(HOME);
         }
         status=result;overwrite=0;
+#endif
     }else if(p==LOAD || p==DISCARD){
         Label name=candidate();
         if(!name.text[0]){status=10;return;}
@@ -349,6 +405,9 @@ static void song_edit(int p,int select,const int *d){
 #endif
 #endif
     }else if(p==SAVE){
+#ifdef SWARA_F12_RC
+        cancel_save();
+#endif
         overwrite=0;
 #ifdef SWARA_F12
         if(sequence_prompt){
@@ -359,7 +418,15 @@ static void song_edit(int p,int select,const int *d){
 #endif
         if(d[0]){kind=vary(kind,d[0],2);begin_name();}
         if(kind==2)return;
+#ifdef SWARA_F12_RC
+        if(select || (kind && d[1])){
+            destination[kind]=wrap_index(destination[kind]+select+(kind?d[1]:0),kind?SONGS:SOUNDS);
+            sequence_default();
+        }
+        if(!kind && d[1])sequence_answer=d[1]>0?2:1;
+#else
         destination[kind]=wrap_index(destination[kind]+select+d[1],kind?SONGS:SOUNDS);
+#endif
         letter=wrap_index(letter+d[2],10);
         if(d[3])draft.text[letter]=alphabet[wrap_index((int)name_glyph(draft.text[letter])+d[3],sizeof alphabet-1)];
     }else if(pattern_page(p)){
@@ -472,7 +539,11 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
     unsigned key=p|(run<<5)|(ext<<6)|(status<<7)|(record_mode<<12)|(step_keys<<14)|
         (arp_enabled<<15)|(sound_dirty<<16)|(pattern_dirty<<17)|(filter_trip?1u<<18:0);
 #ifdef SWARA_F09
+#ifdef SWARA_F12_RC
+    unsigned reason=p==SAVE && save_pending?pending_reason():SAVE_READY;
+#else
     unsigned reason=p==SAVE?save_reason():SAVE_READY;
+#endif
     key|=(reason<<19);
 #endif
 #ifdef SWARA_F12_RC
@@ -536,7 +607,10 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #endif
 #endif
                 "Discard sound edits?"):
-#ifdef SWARA_F12
+#ifdef SWARA_F12_RC
+            p==SAVE && !kind && overwrite && sequence_answer==1 && users[destination[0]].linked?
+                "Replace + REMOVE seq?":
+#elif defined(SWARA_F12)
             p==SAVE && sequence_prompt?(overwrite?
                 (sequence_answer==1 && users[destination[0]].linked?"Replace + REMOVE seq?":"Overwrite sound?"):
                 "SAVE WITH SEQUENCE?"):
@@ -567,7 +641,13 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         center(0,name_y,240,&FONT_S,entry,AMBER);
         if(p==SAVE && kind!=2){
             Label oldname=user_label();
+#ifdef SWARA_F12_RC
+            char slot[5];user_number(slot,kind,destination[kind]+1);
+            center(0,detail_y,70,&FONT_S,slot,AMBER);
+            center(70,detail_y,170,&FONT_S,oldname.text[0]?oldname.text:"Empty",C_WHITE);
+#else
             center(0,detail_y,240,&FONT_S,oldname.text[0]?oldname.text:"Empty",C_WHITE);
+#endif
         }
 #ifdef SWARA_F06
         else if(xt){
@@ -680,7 +760,12 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
         }
         tip=p==SAVE?"SAVE OK / HOME Back":p==LOAD?"SEL Load / HOME Back":"SEL Yes / HOME Back";
     }
-#ifdef SWARA_F12
+#ifdef SWARA_F12_RC
+    if(p==SAVE){
+        if(!kind){labels[1]="SEQ";v[1]=sequence_answer==2?"Yes":"No";}
+        tip=overwrite?"SEL Confirm / HOME Back":"SEL Save / HOME Back";
+    }
+#elif defined(SWARA_F12)
     if(p==SAVE && sequence_prompt){
         labels[0]="SEQ";v[0]=sequence_answer==2?"YES":sequence_answer==1?"NO":"?";
         labels[2]=labels[3]=v[2]=v[3]="--";
@@ -695,7 +780,14 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
             "Stop MIDI clock","Release pedal","Release notes","MIDI pending",
             "Bypass loop first","SEL ends tails","SEL pauses audio",
             "Pausing audio","Wait after edit","STOP USB AUDIO","FLASH UNAVAILABLE"};
+#ifdef SWARA_F12_RC
+        line=save_pending==2?"SAVING":!save_pending?tip:
+            reason==SAVE_KEYS?"RELEASE NOTES":reason==SAVE_MIDI || reason>=SAVE_TAIL ?
+            (reason==SAVE_USB || reason==SAVE_STORAGE?why[reason]:"WAITING FOR IDLE"):
+            reason?why[reason]:"WAITING FOR IDLE";
+#else
         line=reason?why[reason]:tip;
+#endif
     }
 #endif
     center(0,4,240,&FONT_S,line,AMBER);
@@ -715,7 +807,10 @@ static void song_screen(int force,int p,unsigned run,unsigned ext){
 #ifdef SWARA_F12
     if(p==SAVE && kind<2 && !reason)help="PRESETS  Next empty";
 #ifdef SWARA_F12_RC
-    if(p==SAVE && kind<2 && group_needs_init(kind,destination[kind]))help="SYSTEM: Init Library";
+    if(p==SAVE && kind<2)help="SELECT Slot / PRST Free";
+    if(p==SAVE && kind<2 && group_needs_init(kind,destination[kind]))
+        help=(unreadable_groups&(1u<<(destination[kind]/(kind?4:8))))?"SEL Retry read":"SYSTEM: Init Library";
+    if(p==SAVE && save_pending)help="HOME cancels";
 #else
     if(p==SAVE && kind<2 && (protected_slots&(1u<<(destination[kind]/(kind?8:16)))))help="Storage protected";
 #endif

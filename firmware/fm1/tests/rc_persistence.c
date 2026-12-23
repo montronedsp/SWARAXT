@@ -13,7 +13,7 @@ static void blocks(unsigned n){
     for(unsigned b=0;b<n;b++){
         int32_t pcm[512]={0};
         publish();app_audio(pcm,256);cloud_service();fm1_ms+=6;
-        setup_tick();
+        save_tick();setup_tick();
     }
 }
 static const FxPatch hd={FX_DELAY,97,46,1},leg={FX_DUB,13,35,0};
@@ -49,16 +49,18 @@ static void save_panel(unsigned slot,int which,int overwrite_slot){
     blocks(105);
     press(BTN_SAVE);
     assert(kind==0 && nav.page==SAVE && destination[0]==slot);
-    if(!save_pause && save_reason()==SAVE_TAIL)press(BTN_SEL);
-    blocks(3);
-    if(!which){
-        assert(save_pause && !slots[current].pair.motion.fx.on);
-        assert(space.on && pair.motion.fx.on);
-    }
-    assert(save_idle());press(BTN_SEL);assert(sequence_prompt);
-    turn(ENC_SELECT,1);assert(sequence_answer==2);
-    press(BTN_SEL);
+    assert(!save_pause && !sequence_prompt);
+    turn(ENC_KNOB2,1);assert(sequence_answer==2);
+    test_usb_active=1;press(BTN_SEL);
     if(overwrite_slot){assert(overwrite);press(BTN_SEL);}
+    blocks(3);assert(save_pending && pending_reason()==SAVE_USB && !save_pause);
+    test_usb_active=0;
+    int paused=0;
+    for(int i=0;i<30000 && save_pending;i++){
+        blocks(1);
+        if(save_pause && !slots[current].pair.motion.fx.on)paused=1;
+    }
+    if(!which)assert(paused && space.on && pair.motion.fx.on);
     assert(status==1 && !save_pause);
     check_fx(which);
     blocks(2);
@@ -89,6 +91,40 @@ static void single_edits(void){
     press(BTN_OCT_UP);assert(dirty);press(BTN_OCT_DOWN);
     assert(!dirty && !prefs_writes);check_prefs(boot);
     puts("PASS individual dirty and undo checks for all GLOBAL preferences including three tempo entry points");
+}
+static void panel_workflow(void){
+    // Exercise the real key/encoder path, including cancellation in both
+    // pending states. No service is allowed to bypass overwrite consent.
+    page_to(HOME);destination[0]=0;pattern_dirty=0;
+    press(BTN_SAVE);assert(sequence_answer==2 && !save_pause);
+    turn(ENC_KNOB2,-1);assert(sequence_answer==1);
+    unsigned writes=test_writes;
+    press(BTN_SEL);assert(overwrite && !save_pending);
+    press(BTN_SAVE);assert(overwrite && !save_pending);
+    screen(1);write_ppm_as("build/host/remove-link.ppm");
+    test_usb_active=1;press(BTN_SEL);blocks(2);
+    assert(save_pending==1 && users[0].linked);screen(1);
+    write_ppm_as("build/host/save-usb.ppm");
+    press(BTN_HOME);test_usb_active=0;blocks(500);
+    assert(!save_pending && test_writes==writes && users[0].linked);
+    press(BTN_SAVE);turn(ENC_SELECT,2);
+    assert(destination[0]==2 && sequence_answer==1);
+    turn(ENC_KNOB2,1);assert(sequence_answer==2 && destination[0]==2);
+    turn(ENC_KNOB3,1);turn(ENC_KNOB4,1);
+    assert(letter==1);screen(1);write_ppm_as("build/host/save.ppm");
+    midi_sustain=1;press(BTN_SEL);blocks(5);
+    assert(save_pending==1 && pending_reason()==SAVE_PEDAL && !save_pause);
+    midi_sustain=0;
+    for(int i=0;i<1000 && save_pending==1;i++)blocks(1);
+    assert(save_pending==2);press(BTN_HOME);blocks(3);
+    assert(!save_pending && test_writes==writes);
+    page_to(STEPS);press(BTN_SAVE);assert(kind==1);
+    turn(ENC_SELECT,3);press(BTN_SEL);blocks(500);
+    assert(!save_pending && test_writes==writes+1 && status==1);
+    SequenceImage saved;assert(read_entry(1,3,&saved));
+    page_to(GLOBAL);press(BTN_SAVE);press(BTN_SEL);blocks(500);
+    assert(status==1 && !save_pause && !save_pending && !prefs_writes);
+    puts("PASS SAVE direct include, linked removal consent, USB/pedal wait, HOME cancel, sequence and no-op Setup");
 }
 static void save_fixture(void){
     // Exercise both delay modes and both lock states during save. The final
@@ -271,7 +307,7 @@ int main(int argc,char **argv){
         assert(!fclose(f));prefs_fixture=test_initialized=1;
     }
     instrument_boot();setup_boot();scan_library();publish();fm1_ms=2000;
-    if(reading){cold_fixture();idle_guards();protection();endurance();}
+    if(reading){cold_fixture();idle_guards();panel_workflow();protection();endurance();}
     else{
         assert(!strcmp(argv[1],"write"));
         single_edits();save_fixture();

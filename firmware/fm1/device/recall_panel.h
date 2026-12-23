@@ -101,7 +101,11 @@ static void seek_empty(int delta){
 #else
         if(!list[n].name.text[0] && !(protected_slots&(1u<<(n/stride)))){
 #endif
-            destination[kind]=n;return;
+            destination[kind]=n;
+#ifdef SWARA_F12_RC
+            sequence_default();
+#endif
+            return;
         }
     }
     status=12;

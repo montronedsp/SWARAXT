@@ -385,6 +385,22 @@ static __attribute__((noinline)) unsigned initialize_group(unsigned group){
     if(!read_group(group,&fresh,&check))return 4;
     return (protected_groups&(1u<<group))?commit_group(group,&fresh,&check):1;
 }
+typedef struct {
+    SoundImage image;
+    SoundEffects effects;
+} SaveImage;
+static SaveImage pending_image;
+static void freeze_entry(SaveImage *out,unsigned type,Label name,int link){
+    *out=(SaveImage){0};
+    SoundImage *x=&out->image;
+    if(type)x->sequence=freeze_sequence(name);
+    else{
+        capture(&x->patch,&mono.patch,&pair,&filter_patch,name);
+        x->tone=pair.motion.tone;x->fx=pair.motion.fx;
+        out->effects=(SoundEffects){space,delay_legacy?MODE_LEGACY:MODE_HD};
+        if(link){x->linked=1;x->sequence=freeze_sequence(song_name);}
+    }
+}
 static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,Label name,int link){
     if(!save_idle())return 2;
     if(type>1 || n>=(type?SONGS:SOUNDS) || !valid_label(name))return 4;
@@ -393,19 +409,16 @@ static __attribute__((noinline)) unsigned save_entry(unsigned type,unsigned n,La
     if(!read_group(group,&fresh,&check))return 4;
     if(group_needs_init(type,n))return 3;
     StorePage *p=&fresh.page;
-    if(type)p->songs[n%4]=freeze_sequence(name);
+    SaveImage live;
+    freeze_entry(&live,type,name,link);
+    const SaveImage *request=save_pending?&pending_image:&live;
+    if(type)p->songs[n%4]=request->image.sequence;
     else{
-        SoundImage *x=p->sounds+n%8;
-        memset(x,0,sizeof *x);
-        capture(&x->patch,&mono.patch,&pair,&filter_patch,name);
-        // The ISR snapshot may be muted for storage. Capture the controls
-        // even with FX LOCK on. No DSP history belongs in the journal.
-        x->tone=pair.motion.tone;x->fx=pair.motion.fx;
-        p->effects[n%8]=(SoundEffects){space,delay_legacy?MODE_LEGACY:MODE_HD};
-        if(link){x->linked=1;x->sequence=freeze_sequence(song_name);}
+        p->sounds[n%8]=request->image;
+        p->effects[n%8]=request->effects;
     }
     unsigned result=commit_group(group,&fresh,&check);
-    if(result==1){
+    if(result==1 && same_bytes(request,&live,sizeof live)){
         if(type){song_name=name;pattern_dirty=0;}
         else{patch_name=name;sound_dirty=0;loaded_program=0;}
     }
