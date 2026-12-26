@@ -41,7 +41,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     int sequencerPatternForTests() const;
     void setSequenceLayoutForTests(int length, int rotation, int groove);
     void setSequenceStepForTests(int step, int note, int event, int velocity, int value);
-    juce::Rectangle<float> productLockupBoundsForTests() const;
+    juce::Rectangle<float> productLockupBoundsForTests() const { return productLockupBounds(); }
     juce::Rectangle<int> presetBoundsForTests() const { return presetSelector_.getBounds(); }
     juce::ComboBox& presetSelectorForTests() noexcept { return presetSelector_; }
     void setGuiSizeForTests(swaraxt::ui::GuiSize size);
@@ -169,6 +169,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void showContextMenu();
     std::function<void(int)> contextMenuCallback();
     void showAboutPopup();
+    juce::Rectangle<float> productLockupBounds() const;
     void applySkin(swaraxt::ui::SkinId skin, bool persist);
     void applyDecoration(swaraxt::ui::DecorationId decoration, bool persist);
     void applyGuiSize(swaraxt::ui::GuiSize size, bool persist);

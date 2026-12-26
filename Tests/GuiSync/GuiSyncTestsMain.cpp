@@ -640,11 +640,14 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
     expect(editor.getWidth() == 1113 && editor.getHeight() == 521,
            "medium editor uses the canonical SVG dimensions");
     const auto lockup = editor.productLockupBoundsForTests();
-    expect(std::abs(lockup.getX() - 433.340f) < 0.001f
-               && std::abs(lockup.getY() - 130.590f) < 0.001f
+    constexpr float presetFrameCentreX = 556.0f;
+    constexpr float presetFrameBottom = 95.0f;
+    constexpr float mixerTop = 184.0f;
+    expect(std::abs(lockup.getCentreX() - presetFrameCentreX) < 0.001f
+               && std::abs((lockup.getY() - presetFrameBottom) - (mixerTop - lockup.getBottom())) < 0.001f
                && std::abs(lockup.getWidth() - 246.674f) < 0.001f
                && std::abs(lockup.getHeight() - 44.282f) < 0.001f,
-           "product lockup preserves canonical geometry with the refined group offset");
+           "product lockup preserves the artwork and balances the gap between presets and Mixer");
     expect(editor.presetBoundsForTests().getCentreX() == 535,
            "preset name leaves room for navigation and Save within the center column");
     expect(juce::String(SWARAXT_VERSION_STRING) == "1.5.0",

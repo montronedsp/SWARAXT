@@ -49,6 +49,7 @@ class MainPanel : public juce::Component {
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
     juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
     bool showingSequencer() const noexcept { return showingSequencer_; }
+    int mixerTop() const noexcept { return mixModule_.getY(); }
     std::function<void()> workspaceChanged;
     BoardPanel& boardPanelForTests() noexcept { return *boardView_; }
     SwaraXtKnob& mixerOutForTests() noexcept { return *knobs_[kMixOut]; }

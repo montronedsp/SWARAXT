@@ -18,8 +18,9 @@ private:
     std::function<void()> action_;
 };
 
-const juce::Rectangle<float> companyWordmarkBounds { 490.0f, 16.0f, 132.0f, 26.0f };
 const juce::Rectangle<float> presetFrameBounds { 391.0f, 58.0f, 330.0f, 37.0f };
+const auto companyWordmarkBounds = juce::Rectangle<float> { 132.0f, 26.0f }
+    .withCentre({ presetFrameBounds.getCentreX(), 31.0f });
 
 constexpr int presetSelectorX = 426;
 constexpr int presetSelectorY = 64;
@@ -320,7 +321,7 @@ void SwaraXtAudioProcessorEditor::paintDesignSurface(juce::Graphics& g)
 
     if (!mainPanel_.showingSequencer())
         if (const auto* lockup = assets_.get(AssetRole::productLockup))
-            lockup->drawWithin(g, productLockupBoundsForTests(),
+            lockup->drawWithin(g, productLockupBounds(),
                                juce::RectanglePlacement::stretchToFit, 1.0f);
 }
 
@@ -874,7 +875,9 @@ void SwaraXtAudioProcessorEditor::setSequenceStepForTests(int step, int note, in
     mainPanel_.setSequenceStepForTests(step, note, event, velocity, value);
 }
 
-juce::Rectangle<float> SwaraXtAudioProcessorEditor::productLockupBoundsForTests() const
+juce::Rectangle<float> SwaraXtAudioProcessorEditor::productLockupBounds() const
 {
-    return swaraxt::ui::ProductLockupGeometry::editorPlacement();
+    const auto centreY = (presetFrameBounds.getBottom() + static_cast<float>(mainPanel_.mixerTop())) * 0.5f;
+    return swaraxt::ui::ProductLockupGeometry::overall()
+        .withCentre({ presetFrameBounds.getCentreX(), centreY });
 }
