@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/montronedsp/SWARAXT/releases">
-    <img src="docs/images/swara/hero-midnight-gold-1600.webp" alt="SWARA XT interface in Midnight Gold with PCB Trace decoration" width="960">
+    <img src="docs/images/swara/midnight-gold.webp" alt="SWARA XT interface in Midnight Gold with PCB Trace decoration" width="960">
   </a>
 </p>
 
@@ -38,15 +38,15 @@ sets the level feeding the filter.
 <table>
   <tr>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/oscillators-524.webp"><img src="docs/images/swara/oscillators-524.webp" alt="SWARA XT oscillator model menu showing analog, CZ, FM and wavetable synthesis options" width="190"></a>
-    <br><sub>Oscillator models</sub>
+    <a href="docs/images/swara/central-detail.webp"><img src="docs/images/swara/central-detail.webp" alt="SWARA XT wordmark centered between the preset selector and Mixer" width="350"></a>
+    <br><sub>Preset selector and Mixer</sub>
   </td>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/filter-833.webp"><img src="docs/images/swara/filter-833.webp" alt="SWARA XT Classic filter: cutoff, resonance, envelope, key tracking and LFO controls" width="400"></a>
+    <a href="docs/images/swara/classic-filter.webp"><img src="docs/images/swara/classic-filter.webp" alt="SWARA XT Classic filter: cutoff, resonance, envelope, key tracking and LFO controls" width="400"></a>
     <br><sub>Classic IR3109 filter</sub>
   </td>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/dual-svf-832.webp"><img src="docs/images/swara/dual-svf-832.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
+    <a href="docs/images/swara/dual-svf.webp"><img src="docs/images/swara/dual-svf.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
     <br><sub>Dual SVF</sub>
   </td>
   </tr>
@@ -68,11 +68,11 @@ controller values, host synchronization, sequence randomization and
 <table>
   <tr>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/matrix-874.webp"><img src="docs/images/swara/matrix-874.webp" alt="SWARA XT modulation matrix showing three of twelve routing slots" width="470"></a>
+    <a href="docs/images/swara/modulation-matrix.webp"><img src="docs/images/swara/modulation-matrix.webp" alt="SWARA XT modulation matrix showing three of twelve routing slots" width="470"></a>
     <br><sub>12-slot modulation matrix</sub>
   </td>
   <td align="center" valign="middle">
-    <a href="docs/images/swara/mode-sequence-877.webp"><img src="docs/images/swara/mode-sequence-877.webp" alt="SWARA XT sequence mode editing a sixteen-step pattern" width="310"></a>
+    <a href="docs/images/swara/sequencer.webp"><img src="docs/images/swara/sequencer.webp" alt="SWARA XT sequence mode editing a sixteen-step pattern" width="310"></a>
     <br><sub>16-step sequencer</sub>
   </td>
   </tr>
@@ -92,8 +92,8 @@ input in TUNED or QUANTIZED mode. Keyboard mappings and the voice's playable
 pitch range apply; imports are validated before the active tuning changes.
 
 <p align="center">
-  <a href="docs/images/swara/tuning-menu-524.webp"><img src="docs/images/swara/tuning-menu-524.webp" alt="SWARA XT microtuning menu with factory temperament choices and 19-EDO selected" width="300"></a>
-  <br><sub>Factory tunings and alternative temperaments</sub>
+  <a href="docs/images/swara/microtuning.webp"><img src="docs/images/swara/microtuning.webp" alt="SWARA XT sequencer in SCALE mode with 19-EDO selected" width="300"></a>
+  <br><sub>SCALE sequencing in 19-EDO · <a href="docs/images/swara/tuning-browser.webp">Factory tuning menu</a></sub>
 </p>
 
 ### Effects, presets and customization
@@ -107,9 +107,20 @@ pitch range apply; imports are validated before the active tuning changes.
 - VST3 and Standalone on Windows and Linux; macOS source builds also include AU.
 
 <p align="center">
-  <a href="docs/images/swara/jungle-pcb-trace-detail-1048.webp"><img src="docs/images/swara/jungle-pcb-trace-detail-1048.webp" alt="SWARA XT in Jungle with PCB Trace panel decoration" width="390"></a>
-  <br><sub>Custom skins, artwork and decorations</sub>
+  <a href="docs/images/swara/fine-fx-hd-delay.webp"><img src="docs/images/swara/fine-fx-hd-delay.webp" alt="FX panel with Delay and Fine selected" width="460"></a>
+  <br><sub>Fine delay · <a href="docs/images/swara/preset-browser.webp">Factory preset browser</a> · <a href="docs/images/swara/decoration-detail.webp">Plaits decoration</a></sub>
 </p>
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/images/swara/jungle.webp"><img src="docs/images/swara/jungle.webp" alt="SWARA XT in the green Jungle skin" width="460"></a><br><sub>Jungle</sub></td>
+    <td align="center"><a href="docs/images/swara/neon-cobalt.webp"><img src="docs/images/swara/neon-cobalt.webp" alt="SWARA XT in the blue Neon Cobalt skin" width="460"></a><br><sub>Neon Cobalt</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/images/swara/rossocorsa.webp"><img src="docs/images/swara/rossocorsa.webp" alt="SWARA XT in the red and black Rossocorsa skin" width="460"></a><br><sub>Rossocorsa</sub></td>
+    <td align="center"><a href="docs/images/swara/pastel.webp"><img src="docs/images/swara/pastel.webp" alt="SWARA XT in the warm gold Pastel skin" width="460"></a><br><sub>Pastel</sub></td>
+  </tr>
+</table>
 
 **New to SWARA XT? Read the [Quick Start Manual](docs/QUICKSTART.md).**
 

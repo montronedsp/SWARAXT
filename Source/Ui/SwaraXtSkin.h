@@ -85,16 +85,11 @@ class SkinRegistry {
 };
 
 struct ProductLockupGeometry {
-    static constexpr float editorOffsetY = -26.0f;
     static juce::Rectangle<float> instrumentMark() { return { 433.340f, 156.590f, 21.436f, 21.435f }; }
     static juce::Rectangle<float> wordmark() { return { 459.032f, 158.481f, 116.871f, 18.500f }; }
     static juce::Rectangle<float> tagline() { return { 585.600f, 167.690f, 94.414f, 11.094f }; }
     static juce::Rectangle<float> svaraMark() { return { 583.428f, 185.594f, 28.806f, 15.278f }; }
     static juce::Rectangle<float> overall() { return { 433.340f, 156.590f, 246.674f, 44.282f }; }
-    static juce::Rectangle<float> editorPlacement()
-    {
-        return overall().translated(0.0f, editorOffsetY);
-    }
 };
 
 // User artwork lives under the preferences folder (not the plugin bundle).
