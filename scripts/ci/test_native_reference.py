@@ -539,7 +539,12 @@ class CurrentAdmissionTests(unittest.TestCase):
         identity=dict(self.identity,scope=current.FULL_SCOPE)
         manifest=current.stage_reference(root,self.source,identity,executables,self.build)
         current.admit_reference(root/'native-reference',self.source,identity,self.build,manifest)
-        self.assertEqual(sum(value['case_count']for value in manifest['tests'].values()),66)
+        active_tests = manifest['tests']
+        self.assertEqual(sum(entry['case_count'] for entry in active_tests.values()), 60)
+
+        archived_tests = current.load_package(self.source)['tests']
+        self.assertEqual(sum(len(entry['cases']) for entry in archived_tests.values()), 66)
+        self.assertEqual(set(archived_tests) - set(active_tests), {'SwaraXTDualSvfHeadlessTests'})
 
 
     def test_exact_record_numeric_types_are_not_coerced(self):
