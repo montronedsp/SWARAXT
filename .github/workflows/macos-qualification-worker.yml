@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: SWARA XT native macOS worker
+'on':
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+      stage:
+        required: true
+        type: string
+      arch:
+        required: true
+        type: string
+      profile:
+        type: string
+        default: Release
+      minutes:
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    if: github.repository == 'montronedsp/SWARAXT' && github.event.repository.private == false
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: ${{ inputs.minutes }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      REVIEWED_SHA: ${{ inputs.source_sha }}
+      STAGE: ${{ inputs.stage }}
+      TARGET_ARCH: ${{ inputs.arch }}
+      PROFILE: ${{ inputs.profile }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      SWARAXT_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install hash-pinned macOS frontends
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r scripts/macos/requirements-frontend.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.stage == 'smoke'
+        with:
+          pattern: free-mac-universal-x86_64-Release-${{ github.sha }}-*
+          path: ${{ runner.temp }}/universal-input
+      - name: Run the selected native stage
+        shell: bash
+        run: |
+          candidate=()
+          if [[ "$STAGE" == smoke ]]; then candidate=(--candidate "$RUNNER_TEMP/universal-input"); fi
+          python -B scripts/macos/ci.py "$STAGE" --source-sha "$REVIEWED_SHA" \
+            --arch "$TARGET_ARCH" --profile "$PROFILE" --root "$RUNNER_TEMP/free-mac" "${candidate[@]}"
+      - name: Scan the allowlisted evidence
+        if: '!cancelled()'
+        id: scan
+        env:
+          SWARA_UPLOAD_PATHS: |
+            ${{ runner.temp }}/free-mac/report.json
+            ${{ runner.temp }}/free-mac/*.log
+            ${{ runner.temp }}/free-mac/*.log.process.json
+            ${{ runner.temp }}/free-mac/instrumentation.json
+            ${{ runner.temp }}/free-mac/ctest.xml
+            ${{ runner.temp }}/free-mac/ctest-inventory.json
+            ${{ runner.temp }}/free-mac/classic-*.bin
+            ${{ runner.temp }}/free-mac/*-editor.png
+            ${{ runner.temp }}/free-mac/universal-bundles.tar.gz
+            ${{ runner.temp }}/free-mac/owned-login-*/cleanup.json
+            ${{ runner.temp }}/free-mac/owned-login-*/worker-stderr.log
+        run: |
+          python -B scripts/macos/artifact_policy.py
+          printf "paths<<EOF\n%s\nEOF\n" "$SWARA_UPLOAD_PATHS" >> "$GITHUB_OUTPUT"
+      - name: Upload source-bound QA evidence
+        if: '!cancelled() && steps.scan.outcome == ''success'''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: free-mac-${{ inputs.stage }}-${{ inputs.arch }}-${{ inputs.profile }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ steps.scan.outputs.paths }}
+          if-no-files-found: error
+          retention-days: 14

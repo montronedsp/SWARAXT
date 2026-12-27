@@ -148,7 +148,11 @@ void oldPrograms() {
               && fresh.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 107.0f,
               "retired factory session retains edits and label without selecting a new sound");
     }
-    check(p.getProgramName(-1).isEmpty() && p.getProgramName(40).isEmpty(), "bank boundaries safe");
+    const auto programCount = p.getNumPrograms();
+    check(programCount > 0 && p.getProgramName(-1).isEmpty()
+              && p.getProgramName(programCount - 1).isNotEmpty()
+              && p.getProgramName(programCount).isEmpty(),
+          "factory bank boundaries are safe");
 }
 }
 int main() { juce::ScopedJuceInitialiser_GUI gui; zeroPitch(); randomizeActivePlayback(); transitions(); oldPrograms();

@@ -282,7 +282,7 @@ int main(int argc, char** argv)
         setParam(processor, swaraxt::IDs::seqTempo, 140.0f);
     });
     const int programs = SwaraXtAudioProcessor{}.getNumPrograms();
-    if (programs != 40)
+    if (programs != 45)
         fail("factory program count");
     for (int program = 0; program < programs; ++program)
     {
@@ -386,6 +386,28 @@ int main(int argc, char** argv)
             setParam(processor, swaraxt::IDs::dspFxParam2, 40.0f);
     });
 
+    // Retain every existing row and exercise both production renderers in
+    // each quality, with the dry path and an active public board effect.
+    constexpr swaraxt::FilterQuality qualities[] = {swaraxt::FilterQuality::high,
+        swaraxt::FilterQuality::normal, swaraxt::FilterQuality::eco};
+    constexpr const char* qualityNames[] = {"high", "normal", "eco"};
+    int qualityIndex = 0;
+    for (auto quality : qualities)
+    {
+        for (int hd : {0, 1})
+            for (int fx : {0, 7})
+            {
+                const auto name = std::string(hd ? "hd-" : "original-") + qualityNames[qualityIndex]
+                                + (fx ? "-fx" : "-dry");
+                capture.run(name.c_str(), 48000.0, 128, 24, held, [&](SwaraXtAudioProcessor& processor) {
+                    setParam(processor, swaraxt::IDs::synthesisHd, static_cast<float>(hd));
+                    processor.setFilterQuality(quality);
+                    setParam(processor, swaraxt::IDs::dspFxProgram, static_cast<float>(fx));
+                    setParam(processor, swaraxt::IDs::dspFxParam1, fx ? 32.0f : 0.0f);
+                });
+            }
+        ++qualityIndex;
+    }
     if (capture.rows() != 109)
         fail("scenario count");
 #if defined(__clang__)

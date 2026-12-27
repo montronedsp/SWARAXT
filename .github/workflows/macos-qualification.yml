@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: SWARA XT macOS qualification
+run-name: SWARA XT macOS ${{ inputs.mode }} ${{ inputs.source_sha }}
+'on':
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA matching the selected public ref
+        required: true
+        type: string
+      mode:
+        description: Qualification scope
+        required: true
+        type: choice
+        default: preflight
+        options: [preflight, build, smoke, focused, full]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swaraxt-free-macos-${{ github.sha }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+env:
+  REVIEWED_SHA: ${{ inputs.source_sha }}
+  MODE: ${{ inputs.mode }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  SWARAXT_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+
+jobs:
+  controls:
+    if: github.repository == 'montronedsp/SWARAXT' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Review exact checkout, dependencies and allowed files
+        shell: bash
+        run: |
+          PYTHONPATH=scripts/macos python -B -c 'import sys; from policy import admit; print(admit(sys.argv[1]))' "$REVIEWED_SHA"
+          python -B scripts/macos/artifact_policy.py --tracked
+          python -B scripts/macos/audit_from_chars.py
+          python -B scripts/macos/test_policy.py
+          cmake --list-presets
+      - name: Validate macOS workflows
+        shell: bash
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$RUNNER_TEMP/actionlint" .github/workflows/macos-qualification{,-worker}.yml
+      - name: Require exact standard and portable parser equivalence
+        shell: bash
+        run: |
+          c++ -std=c++17 -O2 -DSWARAXT_FORCE_PORTABLE_REAL_PARSER -I Source \
+            scripts/macos/ParserEquivalence.cpp -o "$RUNNER_TEMP/parser-equivalence"
+          "$RUNNER_TEMP/parser-equivalence"
+          for variant in standard portable; do
+            flags=()
+            if [[ "$variant" == portable ]]; then flags=(-DSWARAXT_FORCE_PORTABLE_REAL_PARSER); fi
+            c++ -std=c++17 -O2 "${flags[@]}" -I Source scripts/macos/TuningParserCorpus.cpp \
+              Source/Tuning/TuningTable.cpp -o "$RUNNER_TEMP/tuning-$variant"
+            "$RUNNER_TEMP/tuning-$variant" > "$RUNNER_TEMP/tuning-$variant.txt"
+          done
+          cmp "$RUNNER_TEMP/tuning-standard.txt" "$RUNNER_TEMP/tuning-portable.txt"
+
+  preflight:
+    needs: controls
+    name: Preflight ${{ matrix.arch }}
+    uses: ./.github/workflows/macos-qualification-worker.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      stage: preflight
+      arch: ${{ matrix.arch }}
+      minutes: 25
+
+  universal:
+    needs: preflight
+    if: inputs.mode == 'build' || inputs.mode == 'smoke' || inputs.mode == 'full'
+    uses: ./.github/workflows/macos-qualification-worker.yml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      stage: universal
+      arch: x86_64
+      minutes: 200
+
+  smoke:
+    needs: universal
+    if: inputs.mode == 'smoke' || inputs.mode == 'full'
+    name: Universal hosts and validators ${{ matrix.arch }}
+    uses: ./.github/workflows/macos-qualification-worker.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      stage: smoke
+      arch: ${{ matrix.arch }}
+      minutes: 150
+
+  native:
+    needs: preflight
+    if: inputs.mode == 'focused' || inputs.mode == 'full'
+    name: Native ${{ matrix.arch }} ${{ matrix.profile }}
+    uses: ./.github/workflows/macos-qualification-worker.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+        profile: ${{ fromJSON(inputs.mode == 'full' && '["Release","Debug","asan-ubsan","tsan"]' || '["Release"]') }}
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      stage: ${{ inputs.mode }}
+      arch: ${{ matrix.arch }}
+      profile: ${{ matrix.profile }}
+      minutes: 355
+
+  qualification:
+    needs: [controls, preflight, universal, smoke, native]
+    if: always() && github.repository == 'montronedsp/SWARAXT' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CONTROLS_RESULT: ${{ needs.controls.result }}
+      PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+      UNIVERSAL_RESULT: ${{ needs.universal.result }}
+      SMOKE_RESULT: ${{ needs.smoke.result }}
+      NATIVE_RESULT: ${{ needs.native.result }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: free-mac-*-${{ github.sha }}-*
+          path: ${{ runner.temp }}/mac-evidence
+      - name: Verify native evidence and decision
+        run: python -B scripts/macos/gate.py "$MODE" "$REVIEWED_SHA" "$RUNNER_TEMP/mac-evidence"

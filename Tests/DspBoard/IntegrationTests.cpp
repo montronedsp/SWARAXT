@@ -40,7 +40,7 @@ juce::MemoryBlock legacyState(SwaraXtAudioProcessor& p)
 void stateTests()
 {
     SwaraXtAudioProcessor p;p.prepareToPlay(48000,512);
-    require(p.getNumPrograms()==40,"factory count");
+    require(p.getNumPrograms()==45,"factory count");
     require(get(p,IDs::filterModel)==0 && get(p,IDs::dspFxProgram)==0,"Classic Off default");
     const int count=p.getParameters().size();
     swaraxt::test::checkParameterContract(p, require);

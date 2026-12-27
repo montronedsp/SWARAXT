@@ -1,4 +1,4 @@
-# Build-owned exception boundary for the pinned Windows JUCE 9.0.1 checkout.
+# Build-owned exception boundary for the pinned Windows and macOS JUCE 9.0.1 checkout.
 # The shared JUCE tree is copied into the build directory and patched there.
 function(swaraxt_verify_windows_restore_completion source generated)
     set(module "juce_audio_processors")
@@ -69,9 +69,17 @@ swaraxt_verify_windows_restore_completion("${SWARAXT_JUCE_DIR}/modules" "${resto
 include_directories(BEFORE "${restore_modules}")
 target_include_directories(juce_audio_processors BEFORE INTERFACE "${restore_modules}")
 get_target_property(restore_sources juce_audio_processors INTERFACE_SOURCES)
-string(REPLACE "${SWARAXT_JUCE_DIR}/modules/juce_audio_processors/juce_audio_processors.cpp"
-    "${restore_modules}/juce_audio_processors/juce_audio_processors.cpp" restore_sources "${restore_sources}")
-set_property(TARGET juce_audio_processors PROPERTY INTERFACE_SOURCES "${restore_sources}")
+if(APPLE)
+    set(restore_entry "juce_audio_processors.mm")
+else()
+    set(restore_entry "juce_audio_processors.cpp")
+endif()
+string(REPLACE "${SWARAXT_JUCE_DIR}/modules/juce_audio_processors/${restore_entry}"
+    "${restore_modules}/juce_audio_processors/${restore_entry}" restore_redirected "${restore_sources}")
+if(APPLE AND restore_redirected STREQUAL restore_sources)
+    message(FATAL_ERROR "Apple JUCE restore-completion wrapper was not redirected")
+endif()
+set_property(TARGET juce_audio_processors PROPERTY INTERFACE_SOURCES "${restore_redirected}")
 add_compile_definitions(SWARAXT_JUCE_RESTORE_COMPLETION=1)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${restore_patch}")
 add_custom_target(SwaraXTVerifyRestoreCompletion

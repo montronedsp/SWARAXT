@@ -11,6 +11,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif JUCE_MAC
+#include "Ui/AppleShowcaseSession.h"
 #endif
 
 namespace swaraxt::ui {
@@ -32,7 +34,11 @@ bool StartupShowcase::claimSession(juce::AudioProcessor::WrapperType wrapperType
     const auto executable = juce::File(juce::PluginHostType::getHostPath()).getFileNameWithoutExtension();
     if (host.isPluginval() || host.isSteinbergTestHost() || host.isVBVSTScanner()
         || host.type == juce::PluginHostType::AUVal
-        || executable.containsIgnoreCase("vstscan") || executable.containsIgnoreCase("validator"))
+        || executable.containsIgnoreCase("vstscan") || executable.containsIgnoreCase("validator")
+#if JUCE_MAC
+        || executable.equalsIgnoreCase("auvaltool") || executable.equalsIgnoreCase("AudioComponentRegistrar")
+#endif
+        )
         return false;
 
     // Editor attachment and this claim run on the GUI thread.
@@ -41,6 +47,8 @@ bool StartupShowcase::claimSession(juce::AudioProcessor::WrapperType wrapperType
     // survives a host unloading and later reloading the VST3 module.
     constexpr auto marker = L"MontroneDSP.SWARA-XT.StartupShowcase";
     return ::FindAtomW(marker) == 0 && ::AddAtomW(marker) != 0;
+#elif JUCE_MAC
+    return detail::claimAppleShowcaseSession();
 #else
     static bool shown = false;
     return !std::exchange(shown, true);
