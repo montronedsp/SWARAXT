@@ -90,6 +90,7 @@ MainPanel::MainPanel()
 
     for (int i = kFilterCutoff; i <= kFilterLfo; ++i)
         filterModule_.body().addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     filterModule_.body().addAndMakeVisible(filterModel_);
     filterModule_.body().addAndMakeVisible(dualSvfViewButton_);
     dualSvfViewButton_.getProperties().set("swaraxtCompactAction", true);
@@ -99,6 +100,32 @@ MainPanel::MainPanel()
     };
     filterModel_.setOptionHelp(0, "Select the Classic IR3109 filter");
     filterModel_.setOptionHelp(1, "Select the Dual SVF filter");
+#else
+    auto& filterBody = filterModule_.body();
+    classicFilterLabel_.setComponentID("classic-filter-identity");
+    legacyFilterLabel_.setComponentID("legacy-filter-selection");
+    convertLegacyFilter_.setComponentID("convert-legacy-filter");
+    classicFilterLabel_.setText("CLASSIC IR3109", juce::dontSendNotification);
+    legacyFilterLabel_.setText("LEGACY DUAL SVF", juce::dontSendNotification);
+    legacyFilterLabel_.setTitle("Saved filter selection: legacy Dual SVF");
+    legacyFilterLabel_.setTooltip("The saved Dual SVF setup is retained. The engine applies filter changes at an audio boundary.");
+    for (auto* label : { &classicFilterLabel_, &legacyFilterLabel_ })
+    {
+        setTextRole(*label, TextRole::parameterLabel);
+        label->setJustificationType(juce::Justification::centred);
+    }
+    filterBody.addAndMakeVisible(classicFilterLabel_);
+    filterBody.addChildComponent(legacyFilterLabel_);
+    filterBody.addChildComponent(convertLegacyFilter_);
+    convertLegacyFilter_.getProperties().set("swaraxtCompactAction", true);
+    convertLegacyFilter_.setTitle("Convert the current patch to Classic IR3109");
+    convertLegacyFilter_.setTooltip("Switch this patch to Classic IR3109. Reload the original preset or project to recover Dual SVF.");
+    convertLegacyFilter_.setWantsKeyboardFocus(true);
+    convertLegacyFilter_.onClick = [this] {
+        processor_->setExperimentalSvfEnabled(false);
+        refreshExperimentalSvf();
+    };
+#endif
     filterModule_.setName("Filter");
     auto& global = perfModule_.body();
     // Keep the existing ComboBoxAttachments as the sole parameter bindings.
@@ -174,6 +201,7 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
         return;
 
     processor_ = &processor;
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     dualSvfView_ = std::make_unique<DualSvfPanel>(processor);
     addChildComponent(*dualSvfView_);
     dualSvfView_->closeRequested = [this] { setDualSvfView(false); };
@@ -184,6 +212,7 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
             processor_->setExperimentalSvfEnabled(dual);
         refreshExperimentalSvf();
     };
+#endif
     filterQuality_.onSelect = [this](int index) {
         processor_->selectFilterQuality(filterQualities[static_cast<std::size_t>(index)]);
         refreshExperimentalSvf();
@@ -285,11 +314,18 @@ void MainPanel::lookAndFeelChanged()
                              Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOnId,
                              Palette::skin().primaryText);
-    for (auto* button : { &boardViewButton_, &dualSvfViewButton_ })
-    {
-        button->setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText.withAlpha(0.84f));
-        button->setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
-    }
+    const auto setActionColours = [](juce::TextButton& button) {
+        button.setColour(juce::TextButton::textColourOffId, Palette::skin().primaryText.withAlpha(0.84f));
+        button.setColour(juce::TextButton::textColourOnId, Palette::skin().primaryText);
+    };
+    setActionColours(boardViewButton_);
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
+    setActionColours(dualSvfViewButton_);
+#else
+    setActionColours(convertLegacyFilter_);
+    classicFilterLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
+    legacyFilterLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
+#endif
 }
 
 void MainPanel::refreshExperimentalSvf()
@@ -299,14 +335,25 @@ void MainPanel::refreshExperimentalSvf()
     const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
     filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
     filterQualityLabel_.setText(requested.enabled ? "CLASSIC QUALITY" : "QUALITY", juce::dontSendNotification);
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     // A restore can decline a click. Always reflect the processor's accepted model.
     filterModel_.setSelectedIndex(requested.enabled ? 1 : 0);
     const auto packed = ExperimentalSvfSelection::pack(requested);
     if (displayedSvfSelection_ == packed) return;
     displayedSvfSelection_ = packed;
     dualSvfView_->sync(requested);
+#else
+    // The footer describes the accepted patch selection. Bank adoption is
+    // performed separately by the audio engine at its existing switch point.
+    if (!requested.enabled && convertLegacyFilter_.hasKeyboardFocus(false))
+        knobs_[kFilterCutoff]->slider().grabKeyboardFocus();
+    classicFilterLabel_.setVisible(!requested.enabled);
+    legacyFilterLabel_.setVisible(requested.enabled);
+    convertLegacyFilter_.setVisible(requested.enabled);
+#endif
 }
 
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 void MainPanel::setDualSvfView(bool visible)
 {
     if (! dualSvfView_) return;
@@ -319,6 +366,8 @@ void MainPanel::setDualSvfView(bool visible)
     if (visible) dualSvfView_->toFront(false);
     else if (dualSvfViewButton_.isShowing()) dualSvfViewButton_.grabKeyboardFocus();
 }
+
+#endif
 
 void MainPanel::setBoardEditorView(bool visible)
 {
@@ -437,7 +486,9 @@ void MainPanel::reflow()
     perfModule_.setBounds(rightX, second, columnWidth, modulation - second);
     lfoModule_.setBounds(leftX, modulation, columnWidth, bottom - modulation);
     envModule_.setBounds(rightX, modulation, columnWidth, bottom - modulation);
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     if (dualSvfView_) dualSvfView_->setBounds(rightX, second, columnWidth, bottom - second - Layout::moduleInnerPad);
+#endif
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 184, 347, showingSequencer_ ? 398 : 323);
 
     auto mix = mixModule_.body().getLocalBounds();
@@ -469,14 +520,21 @@ void MainPanel::reflow()
 
     auto filter = filterModule_.body().getLocalBounds();
     constexpr int compactRowHeight = 16;
+    auto footer = filter.removeFromBottom(compactRowHeight);
+    filter.removeFromBottom(5);
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     constexpr int modelWidth = 154;
     constexpr int setupWidth = 64;
     constexpr int setupGap = 6;
-    auto modelRow = filter.removeFromBottom(compactRowHeight)
-                          .withSizeKeepingCentre(modelWidth + setupGap + setupWidth, compactRowHeight);
-    filter.removeFromBottom(5);
+    auto modelRow = footer.withSizeKeepingCentre(modelWidth + setupGap + setupWidth, compactRowHeight);
     filterModel_.setBounds(modelRow.removeFromLeft(modelWidth));
     dualSvfViewButton_.setBounds(modelRow.removeFromRight(setupWidth));
+#else
+    classicFilterLabel_.setBounds(footer);
+    footer = footer.withSizeKeepingCentre(224, compactRowHeight);
+    legacyFilterLabel_.setBounds(footer.removeFromLeft(105));
+    convertLegacyFilter_.setBounds(footer.removeFromRight(112));
+#endif
     boardViewButton_.setBounds(203, 3, 47, compactRowHeight);
     perfModule_.setPrimaryActionBounds(boardViewButton_.getBounds());
     layoutRow(filter, { knobs_[kFilterCutoff].get(), knobs_[kFilterResonance].get(),

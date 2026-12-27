@@ -103,6 +103,7 @@ set(SWARAXT_PLUGIN_SOURCES
 set(SWARAXT_UI_SOURCES
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtLookAndFeel.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtPanels.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtStartupShowcase.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtPanelWidgets.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtOscillatorPanel.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtModPanel.cpp"

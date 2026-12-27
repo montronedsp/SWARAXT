@@ -4,6 +4,7 @@
 #include "Plugin/PluginEditor.h"
 
 #include "Ui/SwaraXtUiPalette.h"
+#include "Ui/SwaraXtStartupShowcase.h"
 #include "Ui/SwaraXtText.h"
 
 namespace {
@@ -243,6 +244,7 @@ SwaraXtAudioProcessorEditor::~SwaraXtAudioProcessorEditor()
             modal->exitModalState(0);
         }
     }
+    startupShowcase_.reset();
     designSurface_.removeMouseListener(this);
     presetSelector_.removeListener(this);
     for (auto* button : { &prevPresetButton_, &nextPresetButton_, &savePresetButton_ })
@@ -279,6 +281,11 @@ void SwaraXtAudioProcessorEditor::resized()
     const int warningY = swaraxt::ui::GuiGeometry::designHeight - 68;
     restoreNotificationLabel_.setBounds(12, warningY, swaraxt::ui::GuiGeometry::designWidth - 108, 56);
     dismissRestoreNotification_.setBounds(swaraxt::ui::GuiGeometry::designWidth - 92, warningY + 14, 80, 28);
+    if (startupShowcase_)
+    {
+        startupShowcase_->setTransform(designSurface_.getTransform());
+        startupShowcase_->setBounds(designSurface_.getBounds());
+    }
 }
 
 void SwaraXtAudioProcessorEditor::paintDesignSurface(juce::Graphics& g)
@@ -830,8 +837,45 @@ void SwaraXtAudioProcessorEditor::refreshRestoreNotification()
     dismissRestoreNotification_.toFront(false);
 }
 
+void SwaraXtAudioProcessorEditor::visibilityChanged()
+{
+    updateStartupShowcase();
+}
+
+void SwaraXtAudioProcessorEditor::parentHierarchyChanged()
+{
+    updateStartupShowcase();
+}
+
+void SwaraXtAudioProcessorEditor::updateStartupShowcase()
+{
+    const bool interactive = isShowing() && getPeer() != nullptr && !getPeer()->isMinimised()
+        && !processor_.isNonRealtime();
+    if (startupShowcase_)
+    {
+        if (!interactive && startupShowcase_->isVisible())
+            startupShowcase_->dismiss();
+        return;
+    }
+    if (!interactive || consideredStartupShowcase_)
+        return;
+    consideredStartupShowcase_ = true;
+    if (!swaraxt::ui::StartupShowcase::claimSession(processor_.wrapperType))
+        return;
+
+    startupShowcase_ = std::make_unique<swaraxt::ui::StartupShowcase>(*lookAndFeel_, [this] {
+        designSurface_.setEnabled(true);
+    });
+    startupShowcase_->setTransform(designSurface_.getTransform());
+    startupShowcase_->setBounds(designSurface_.getBounds());
+    addAndMakeVisible(*startupShowcase_);
+    designSurface_.setEnabled(false);
+    startupShowcase_->begin();
+}
+
 void SwaraXtAudioProcessorEditor::timerCallback()
 {
+    updateStartupShowcase();
     refreshRestoreNotification();
     mainPanel_.refreshExperimentalSvf();
     const int index = presetSelector_.getSelectedId() - 1;

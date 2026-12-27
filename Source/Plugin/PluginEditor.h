@@ -13,6 +13,8 @@
 #include "Ui/SwaraXtPanels.h"
 #include "Ui/SwaraXtSkin.h"
 
+namespace swaraxt::ui { class StartupShowcase; }
+
 class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
                                    private juce::Button::Listener,
                                    private juce::ComboBox::Listener,
@@ -24,6 +26,8 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void visibilityChanged() override;
+    void parentHierarchyChanged() override;
 
     juce::String restoreNotificationTextForTests() const { return restoreNotificationLabel_.getText(); }
     bool restoreNotificationVisibleForTests() const { return restoreNotificationLabel_.isVisible(); }
@@ -161,6 +165,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void comboBoxChanged(juce::ComboBox* combo) override;
     void timerCallback() override;
     void refreshRestoreNotification();
+    void updateStartupShowcase();
     void refreshPresetList();
     void promptForPresetName();
     void savePresetWithName(const juce::String& name, bool overwrite);
@@ -195,6 +200,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
         swaraxt::ui::DecorationId::braid, swaraxt::ui::SkinRegistry::pastel().palette
     };
     DesignSurface designSurface_ { *this };
+    std::unique_ptr<swaraxt::ui::StartupShowcase> startupShowcase_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
 
     juce::Label restoreNotificationLabel_;
@@ -208,4 +214,5 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     swaraxt::ui::MainPanel mainPanel_;
     std::vector<SwaraXtAudioProcessor::PresetEntry> presetEntries_;
     bool refreshingPresets_ = false;
+    bool consideredStartupShowcase_ = false;
 };

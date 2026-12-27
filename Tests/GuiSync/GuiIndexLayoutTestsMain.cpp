@@ -30,6 +30,225 @@ bool hasPositiveArea(const juce::Component& c)
     return c.getWidth() > 0 && c.getHeight() > 0;
 }
 
+juce::Component* filterFooter(SwaraXtAudioProcessorEditor& editor, const char* id)
+{
+    auto* body = editor.mainPanelForTests().filterKeyTrackForTests().getParentComponent();
+    return body->findChildWithID(id);
+}
+
+void click(juce::Button& button)
+{
+    const auto centre = button.getLocalBounds().getCentre().toFloat();
+    const auto now = juce::Time::getCurrentTime();
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto event = [&](juce::ModifierKeys modifiers) {
+        return juce::MouseEvent(source, centre, modifiers, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                &button, &button, now, centre, now, 1, false);
+    };
+    static_cast<juce::Component&>(button).mouseDown(event(juce::ModifierKeys::leftButtonModifier));
+    static_cast<juce::Component&>(button).mouseUp(event({}));
+}
+
+void checkLegacyWorkflow()
+{
+    using namespace swaraxt;
+    using Selection = ExperimentalSvfSelection;
+    SwaraXtAudioProcessor processor;
+    const Selection wanted { true, ShruthiSvfDualRouting::parallel, ShruthiSvf2pMode::bandPass,
+        ShruthiSvf2pMode::highPass, ShruthiSvfSection2Control::relative, 82, 29 };
+    processor.setFilterSelection(wanted);
+    juce::MemoryBlock legacy;
+    processor.getStateInformation(legacy);
+    const auto applyProject = [&](const juce::MemoryBlock& state) {
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        expect(processor.lastRestoreResult() == SwaraXtAudioProcessor::RestoreResult::success,
+               "Project restoration succeeds");
+    };
+    const auto selected = [&] { return Selection::pack(processor.experimentalSvfSelection()); };
+    juce::String error;
+    const SwaraXtAudioProcessor::PresetEntry factory { processor.getProgramName(0), {}, 0, true };
+    expect(processor.loadPresetEntry(factory, error), "Factory preset before live restoration");
+    expect(!processor.experimentalSvfSelection().enabled, "Factory preset requests Classic");
+    processor.prepareToPlay(48000.0, 64);
+    juce::AudioBuffer<float> audio(2, 64);
+    juce::MidiBuffer midi;
+    const auto process = [&](bool noteOn) {
+        audio.clear();
+        midi.clear();
+        if (noteOn)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+        processor.processBlock(audio, midi);
+    };
+    {
+        SwaraXtAudioProcessorEditor editor(processor);
+        expect(!filterFooter(editor, "convert-legacy-filter")->isVisible(), "Classic has no conversion action");
+        process(true);
+        applyProject(legacy);
+        editor.refreshExperimentalSvfForTests();
+        expect(filterFooter(editor, "legacy-filter-selection")->isVisible()
+                   && selected() == Selection::pack(wanted),
+               "Open editor reports the accepted legacy project selection");
+        for (int i = 0; i < 32; ++i)
+            process(false);
+        expect(Selection::pack(processor.engineForTests().appliedFilterSelectionForTests()) == selected(),
+               "Audio adopts restored Dual settings during playback");
+    }
+    {
+        SwaraXtAudioProcessorEditor reopened(processor);
+        auto* convert = dynamic_cast<juce::TextButton*>(filterFooter(reopened, "convert-legacy-filter"));
+        expect(convert != nullptr && convert->isVisible() && convert->getWantsKeyboardFocus()
+                   && selected() == Selection::pack(wanted),
+               "Reopened editor has one focusable conversion action and preserves Dual state");
+        if (convert == nullptr)
+            return;
+        click(*convert);
+        Selection classic = wanted;
+        classic.enabled = false;
+        expect(selected() == Selection::pack(classic) && !convert->isVisible()
+                   && filterFooter(reopened, "classic-filter-identity")->isVisible(),
+               "Only the explicit action converts to Classic and removes itself");
+        for (int i = 0; i < 32; ++i)
+            process(false);
+        expect(!processor.engineForTests().appliedFilterSelectionForTests().enabled,
+               "Audio adopts the explicit Classic conversion");
+        juce::MemoryBlock converted;
+        processor.getStateInformation(converted);
+        auto previous = juce::AudioProcessor::getXmlFromBinary(legacy.getData(), static_cast<int>(legacy.getSize()));
+        auto current = juce::AudioProcessor::getXmlFromBinary(converted.getData(), static_cast<int>(converted.getSize()));
+        expect(previous != nullptr && current != nullptr, "Both states can be decoded");
+        if (previous != nullptr && current != nullptr)
+        {
+            previous->getChildByName("FILTER_SELECTION")->setAttribute("model", 0);
+            expect(previous->isEquivalentTo(current.get(), false), "Conversion changes only the saved filter model");
+        }
+        applyProject(converted);
+        expect(selected() == Selection::pack(classic), "Converted state restores as Classic");
+
+        // A saved preset uses the same legacy payload with user-preset metadata.
+        const juce::TemporaryFile preset(".swaraxtpreset");
+        expect(preset.getFile().replaceWithData(legacy.getData(), legacy.getSize()), "Create legacy preset fixture");
+        expect(processor.loadPresetEntry({ "Legacy Dual", preset.getFile(), -1, false }, error), "Load legacy user preset");
+        reopened.refreshExperimentalSvfForTests();
+        expect(convert->isVisible() && processor.currentPresetIsUser() && selected() == Selection::pack(wanted),
+               "Legacy user presets reopen with their original filter");
+        expect(processor.loadPresetEntry(factory, error), "Factory recall from a legacy user preset");
+        reopened.refreshExperimentalSvfForTests();
+        expect(!convert->isVisible() && selected() == Selection::pack({}),
+               "Factory recall returns the editor and patch to Classic");
+    }
+    processor.releaseResources();
+}
+
+
+#if JUCE_WINDOWS
+void checkStartupShowcase(bool closeEarly)
+{
+    using Clock = std::chrono::steady_clock;
+    const auto overlay = [](SwaraXtAudioProcessorEditor& editor) {
+        return editor.findChildWithID("swara-pro-showcase");
+    };
+    const auto open = [](SwaraXtAudioProcessorEditor& editor) {
+        editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        editor.setVisible(true);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+    };
+    const auto newProcessor = [] {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+        auto processor = std::make_unique<SwaraXtAudioProcessor>();
+        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+        return processor;
+    };
+
+    auto processor = newProcessor();
+    processor->prepareToPlay(48000.0, 64);
+    {
+        SwaraXtAudioProcessorEditor headless(*processor);
+        headless.setVisible(true);
+        expect(overlay(headless) == nullptr, "Unattached editor has no startup overlay");
+    }
+    {
+        processor->setNonRealtime(true);
+        SwaraXtAudioProcessorEditor offline(*processor);
+        open(offline);
+        expect(overlay(offline) == nullptr, "Offline editor has no startup overlay");
+        processor->setNonRealtime(false);
+    }
+    const auto opened = Clock::now();
+    auto editor = std::make_unique<SwaraXtAudioProcessorEditor>(*processor);
+    editor->setSkinForTests(swaraxt::ui::SkinId::midnightGold);
+    editor->setGuiSizeForTests(swaraxt::ui::GuiSize::large);
+    open(*editor);
+    auto* panel = overlay(*editor);
+    expect(panel != nullptr && panel->isVisible(), "First interactive editor shows the showcase");
+    if (panel == nullptr)
+        return;
+
+    auto* discover = dynamic_cast<juce::TextButton*>(panel->findChildWithID("discover-swara-pro"));
+    auto* proceed = dynamic_cast<juce::TextButton*>(panel->findChildWithID("continue-to-swara-xt"));
+    expect(discover != nullptr && discover->isEnabled(), "Discover is available immediately");
+    expect(proceed != nullptr && !proceed->isEnabled() && proceed->getButtonText().startsWith("CONTINUE IN 3"),
+           "Continue starts disabled with three seconds remaining");
+    if (proceed == nullptr)
+        return;
+
+    auto anotherProcessor = newProcessor();
+    SwaraXtAudioProcessorEditor another(*anotherProcessor);
+    open(another);
+    expect(overlay(another) == nullptr, "A second instance never creates a simultaneous overlay");
+    another.setVisible(false);
+
+    if (closeEarly)
+    {
+        editor.reset();
+        SwaraXtAudioProcessorEditor reopened(*processor);
+        open(reopened);
+        expect(overlay(reopened) == nullptr, "Closing during countdown does not schedule another overlay");
+        return;
+    }
+
+    auto* synthesis = processor->getApvts().getParameter(swaraxt::IDs::synthesisHd);
+    synthesis->setValueNotifyingHost(1.0f);
+    juce::AudioBuffer<float> audio(2, 64);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+    float peak = 0.0f;
+    for (int i = 0; i < 80; ++i)
+    {
+        audio.clear();
+        processor->processBlock(audio, midi);
+        peak = std::max(peak, audio.getMagnitude(0, audio.getNumSamples()));
+        midi.clear();
+    }
+    expect(peak > 0.0f && editor->mainPanelForTests().synthesisButtonForTests().getToggleState(),
+           "Audio, MIDI and host parameter synchronization continue beneath the showcase");
+    expect(!editor->mainPanelForTests().isEnabled(), "Background controls cannot be activated with the keyboard");
+
+    auto& messages = *juce::MessageManager::getInstance();
+    const auto limit = opened + std::chrono::seconds(6);
+    while (!proceed->isEnabled() && Clock::now() < limit)
+        messages.runDispatchLoopUntil(20);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - opened);
+    std::printf("Startup continue enabled after %lld ms from editor construction\n", static_cast<long long>(elapsed.count()));
+    expect(proceed->isEnabled() && elapsed >= std::chrono::seconds(3)
+               && proceed->getButtonText() == "CONTINUE TO SWARA XT",
+           "Only elapsed time enables Continue");
+    const auto path = juce::SystemStats::getEnvironmentVariable("SWARAXT_STARTUP_IMAGE", {});
+    if (path.isNotEmpty())
+    {
+        const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.0f);
+        auto stream = juce::File(path).createOutputStream();
+        expect(image.isValid() && stream != nullptr && juce::PNGImageFormat().writeImageToStream(image, *stream),
+               "Native startup showcase snapshot saved");
+    }
+    click(*proceed);
+    expect(!panel->isVisible() && editor->mainPanelForTests().isEnabled(), "Continue returns control to the instrument");
+    editor.reset();
+    SwaraXtAudioProcessorEditor reopened(*processor);
+    open(reopened);
+    expect(overlay(reopened) == nullptr, "Closing and reopening in the host process does not repeat the countdown");
+}
+#endif
+
 void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
 {
     editor.resized();
@@ -98,21 +317,41 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
     }
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
     auto& panel = editor.mainPanelForTests();
-    auto& model = panel.filterModelForTests();
     auto& quality = panel.filterQualityForTests();
     auto& qualifier = panel.filterQualityLabelForTests();
-    auto& details = panel.dualSvfViewButtonForTests();
     auto& engine = panel.synthesisForTests();
     const auto* global = engine.getParentComponent();
     const auto& keyTrack = panel.filterKeyTrackForTests();
-    const auto* filterBody = keyTrack.getParentComponent();
-    expect(filterBody != nullptr && model.getParentComponent() == filterBody
-           && details.getParentComponent() == filterBody && hasPositiveArea(model) && hasPositiveArea(details)
-           && filterBody->getLocalBounds().contains(model.getBounds().getUnion(details.getBounds()))
-           && model.getRight() < details.getX() && model.getY() == details.getY()
-           && model.getBottom() == details.getBottom() && model.getY() >= keyTrack.getBottom() + 4
-           && model.getHeight() <= 16 && model.getWidth() + details.getWidth() < filterBody->getWidth() - 60,
-           named("compact filter model and setup row clears the value boxes"));
+    auto* filterBody = keyTrack.getParentComponent();
+    auto* classic = dynamic_cast<juce::Label*>(filterFooter(editor, "classic-filter-identity"));
+    auto* legacy = dynamic_cast<juce::Label*>(filterFooter(editor, "legacy-filter-selection"));
+    auto* convert = dynamic_cast<juce::TextButton*>(filterFooter(editor, "convert-legacy-filter"));
+    expect(classic != nullptr && legacy != nullptr && convert != nullptr, named("Filter footer components exist"));
+    if (classic != nullptr && legacy != nullptr && convert != nullptr)
+    {
+        const auto labelFits = [&](juce::Label& label) {
+            const auto font = label.getLookAndFeel().getLabelFont(label);
+            return filterBody->getLocalBounds().contains(label.getBounds())
+                && label.getY() >= keyTrack.getBottom() + 4
+                && juce::GlyphArrangement::getStringWidthInt(font, label.getText()) <= label.getWidth();
+        };
+        expect(labelFits(*classic) && labelFits(*legacy) && !legacy->getBounds().intersects(convert->getBounds())
+                   && filterBody->getLocalBounds().contains(convert->getBounds())
+                   && convert->getY() >= keyTrack.getBottom() + 4,
+               named("Classic and legacy footers fit beneath the filter knobs"));
+        expect(classic->isVisible() != legacy->isVisible() && legacy->isVisible() == convert->isVisible()
+                   && !classic->getWantsKeyboardFocus() && !legacy->getWantsKeyboardFocus(),
+               named("Only the accepted legacy selection exposes an action"));
+        if (convert->isVisible())
+            expect(filterBody->getComponentAt(convert->getBounds().getCentre()) == convert,
+                   named("Legacy conversion has an unobstructed hit area"));
+    }
+    for (int child = 0; child < filterBody->getNumChildComponents(); ++child)
+    {
+        const auto& component = *filterBody->getChildComponent(child);
+        expect(component.getName() != "Filter model" && component.getName() != "SVF SETUP",
+               named("No filter-model selector or setup control"));
+    }
     expect(hasPositiveArea(quality) && hasPositiveArea(engine) && global != nullptr
            && global == quality.getParentComponent()
            && global->getLocalBounds().contains(engine.getBounds())
@@ -129,8 +368,8 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
         const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
         return juce::GlyphArrangement::getStringWidthInt(font, text) <= button.getWidth() - 6;
     };
-    for (auto* button : { &model.option(0), &model.option(1), &details })
-        expect(fits(*button, button->getButtonText()), named("filter controls fit their labels"));
+    if (convert != nullptr)
+        expect(fits(*convert, convert->getButtonText()), named("Legacy action fits its label"));
     auto& voice = panel.voiceForTests();
     auto& tuning = panel.inputTuningForTests();
     const auto voiceArea = global->getLocalArea(&voice, voice.getLocalBounds());
@@ -187,7 +426,6 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
         {
             editor.setSkinForTests(skin);
             editor.setGuiSizeForTests(size);
-            main.setDualSvfView(false);
             editor.setModuleViewsForTests(false, false);
             editor.setBoardEditorViewForTests(false);
             processor.setFilterSelection({});
@@ -206,9 +444,10 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             processor.setFilterSelection({true, swaraxt::ShruthiSvfDualRouting::parallel,
                 swaraxt::ShruthiSvf2pMode::lowPass, swaraxt::ShruthiSvf2pMode::bandPass,
                 swaraxt::ShruthiSvfSection2Control::relative, 70, 32});
-            main.setDualSvfView(true);
-            snapshot(name + "-dual-hd");
-            main.setDualSvfView(false);
+            editor.refreshExperimentalSvfForTests();
+            snapshot(name + "-legacy-dual-hd");
+            processor.setFilterSelection({});
+            editor.refreshExperimentalSvfForTests();
             editor.setModuleViewsForTests(false, true);
             snapshot(name + "-sequencer");
             editor.setModuleViewsForTests(false, false);
@@ -233,9 +472,18 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
 
 }
 
-int main()
+int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
+#if JUCE_WINDOWS
+    if (argc > 1 && juce::String(argv[1]) == "--startup")
+    {
+        checkStartupShowcase(argc > 2 && juce::String(argv[2]) == "--close-early");
+        return gFailures == 0 ? 0 : 1;
+    }
+#else
+    juce::ignoreUnused(argc, argv);
+#endif
     SwaraXtAudioProcessor processor;
     processor.prepareToPlay(48000.0, 64);
     using namespace swaraxt::ui;
@@ -276,7 +524,14 @@ int main()
 
     processor.setExperimentalSvfEnabled(true);
     editor.refreshExperimentalSvfForTests();
-    checkLayout(editor, "Dual with Global visible");
+    for (const auto skin : { SkinId::midnightGold, SkinId::neonCobalt, SkinId::pastel, SkinId::jungle, SkinId::rossocorsa })
+        for (const auto size : { GuiSize::small, GuiSize::medium, GuiSize::large })
+        {
+            editor.setSkinForTests(skin);
+            editor.setGuiSizeForTests(size);
+            checkLayout(editor, "Legacy filter footer");
+        }
+    checkLegacyWorkflow();
 
     captureIntegrationViews(editor, processor);
     std::printf("GUI index layout failures=%d\n", gFailures);
