@@ -35,7 +35,7 @@ class SwaraXtAudioProcessorEditor : public juce::AudioProcessorEditor,
     void dismissRestoreNotificationForTests() { dismissRestoreNotification_.onClick(); }
     void setModuleViewsForTests(bool modulation, bool sequencer);
     swaraxt::ui::MainPanel& mainPanelForTests() noexcept { return mainPanel_; }
-    void refreshExperimentalSvfForTests() { mainPanel_.refreshExperimentalSvf(); }
+    void refreshFilterQualityForTests() { mainPanel_.refreshFilterQuality(); }
     std::function<void(int)> contextMenuCallbackForTests() { return contextMenuCallback(); }
     void showContextMenuForTests() { showContextMenu(); }
     void setBoardEditorViewForTests(bool visible) { mainPanel_.setBoardEditorView(visible); }

@@ -441,34 +441,6 @@ if(MSVC)
     add_test(NAME SwaraXTStartupShowcaseTests COMMAND SwaraXTGuiIndexLayoutTests --startup)
     add_test(NAME SwaraXTStartupShowcaseTeardownTests COMMAND SwaraXTGuiIndexLayoutTests --startup --close-early)
 endif()
-swaraxt_add_plugin_console_test(SwaraXTDualSvfGuiTests GuiSync/DualSvfGuiTestsMain.cpp)
-# The two historical Dual GUI suites use the retired controls as a fixture.
-# Public editor tests and shipping targets use the Classic-first interface.
-target_compile_definitions(SwaraXTDualSvfGuiTests PRIVATE
-    JUCE_MODAL_LOOPS_PERMITTED=1 SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE=1)
-swaraxt_enable_warnings_as_errors(SwaraXTDualSvfGuiTests)
-swaraxt_add_plugin_console_test(SwaraXTDualSvfSection2Tests Filter/DualSvfSection2TestsMain.cpp)
-target_compile_definitions(SwaraXTDualSvfSection2Tests PRIVATE
-    JUCE_MODAL_LOOPS_PERMITTED=1 SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE=1)
-swaraxt_enable_warnings_as_errors(SwaraXTDualSvfSection2Tests)
-
-# Separate native-only test: the original GUI-capable executable is retained.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    swaraxt_add_plugin_console_test(SwaraXTDualSvfHeadlessTests Filter/DualSvfHeadlessTestsMain.cpp)
-    set_source_files_properties(Filter/DualSvfHeadlessTestsMain.cpp PROPERTIES COMPILE_DEFINITIONS SWARAXT_DUAL_SVF_HEADLESS=1)
-    target_compile_definitions(SwaraXTDualSvfHeadlessTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
-    swaraxt_enable_warnings_as_errors(SwaraXTDualSvfHeadlessTests)
-    set_tests_properties(SwaraXTDualSvfHeadlessTests PROPERTIES LABELS "headless;audio-reference" TIMEOUT 300)
-    target_link_options(SwaraXTDualSvfHeadlessTests PRIVATE
-        "-Wl,--wrap=_ZN4juce9ComponentC1Ev" "-Wl,--wrap=_ZN4juce9ComponentC2Ev")
-elseif(MSVC)
-    swaraxt_add_plugin_console_test(SwaraXTDualSvfHeadlessTests Filter/DualSvfWindowsHeadlessTestsMain.cpp)
-    set_source_files_properties(Filter/DualSvfWindowsHeadlessTestsMain.cpp PROPERTIES COMPILE_DEFINITIONS SWARAXT_DUAL_SVF_HEADLESS=1)
-    target_compile_definitions(SwaraXTDualSvfHeadlessTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
-    swaraxt_enable_warnings_as_errors(SwaraXTDualSvfHeadlessTests)
-    set_tests_properties(SwaraXTDualSvfHeadlessTests PROPERTIES LABELS "headless;audio-reference" TIMEOUT 300)
-endif()
-
 swaraxt_add_plugin_console_test(SwaraXTShruthiFactoryPresetTests Presets/ShruthiFactoryPresetTestsMain.cpp)
 swaraxt_add_plugin_console_test(SwaraXTFilterPresetAuthorityTests Architecture/FilterPresetAuthorityTests.cpp)
 target_compile_definitions(SwaraXTFilterPresetAuthorityTests PRIVATE SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 JUCE_MODAL_LOOPS_PERMITTED=1)
@@ -750,67 +722,11 @@ target_compile_definitions(SwaraXTIR3109SolverBench PRIVATE SWARAXT_IR3109_SOLVE
 add_test(NAME SwaraXTIR3109SolverTests COMMAND SwaraXTIR3109SolverTests)
 set_tests_properties(SwaraXTIR3109SolverTests PROPERTIES TIMEOUT 180)
 
-add_executable(SwaraXtShruthiSvf2pTests Filter/ShruthiSvf2pTestsMain.cpp)
-target_include_directories(SwaraXtShruthiSvf2pTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
-swaraxt_enable_warnings(SwaraXtShruthiSvf2pTests)
-swaraxt_enable_warnings_as_errors(SwaraXtShruthiSvf2pTests)
-add_test(NAME SwaraXtShruthiSvf2pTests COMMAND SwaraXtShruthiSvf2pTests)
-
-if(MSVC)
-    add_executable(SwaraXtShruthiSvf2pSanitizerTests Filter/ShruthiSvf2pTestsMain.cpp)
-    target_include_directories(SwaraXtShruthiSvf2pSanitizerTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
-    swaraxt_enable_warnings(SwaraXtShruthiSvf2pSanitizerTests)
-    swaraxt_enable_warnings_as_errors(SwaraXtShruthiSvf2pSanitizerTests)
-    target_compile_options(SwaraXtShruthiSvf2pSanitizerTests PRIVATE /fsanitize=address /Zi)
-    target_link_options(SwaraXtShruthiSvf2pSanitizerTests PRIVATE /INCREMENTAL:NO /DEBUG)
-    add_test(NAME SwaraXtShruthiSvf2pSanitizerTests COMMAND SwaraXtShruthiSvf2pSanitizerTests)
-    get_filename_component(swara_svf_compiler_directory "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    set_tests_properties(SwaraXtShruthiSvf2pSanitizerTests PROPERTIES
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1"
-        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${swara_svf_compiler_directory}")
-endif()
-
-swaraxt_add_plugin_console_test(SwaraXTExperimentalSvfEngineTests Filter/ExperimentalSvfEngineTestsMain.cpp)
-swaraxt_add_plugin_console_test(SwaraXTDualSvfIntegrationAudit Filter/DualSvfIntegrationAuditMain.cpp)
-target_compile_definitions(SwaraXTDualSvfIntegrationAudit PRIVATE
-    SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1
-    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1)
-swaraxt_enable_warnings_as_errors(SwaraXTDualSvfIntegrationAudit)
 swaraxt_add_plugin_console_test(SwaraXTFilterQualityOwnershipTests Filter/FilterQualityOwnershipTestsMain.cpp)
 target_compile_definitions(SwaraXTFilterQualityOwnershipTests PRIVATE
     SWARAXT_ENABLE_FILTER_QUALITY_TESTS=1
     SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1)
 swaraxt_enable_warnings_as_errors(SwaraXTFilterQualityOwnershipTests)
-swaraxt_add_plugin_console_test(SwaraXTManualFilterSwitchTests Filter/ManualFilterSwitchTestsMain.cpp)
-target_compile_definitions(SwaraXTManualFilterSwitchTests PRIVATE
-    SWARAXT_ENABLE_MANUAL_SWITCH_TESTS=1 SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1
-    SWARAXT_ENABLE_IDLE_CPU_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1)
-swaraxt_enable_warnings_as_errors(SwaraXTManualFilterSwitchTests)
-swaraxt_add_plugin_console_test(SwaraXTDualSvfDormancyTests Dormancy/DualSvfDormancyTestsMain.cpp)
-target_compile_definitions(SwaraXTDualSvfDormancyTests PRIVATE
-    SWARAXT_ENABLE_MANUAL_SWITCH_TESTS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1
-    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1)
-swaraxt_enable_warnings_as_errors(SwaraXTDualSvfDormancyTests)
-
-swaraxt_add_plugin_console_test(SwaraXTFxOffDcBlockerAudit DcAudit/FxOffDcBlockerAuditMain.cpp NO_TEST)
-target_compile_definitions(SwaraXTFxOffDcBlockerAudit PRIVATE
-    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1
-    SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
-swaraxt_enable_warnings_as_errors(SwaraXTFxOffDcBlockerAudit)
-
-swaraxt_add_plugin_console_test(SwaraXTFxOffDcBlockerAuditPhase2 DcAudit/FxOffDcBlockerAuditPhase2Main.cpp NO_TEST)
-target_compile_definitions(SwaraXTFxOffDcBlockerAuditPhase2 PRIVATE
-    SWARAXT_ENABLE_DC_AUDIT_TAPS=1
-    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_IDLE_CPU_TESTS=1
-    SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
-swaraxt_enable_warnings_as_errors(SwaraXTFxOffDcBlockerAuditPhase2)
-
-# Opt-in offline capture of the complete preset and effects timelines.
-swaraxt_add_plugin_console_test(SwaraXTOutputConditioningCapture DcAudit/OutputConditioningCapture.cpp NO_TEST)
-target_compile_definitions(SwaraXTOutputConditioningCapture PRIVATE SWARAXT_ENABLE_DC_AUDIT_TAPS=1
-    SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS=1 SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS=1)
-swaraxt_enable_warnings_as_errors(SwaraXTOutputConditioningCapture)
-
 add_executable(SwaraXTHostSrcTests Architecture/HostSrcTests.cpp)
 target_include_directories(SwaraXTHostSrcTests PRIVATE "${CMAKE_SOURCE_DIR}/Source")
 swaraxt_enable_warnings(SwaraXTHostSrcTests)
@@ -925,6 +841,7 @@ swaraxt_configure_shruthi_target(SwaraXTParityDump)
 swaraxt_enable_avrlib_hd_voice(SwaraXTParityDump)
 swaraxt_add_plugin_console_test(SwaraXTWorkflowTests Sequencer/WorkflowTestsMain.cpp)
 swaraxt_add_plugin_console_test(SwaraXTPlaybackRegressionTests Sequencer/PlaybackRegressionTestsMain.cpp)
+target_compile_definitions(SwaraXTPlaybackRegressionTests PRIVATE SWARAXT_ENABLE_SEQUENCE_SNAPSHOT_TESTS=1)
 
 add_executable(SwaraXTFirmwareParameterTests
     Regression/FirmwareParameterTestsMain.cpp

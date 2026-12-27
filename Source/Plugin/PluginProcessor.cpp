@@ -93,6 +93,14 @@ double stateDefaultValue(const juce::RangedAudioParameter& parameter)
     return static_cast<double>(parameter.convertFrom0to1(parameter.getDefaultValue()));
 }
 
+// DEFAULT22 uses Flo bass as its source patch, with four owner-supplied edits.
+constexpr std::array<std::size_t, swaraxt::kShruthiFactoryPresetCount> factorySourceOrder {
+    0, 37, 6, 0, 2, 3, 4, 5, 7, 8,
+    9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+    19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+    29, 30, 31, 32, 33, 34, 35, 36, 38, 39
+};
+
 constexpr const char* kFilterQualityProperty = "filterQuality";
 constexpr const char* kFilterSelectionNode = "FILTER_SELECTION";
 constexpr std::array<const char*, 7> kFilterSelectionFields {
@@ -100,14 +108,11 @@ constexpr std::array<const char*, 7> kFilterSelectionFields {
 };
 constexpr std::array<int, 7> kFilterSelectionMaxima { 1, 2, 2, 2, 2, 127, 63 };
 
-juce::ValueTree encodeFilterSelection(const swaraxt::ExperimentalSvfSelection& selection)
+juce::ValueTree encodeClassicFilterSelection()
 {
     juce::ValueTree node(kFilterSelectionNode);
-    const std::array<int, 7> fields {
-        selection.enabled ? 1 : 0, static_cast<int>(selection.mode1), static_cast<int>(selection.mode2),
-        static_cast<int>(selection.routing), static_cast<int>(selection.control2),
-        selection.cutoff2, selection.resonance2
-    };
+    // Keep the historical record shape and write only the canonical Classic selection.
+    constexpr std::array<int, 7> fields { 0, 0, 0, 0, 0, 64, 0 };
     for (std::size_t i = 0; i < fields.size(); ++i)
         node.setProperty(kFilterSelectionFields[i], fields[i], nullptr);
     return node;
@@ -124,7 +129,7 @@ bool filterSelectionXmlIsWellFormed(const juce::XmlElement& xml)
     return true;
 }
 
-bool decodeFilterSelection(juce::ValueTree& tree, swaraxt::ExperimentalSvfSelection& selection)
+bool consumeHistoricalFilterSelection(juce::ValueTree& tree)
 {
     juce::ValueTree record;
     for (const auto& child : tree)
@@ -141,21 +146,16 @@ bool decodeFilterSelection(juce::ValueTree& tree, swaraxt::ExperimentalSvfSelect
         || record.getNumProperties() != static_cast<int>(kFilterSelectionFields.size()))
         return false;
 
-    std::array<int, 7> fields {};
-    for (std::size_t i = 0; i < fields.size(); ++i)
+    for (std::size_t i = 0; i < kFilterSelectionFields.size(); ++i)
     {
         const auto text = record.getProperty(kFilterSelectionFields[i]).toString();
         if (text.isEmpty() || text.length() > 3 || !text.containsOnly("0123456789"))
             return false;
-        fields[i] = text.getIntValue();
-        if (fields[i] > kFilterSelectionMaxima[i])
+        if (text.getIntValue() > kFilterSelectionMaxima[i])
             return false;
     }
 
-    selection = { fields[0] != 0, static_cast<swaraxt::ShruthiSvfDualRouting>(fields[3]),
-        static_cast<swaraxt::ShruthiSvf2pMode>(fields[1]), static_cast<swaraxt::ShruthiSvf2pMode>(fields[2]),
-        static_cast<swaraxt::ShruthiSvfSection2Control>(fields[4]),
-        static_cast<std::uint8_t>(fields[5]), static_cast<std::uint8_t>(fields[6]) };
+    // The record is valid. Its historical model and section controls are retired.
     tree.removeChild(record, nullptr);
     return true;
 }
@@ -449,8 +449,10 @@ void SwaraXtAudioProcessor::setCurrentProgram(int index)
 
 const juce::String SwaraXtAudioProcessor::getProgramName(int index)
 {
-    if (index >= 0 && index < getNumPrograms())
-        return swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(index)].displayName;
+    if (index == 0)
+        return "Default";
+    if (index > 0 && index < getNumPrograms())
+        return swaraxt::kShruthiFactoryPresets[factorySourceOrder[static_cast<std::size_t>(index)]].displayName;
     return {};
 }
 
@@ -462,13 +464,6 @@ void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
         engine_.setFilterQuality(quality);
         swaraxt::ui::UiPreferences::saveFilterQuality(quality, qualityPreferences_);
     }
-}
-
-void SwaraXtAudioProcessor::setFilterSelection(swaraxt::ExperimentalSvfSelection selection) noexcept
-{
-    const juce::ScopedLock publication(publicationLock_);
-    if (!stateWriterActive_)
-        engine_.requestFilterSelection(selection);
 }
 
 bool SwaraXtAudioProcessor::loadFactoryPreset(int index)
@@ -489,7 +484,6 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     // Snapshot above still carries the previous program and user-preset name.
     currentUserPresetName_.clear();
     currentProgram_ = index;
-    engine_.requestFilterSelection({});
 
     // Reset patch controls while retaining the selected renderer and any locked sequence.
     const bool preserveSequence = sequenceLocked();
@@ -504,10 +498,22 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
                 ranged->setValueNotifyingHost(ranged->getDefaultValue());
     }
 
-    const auto& record = swaraxt::kShruthiFactoryPresets[static_cast<std::size_t>(index)];
+    const auto& record = swaraxt::kShruthiFactoryPresets[factorySourceOrder[static_cast<std::size_t>(index)]];
     shruthi::Patch patch {};
     if (swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch))
         swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, apvts_, preserveSequence);
+
+    if (index == 0)
+    {
+        const auto applyValue = [this](const char* id, float value) {
+            auto* parameter = apvts_.getParameter(id);
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        };
+        applyValue(swaraxt::IDs::env2Release, 96.0f);
+        applyValue(swaraxt::IDs::filterCutoff, 283.5780334472656f);
+        applyValue(swaraxt::IDs::master, 1.0f);
+        applyValue(swaraxt::IDs::postMixer, -7.9f);
+    }
 
     if (!preserveSequence) requestEngineReset_.store(true, std::memory_order_release);
 }
@@ -891,7 +897,7 @@ void SwaraXtAudioProcessor::writeStateInformation(juce::MemoryBlock& destData)
     state.setProperty("presetKind", currentUserPresetName_.isEmpty() ? "factory" : "user", nullptr);
     state.setProperty("presetName", currentPresetName(), nullptr);
     state.setProperty(kFilterQualityProperty, static_cast<int>(filterQuality()), nullptr);
-    state.addChild(encodeFilterSelection(experimentalSvfSelection()), -1, nullptr);
+    state.addChild(encodeClassicFilterSelection(), -1, nullptr);
     if (const auto existing = state.getChildWithName("SEQUENCE"); existing.isValid())
         state.removeChild(existing, nullptr);
     state.addChild(sequenceState_.toValueTree(), -1, nullptr);
@@ -992,8 +998,7 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
         const int version = static_cast<int>(tree.getProperty("stateVersion", 1));
         if (version > kStateVersion || version < 1)
             return reject(RestoreResult::invalid, "Unsupported state version.");
-        swaraxt::ExperimentalSvfSelection filterSelection {};
-        if (!decodeFilterSelection(tree, filterSelection))
+        if (!consumeHistoricalFilterSelection(tree))
             return reject(RestoreResult::invalid, "Invalid filter selection record.");
         const StateWriterScope writer(*this);
         if (! writer)
@@ -1259,7 +1264,6 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
         }
         currentProgram_ = programIndex;
         currentUserPresetName_ = userName;
-        engine_.requestFilterSelection(filterSelection);
 #if defined(SWARAXT_ENABLE_STATE_PUBLICATION_TESTS)
 #if defined(SWARAXT_JUCE_RESTORE_COMPLETION)
         try { statePublicationPoint(StatePublicationPoint::restoreBeforeTuningPublish); }

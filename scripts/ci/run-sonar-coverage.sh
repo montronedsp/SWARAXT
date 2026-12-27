@@ -10,14 +10,14 @@ mkdir -p "$evidence"
 targets=(
     AvrlibHdUnitTests AvrlibHdOscillatorParityTests AvrlibHdModMatrixParityTests
     AvrlibHdOscillatorTests AvrlibHdModMatrixTests SwaraXTTuningFuzzRegressionTests SwaraXTFirmwareParameterTests
-    AvrlibHdEnvLfoParityTests SwaraXTIR3109BoardTests SwaraXTDualSvfSection2Tests
+    AvrlibHdEnvLfoParityTests SwaraXTIR3109BoardTests SwaraXTFilterQualityOwnershipTests
     SwaraXTHdSynthesisTests SwaraXTFineFxNumericalTests SwaraXTFineFxIntegrationTests
     SwaraBoardAlgorithmTests SwaraBoardDelayWrapTests SwaraXTStreamingSrcTests
     SwaraXTMidiCc120EmergencySilenceTests SwaraXTPresetStateRestoreTests SwaraXTTuningTableTests
-    SwaraXTGuiSyncTests SwaraXTDualSvfGuiTests SwaraXTGuiIndexLayoutTests
+    SwaraXTGuiSyncTests SwaraXTGuiIndexLayoutTests
     SwaraXTRestoreTransactionTests SwaraXTRestoreCompletionTests SwaraXTStatePublicationTests
     SwaraXTTuningOwnershipTests SwaraXTDirectScalaTests SwaraXTSequenceSnapshotTests
-    SwaraXTLiveEngineTests SwaraXTManualFilterSwitchTests SwaraXTDcDormancyTests
+    SwaraXTLiveEngineTests SwaraXTDcDormancyTests
     SwaraXTHostStateSafetyTests SwaraXTDefensiveHardeningTests SwaraXTWorkflowTests
     SwaraXTScaleSequencerTests SwaraXTSequencerMidiTests
     AvrlibHdVoiceParityTests AvrlibHdVowelParityTests AvrlibHdSubTransParityTests

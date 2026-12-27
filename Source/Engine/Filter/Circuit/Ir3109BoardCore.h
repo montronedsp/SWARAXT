@@ -15,9 +15,6 @@ namespace swaraxt {
 // idealized OTA/op-amp model, not calibration against a physical instrument.
 class Ir3109BoardCore {
 public:
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-    inline static bool identityForLatencyTests = false;
-#endif
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS)
     friend struct Ir3109SolverAccess;
 #if SWARAXT_IR3109_SOLVER_TRACE
@@ -85,9 +82,6 @@ public:
     double vcaControl() const noexcept { return vcaCv_ / 5; }
     bool outputTailActive() const noexcept { return std::abs(lastOutput_) > 1.e-7 || std::abs(outputAc_.state()) > 1.e-7; }
     bool signalAtZero() const noexcept {
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-        if (identityForLatencyTests) return false;
-#endif
         return inputAc_.state() == 0.0 && inputPole_.state() == 0.0
             && compensationAc_.state() == 0.0 && sharedAc_.state() == 0.0
             && vcaIvPole_.state() == 0.0 && outputAc_.state() == 0.0
@@ -120,9 +114,6 @@ public:
 #endif
     }
     float process(float input, int iterations) noexcept {
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-        if (identityForLatencyTests) return input;
-#endif
         advanceControlSample();
         if (cutoffCv_ != lastCutoffCv_) {
             const auto hz = cutoffHzFromCv(cutoffCv_);

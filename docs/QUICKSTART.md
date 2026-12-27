@@ -91,11 +91,10 @@ Those two depth knobs are dedicated:
 The **MOD MATRIX** is separate. You can still route other sources to
 **Filter Cutoff** or **Filter Res** without replacing those two knobs.
 
-A project or user preset saved with Dual SVF opens with its original filter
-configuration and shows **Legacy Dual SVF** in the Filter module. Saving it again
-retains that configuration. Choose **Convert to Classic** to use IR3109 for the
-current patch. To recover the Dual sound after conversion, reopen the original
-project or preset. Factory presets always open in Classic IR3109.
+A project or user preset saved with an earlier Dual SVF version opens using
+Classic IR3109. Oscillator, modulation, tuning, sequence and effects settings
+are retained. Keep the original file if you need to open the original Dual
+sound in an earlier version.
 
 ## 5. Envelopes, LFOs and modulation matrix
 
@@ -183,7 +182,7 @@ inside the range you set below.
 ### Random note range
 
 The bipolar **RANGE** slider sets how far generated notes may move **relative to
-step 1**.
+step 1**. **RANDOM NOTES** and **RANDOM SEQ** preserve its pitch. Edit step 1 to move the range.
 
 The lower handle is **0 to −48** semitones. The upper handle is **0 to +48**.
 The label reads like **RANGE -12 / +12**.
@@ -195,8 +194,9 @@ Examples:
 - **0 … +24** — only above step 1
 - **−48 … +48** — the widest span the generator allows
 
-Only pitches that also sit in the Type 1 pentatonic set inside that window are
-chosen.
+Legacy chooses Type 1 pentatonic pitches within the range. Linear and
+Quantized CV randomize continuous CV within it. Scale uses the actual interval
+in cents from step 1 in the selected tuning.
 
 ### LOCK — keep the pattern while changing sounds
 
@@ -242,7 +242,7 @@ your hands).
 
 The selector lists factory programs, then any user presets you have saved.
 
-The factory bank contains the 40 original Shruthi patches, starting with **Flo bass**.
+The factory bank contains 40 sounds. **Default** opens first, followed by **woice** and **noleleva**.
 
 **SAVE** writes a **user preset**: the complete instrument, including the
 current sequence. You will be asked for a name. User files live beside the

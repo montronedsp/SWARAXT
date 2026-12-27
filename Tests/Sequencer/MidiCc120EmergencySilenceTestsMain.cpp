@@ -317,7 +317,7 @@ void report(const CaseResult& result)
 }
 
 CaseResult measureCc120(const char* name, double rate, int blockSize, int eventOffset,
-                        bool longRelease, bool resonant, bool experimental, int fxProgram,
+                        bool longRelease, bool resonant, swaraxt::FilterQuality quality, int fxProgram,
                         bool arp)
 {
     Processor processor;
@@ -336,8 +336,7 @@ CaseResult measureCc120(const char* name, double rate, int blockSize, int eventO
         setInt(processor, swaraxt::IDs::arpPattern, 1);
         setInt(processor, swaraxt::IDs::seqTempo, 120);
     }
-    if (experimental)
-        processor.setExperimentalSvfEnabled(true);
+    processor.setFilterQuality(quality);
 
     const int holdBlocks = std::max(8, static_cast<int>(std::ceil(0.12 * rate / blockSize)));
     const int afterBlocks = std::max(8, static_cast<int>(std::ceil(0.20 * rate / blockSize)));
@@ -424,21 +423,21 @@ CaseResult measureCc120(const char* name, double rate, int blockSize, int eventO
 void audioQualification()
 {
     std::printf("CC120 host-output measurements (budget is filter+FIR latency, no 25 ms floor):\n");
-    measureCc120("dry-osc", 48000, 64, 0, true, false, false, 0, false);
-    measureCc120("long-release", 48000, 256, 17, true, false, false, 0, false);
-    measureCc120("classic-reso", 48000, 64, 0, true, true, false, 0, false);
-    measureCc120("experimental-svf", 48000, 64, 8, true, true, true, 0, false);
-    measureCc120("board-delay", 48000, 64, 0, true, false, false, 6, false);
-    measureCc120("delay-feedback", 48000, 128, 0, true, false, false, 7, false);
-    measureCc120("arp", 48000, 256, 0, true, false, false, 0, true);
+    measureCc120("dry-osc", 48000, 64, 0, true, false, swaraxt::FilterQuality::eco, 0, false);
+    measureCc120("long-release", 48000, 256, 17, true, false, swaraxt::FilterQuality::eco, 0, false);
+    measureCc120("classic-reso", 48000, 64, 0, true, true, swaraxt::FilterQuality::eco, 0, false);
+    measureCc120("classic-high-offset", 48000, 64, 8, true, true, swaraxt::FilterQuality::high, 0, false);
+    measureCc120("board-delay", 48000, 64, 0, true, false, swaraxt::FilterQuality::eco, 6, false);
+    measureCc120("delay-feedback", 48000, 128, 0, true, false, swaraxt::FilterQuality::eco, 7, false);
+    measureCc120("arp", 48000, 256, 0, true, false, swaraxt::FilterQuality::eco, 0, true);
 }
 
 void positiveCombStaysSilentAfterPanic()
 {
-    for (const bool dual : {false, true})
+    for (const auto quality : { swaraxt::FilterQuality::eco, swaraxt::FilterQuality::normal, swaraxt::FilterQuality::high })
     {
         Processor processor;
-        processor.setExperimentalSvfEnabled(dual);
+        processor.setFilterQuality(quality);
         setInt(processor, swaraxt::IDs::dspFxProgram, 3);
         setInt(processor, swaraxt::IDs::dspFxParam1, 127);
         setInt(processor, swaraxt::IDs::dspFxParam2, 63);
@@ -465,8 +464,8 @@ void positiveCombStaysSilentAfterPanic()
             else if (block >= off + 4)
                 settled = std::max(settled, peak);
         }
-        std::printf("  %s comb after CC120: peak before=%.7f after=%.7f\n",
-                    dual ? "Dual" : "Classic", sounding, settled);
+        std::printf("  Classic quality %d comb after CC120: peak before=%.7f after=%.7f\n",
+                    static_cast<int>(quality), sounding, settled);
         expect(sounding > kAudible, "positive comb sounds before CC120");
         expect(settled == 0.0f, "discarded filter history cannot restart the cleared positive comb");
     }
@@ -630,7 +629,7 @@ void timingMatrix()
             {
                 char name[64];
                 std::snprintf(name, sizeof(name), "t-%.0f-%d@%d", rate, block, offset);
-                measureCc120(name, rate, block, offset, true, false, false, false, false);
+                measureCc120(name, rate, block, offset, true, false, swaraxt::FilterQuality::eco, 0, false);
             }
         }
     }

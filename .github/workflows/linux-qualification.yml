@@ -103,7 +103,6 @@ jobs:
             ${{ runner.temp }}/swara-native/build/Tests/**/SwaraXTAudioParityTests
             ${{ runner.temp }}/swara-native/build/Tests/**/SwaraXTDspFxIntegratedExactParityTests
             ${{ runner.temp }}/swara-native/build/Tests/**/SwaraXTHostSrcExactParityTests
-            ${{ runner.temp }}/swara-native/build/Tests/**/SwaraXTDualSvfHeadlessTests
             ${{ runner.temp }}/swara-native/build/Testing/Temporary/**
             ${{ runner.temp }}/swara-native/build/Tests/sonic-*/**
             ${{ runner.temp }}/swara-native/*-crashes/**

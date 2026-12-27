@@ -19,7 +19,6 @@ template <typename SampleType>
 class AudioBuffer;
 }  // namespace juce
 
-#include "Engine/Filter/ShruthiSvf2p.h"
 #include "Engine/Filter/SwaraXtFilter.h"
 #include "Engine/DspBoard/BoardPostDacFilter.h"
 #include "Engine/DspBoard/BoardProcessor.h"
@@ -101,14 +100,6 @@ class SwaraXtEngine {
     static constexpr int kAudioBlockSize = 40;
     static constexpr int kMaxPendingMidi = 512;
 
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-    struct ManualSwitchSample {
-        float raw = 0, gain = 1, output = 0;
-        int phase = 0;
-        bool dual = false;
-        bool processed = false;
-    };
-#endif
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
     struct DebugBlockCapture {
         float rawOsc1[kAudioBlockSize] {};
@@ -123,12 +114,6 @@ class SwaraXtEngine {
         float preFx[kAudioBlockSize] {};
         float rawFx[kAudioBlockSize] {};
         bool activeFx = false;
-#endif
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-        ManualSwitchSample manualSwitch[kAudioBlockSize] {};
-#endif
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-        float dualUndelayed[kAudioBlockSize] {}; // complete Dual output/VCA before compensation
 #endif
         bool hdRenderer = false;
         int samples = 0;
@@ -155,7 +140,6 @@ class SwaraXtEngine {
         float preBlocker = 0.0f;
         float postBlocker = 0.0f;
         uint8_t effect = 0;
-        bool dual = false;
         bool dormant = false;
         bool srcSample = false;
         bool dcDrain = false;
@@ -268,60 +252,6 @@ class SwaraXtEngine {
     float knobCutoffTrimBytesForTests() const noexcept { return knobCutoffTrimBytes_; }
     const SwaraXtFilter& filter() const noexcept { return filter_; }
 
-    // Experimental native-rate Shruthi Dual-SVF. Default off: Classic.
-    // Requests publish a packed atomic selection. The audio thread owns DSP application.
-    void requestFilterSelection(ExperimentalSvfSelection next) noexcept
-    {
-        experimentalSvfControl_.request(next);
-    }
-    const ExperimentalSvfSelection& appliedFilterSelectionForTests() const noexcept
-    {
-        return appliedExperimentalSvfSelection_;
-    }
-    void setExperimentalSvfEnabledForTests(bool enabled) noexcept
-    {
-        experimentalSvfControl_.patch([enabled](ExperimentalSvfSelection& s) { s.enabled = enabled; });
-    }
-    bool experimentalSvfEnabledForTests() const noexcept
-    {
-        return experimentalSvfControl_.selection().enabled;
-    }
-    void setExperimentalSvfModeForTests(ShruthiSvf2pMode mode) noexcept
-    {
-        experimentalSvfControl_.patch([mode](ExperimentalSvfSelection& s) { s.mode1 = mode; });
-    }
-    void setExperimentalSvfMode2ForTests(ShruthiSvf2pMode mode) noexcept
-    {
-        experimentalSvfControl_.patch([mode](ExperimentalSvfSelection& s) { s.mode2 = mode; });
-    }
-    void setExperimentalSvfRoutingForTests(ShruthiSvfDualRouting routing) noexcept
-    {
-        experimentalSvfControl_.patch([routing](ExperimentalSvfSelection& s) { s.routing = routing; });
-    }
-    ExperimentalSvfSelection experimentalSvfSelection() const noexcept
-    {
-        return experimentalSvfControl_.selection();
-    }
-    void setExperimentalSvfControl2(ShruthiSvfSection2Control control) noexcept
-    {
-        experimentalSvfControl_.patch([control](ExperimentalSvfSelection& s) { s.control2 = control; });
-    }
-    void setExperimentalSvfCutoff2(int value) noexcept
-    {
-        experimentalSvfControl_.patch([value](ExperimentalSvfSelection& s) {
-            s.cutoff2 = static_cast<std::uint8_t>(std::clamp(value, 0, 127));
-        });
-    }
-    void setExperimentalSvfResonance2(int value) noexcept
-    {
-        experimentalSvfControl_.patch([value](ExperimentalSvfSelection& s) {
-            s.resonance2 = static_cast<std::uint8_t>(std::clamp(value, 0, 63));
-        });
-    }
-    ShruthiSvf2p& experimentalSvfForTests() noexcept { return experimentalSvf_.section1(); }
-    const ShruthiSvf2p& experimentalSvfForTests() const noexcept { return experimentalSvf_.section1(); }
-    ShruthiSvfDual& experimentalSvfDualForTests() noexcept { return experimentalSvf_; }
-    const ShruthiSvfDual& experimentalSvfDualForTests() const noexcept { return experimentalSvf_; }
     void setFilterQuality(FilterQuality quality) noexcept
     {
         requestedFilterQuality_.store(static_cast<uint8_t>(quality), std::memory_order_relaxed);
@@ -404,19 +334,8 @@ class SwaraXtEngine {
             admittedFilterQuality_ = filterQuality();
         return admittedFilterQuality_;
     }
-    ExperimentalSvfSelection renderFilterSelection() noexcept
-    {
-        if (adoptControls_)
-            admittedFilterSelection_ = experimentalSvfControl_.selection();
-        return admittedFilterSelection_;
-    }
-    ExperimentalSvfSelection admittedFilterSelection_ {};
     bool adoptControls_ = true;
     FilterQuality admittedFilterQuality_ = FilterQuality::normal;
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-    friend struct ManualSwitchTestAccess;
-    ManualSwitchSample manualSwitchSample_;
-#endif
 #if defined(SWARAXT_ENABLE_FILTER_QUALITY_TESTS)
     friend struct FilterQualityTestAccess;
 #endif
@@ -438,9 +357,6 @@ class SwaraXtEngine {
 #endif
     bool silentSrcHistory_ = false;
     void fillInternalQueue(bool checkDormant);
-    float processSelectedFilterSample(float mixer, float vcaTarget, bool zeroSignalHistory = false) noexcept;
-    float selectedFilterVca() const noexcept;
-    bool selectedFilterTailActive() const noexcept;
     bool firmwareVcaStaysClosed() const noexcept;
     void updateBoardAtBlockBoundary() noexcept;
     void resetBoardState() noexcept;
@@ -457,10 +373,7 @@ class SwaraXtEngine {
     void collectMidiEvents(juce::MidiBufferIterator& cursor, const juce::MidiBufferIterator& end,
                            int startSample, int numSamples);
     void updateFilterFromShruthi();
-    void applyPendingFilterQuality(bool bankChangeRequested) noexcept;
-    void applyExperimentalSvfSelection() noexcept;
-    void applyExperimentalSvfSelection(const ExperimentalSvfSelection& next) noexcept;
-    void updateManualFilterSelection(const ExperimentalSvfSelection& next) noexcept;
+    void applyPendingFilterQuality() noexcept;
     void snapFilterQuality() noexcept;
     void startQualityFadeOut() noexcept;
     void setMasterTarget(float value) noexcept;
@@ -585,8 +498,7 @@ class SwaraXtEngine {
     DcBlocker dcBlocker_;
     std::optional<float> terminalFxBias_; // Proven post-DAC level before the settled master gain.
     // Host samples of Classic FX-Off SRC flush still requiring DC protection.
-    // Dual and FX-active paths keep this armed; it counts down only while the
-    // selected path is Classic with effects genuinely inactive.
+    // FX activity keeps this armed until its downstream history drains.
     int hostDcProtectionRemaining_ = 0;
     int hostDcProtectionGuardSamples_ = 0;
     bool hostDcBlockerEngaged_ = true;
@@ -595,40 +507,6 @@ class SwaraXtEngine {
     float panicDeclickStart_ = 0.0f;
     float lastHostSample_ = 0.0f;
     SwaraXtFilter filter_;
-    ShruthiSvfDual experimentalSvf_;
-    // Audio-owned, after the complete Dual VCA and before shared effects/SRC.
-    // Read before overwriting: input sample zero emerges after the Classic reference delay.
-    struct DualOutputDelay {
-        static constexpr uint32_t kSamples = InstrumentRateConverter::kLatency;
-        std::array<float, kSamples> samples {};
-        uint32_t cursor = 0;
-        uint32_t pending = 0; // Zero-input ticks until the last nonzero is delivered.
-        void reset() noexcept { samples.fill(0.0f); cursor = pending = 0; }
-        float process(float input) noexcept
-        {
-            if (! std::isfinite(input)) input = 0.0f;
-            const float output = samples[cursor];
-            samples[cursor] = input;
-            cursor = (cursor + 1u) % kSamples;
-            if (input != 0.0f) pending = kSamples;
-            else if (pending != 0) --pending;
-            return output;
-        }
-        bool tailActive() const noexcept { return pending != 0; }
-    } dualOutputDelay_;
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-    friend struct DualSvfLatencyTestAccess;
-#endif
-    ExperimentalSvfControl experimentalSvfControl_;
-    ExperimentalSvfSelection appliedExperimentalSvfSelection_;
-    bool experimentalSvfEnabled_ = false;
-    // One selected processing path. MutedPreparation with zero remaining
-    // waits for the next native boundary before changing/resetting that path.
-    enum class ManualSwitchPhase : uint8_t { stable, fadeOut, mutedPreparation, fadeIn };
-    ManualSwitchPhase manualSwitchPhase_ = ManualSwitchPhase::stable;
-    int manualSwitchRemaining_ = 0;
-    static constexpr int kManualSwitchFadeSamples = 157;
-    static constexpr int kManualSwitchPreparationSamples = 512;
     board::BoardProcessor boardProcessor_;
     FineFxStage fineFx_;
     bool requestedFineFx_ = false, activeFineFx_ = false;
@@ -650,9 +528,6 @@ class SwaraXtEngine {
     FilterQuality pendingFilterQuality_ { FilterQuality::normal };
     enum class QualityFadePhase : uint8_t { stable, fadeOut, fadeIn };
     QualityFadePhase qualityFadePhase_ { QualityFadePhase::stable };
-    // A bank request freezes the current cycle until a unity-gain boundary,
-    // including when the request reverses before that boundary is reached.
-    bool qualityBankAdmission_ = false;
     float qualityGain_ = 1.0f;
     float qualityGainIncrement_ = 0.0f;
     int qualityRampSamples_ = 1;

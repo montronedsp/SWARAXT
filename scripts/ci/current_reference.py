@@ -21,7 +21,12 @@ PACKAGE_SHA256 = 'be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d24852
 PACKAGE_FILE = 'Tests/References/native-current-' + PACKAGE_SHA256 + '.json'
 AUDIO_TESTS = ('SwaraXTAudioParityTests', 'SwaraXTDspFxIntegratedExactParityTests')
 ALL_TESTS = (*AUDIO_TESTS, 'SwaraXTHostSrcExactParityTests', 'SwaraXTDualSvfHeadlessTests')
-SCOPES = {'full-native-66': ALL_TESTS, 'focused-current-audio-30': AUDIO_TESTS}
+# The sealed 66-case package remains readable. The executable production scope
+# binds the same 60 surviving cases without a retired filter binary.
+CLASSIC_TESTS = ALL_TESTS[:-1]
+FULL_SCOPE = 'full-classic-60'
+SCOPES = {FULL_SCOPE: CLASSIC_TESTS, 'full-native-66': ALL_TESTS,
+          'focused-current-audio-30': AUDIO_TESTS}
 PROFILES = ('gcc-Release', 'gcc-Debug', 'clang-Release', 'clang-Debug',
             'clang-asan-ubsan', 'clang-tsan', 'clang-rtsan', 'clang-fuzz')
 DIAGNOSTICS = ('runtime error:', 'Sanitizer:', 'Sanitizer CHECK', 'DEADLYSIGNAL',
@@ -279,7 +284,7 @@ def source_identity(source):
     return h.hexdigest()
 
 
-def context(source, candidate_sha, profile, run_id, scope='full-native-66', architecture='x86_64'):
+def context(source, candidate_sha, profile, run_id, scope=FULL_SCOPE, architecture='x86_64'):
     value = {'candidate_sha': candidate_sha, 'candidate_tree_sha256': source_identity(source),
              'profile': profile, 'run_id': run_id, 'scope': scope, 'architecture': architecture}
     validate_context(value)
@@ -459,7 +464,7 @@ def main(tests=None):
     parser.add_argument('--run-id', default=os.environ.get('GITHUB_RUN_ID'))
     parser.add_argument('--trusted-root', type=Path, default=os.environ.get('RUNNER_TEMP'))
     parser.add_argument('--build-root', type=Path)
-    parser.add_argument('--scope', choices=SCOPES, default='full-native-66')
+    parser.add_argument('--scope', choices=SCOPES, default=FULL_SCOPE)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     source = Path(__file__).resolve().parents[2]

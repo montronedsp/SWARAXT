@@ -308,7 +308,7 @@ void retainedProgramState(const juce::MemoryBlock& a, int order)
     expect(tree(save(p)).isEquivalentTo(tree(before)),
            "ambiguous host reassertions cannot replace a restored sound or rename its metadata");
     expect(p.getCurrentProgram() == 1 && p.currentPresetIsUser() && p.currentPresetName() == "Safety A"
-               && p.getProgramName(p.getCurrentProgram()) == "Follow!",
+               && p.getProgramName(p.getCurrentProgram()) == "woice",
            "reported source program and custom preset identity still describe retained A");
     Processor reference;
     if (order == 0) { restore(reference, a); reference.prepareToPlay(48000, 256); }
@@ -331,9 +331,9 @@ void explicitProgramContext(const juce::MemoryBlock& a, bool locked)
                 locked, p.getCurrentProgram(), p.currentPresetIsUser(), p.currentPresetName().toRawUTF8(),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load()));
-    expect(p.getCurrentProgram() == 1 && !p.currentPresetIsUser() && p.currentPresetName() == "Follow!"
-               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 234.11048f) < 0.1f
-               && p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 18.0f,
+    expect(p.getCurrentProgram() == 1 && !p.currentPresetIsUser() && p.currentPresetName() == "woice"
+               && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 1403.07764f) < 0.1f
+               && p.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 51.0f,
            "reliable explicit selection applies the requested factory sound and its metadata");
     expect(p.engineForTests().tuningBytesForState() == tuning, "factory selection preserves established independent tuning semantics");
     swaraxt::SequenceState defaults;
@@ -389,7 +389,7 @@ void invalidProgramAndUndo(const juce::MemoryBlock& a, const juce::MemoryBlock& 
                 static_cast<double>(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()),
                 static_cast<int>(fresh.restoreNotification().result));
     expect(fresh.getCurrentProgram() == 1
-               && std::abs(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 234.11048f) < 0.1f
+               && std::abs(fresh.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 1403.07764f) < 0.1f
                && fresh.restoreNotification().result == Result::invalid,
            "invalid initial restore leaves ordinary program operation available and its failure observable");
     Processor p; p.prepareToPlay(48000, 256); restore(p, a);

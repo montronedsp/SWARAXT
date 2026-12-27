@@ -77,6 +77,14 @@ void renderSmoke(SwaraXtAudioProcessor& proc, int midiNote)
     }
 }
 
+int factoryProgramByName(SwaraXtAudioProcessor& processor, const juce::String& name)
+{
+    for (int program = 0; program < processor.getNumPrograms(); ++program)
+        if (processor.getProgramName(program) == name)
+            return program;
+    return -1;
+}
+
 void verifyOfficialImportParity()
 {
     using Renderer = avrlib_hd::SynthesisRenderer;
@@ -85,9 +93,13 @@ void verifyOfficialImportParity()
         {
             const auto& record = swaraxt::kShruthiFactoryPresets[i];
             SwaraXtAudioProcessor actual(renderer);
+            if (juce::String(record.displayName) == "Follow!")
+                continue;
+            const auto program = factoryProgramByName(actual, record.displayName);
             juce::String error;
-            expect(actual.loadPresetEntry({record.displayName, {}, static_cast<int>(i), true}, error),
+            expect(program >= 0 && actual.loadPresetEntry({record.displayName, {}, program, true}, error),
                    "explicit factory load succeeds");
+            expect(actual.currentPresetName() == record.displayName, "recall keeps the original patch name");
             renderSmoke(actual, 60);
             SwaraXtAudioProcessor expected;
             for (auto* p : expected.getParameters()) p->setValueNotifyingHost(p->getDefaultValue());
@@ -133,7 +145,15 @@ void verifyMutableBank()
                "patch decode succeeds");
 
         SwaraXtAudioProcessor proc;
-        proc.setCurrentProgram(swaraxt::kShruthiFactoryPresetStart + static_cast<int>(i));
+        const auto program = factoryProgramByName(proc, record.displayName);
+        if (juce::String(record.displayName) == "Follow!")
+        {
+            expect(program == -1, "Follow! is retired from the factory list");
+            continue;
+        }
+        expect(program >= 0, "Every retained upstream patch is selectable by name");
+        if (program < 0) continue;
+        proc.setCurrentProgram(program);
         {
             expect(getInt(proc, swaraxt::IDs::osc1Shape) == patch.osc[0].shape,
                    "osc1 shape roundtrip");
@@ -158,7 +178,7 @@ void verifyMutableBank()
         for (const int note : { 36, 48, 60 })
             renderSmoke(proc, note);
     }
-    expect(static_cast<int>(signatures.size()) == 40, "40 unique Mutable states");
+    expect(static_cast<int>(signatures.size()) == 39, "39 unique original Shruthi sounds");
 }
 
 void verifyMainOperatorIsIndependentFromModOperators()
@@ -175,9 +195,15 @@ void verifyMainOperatorIsIndependentFromModOperators()
 void verifyProgramLayout()
 {
     SwaraXtAudioProcessor proc;
-    expect(proc.getNumPrograms() == 40, "only the imported bank is exposed to hosts");
-    expect(proc.getProgramName(0) == "Flo bass" && proc.getProgramName(39) == "lazrBird",
-           "first and last original programs");
+    expect(proc.getNumPrograms() == 40, "forty factory programs are exposed to hosts");
+    expect(proc.getProgramName(0) == "Default" && proc.getProgramName(1) == "woice"
+               && proc.getProgramName(2) == "noleleva" && proc.getProgramName(39) == "lazrBird",
+           "Default, woice and noleleva lead the factory list");
+    const auto value = [&](const char* id) { return proc.getApvts().getRawParameterValue(id)->load(); };
+    expect(value(swaraxt::IDs::env2Release) == 96.0f
+               && std::abs(value(swaraxt::IDs::filterCutoff) - 283.5780334472656f) < 0.0001f
+               && value(swaraxt::IDs::master) == 1.0f && nearlyEqual(value(swaraxt::IDs::postMixer), -7.9f),
+           "Fresh processor applies the owner's Default patch controls");
     const auto entries = proc.getPresetEntries();
     std::set<juce::String> names;
     int count = 0;
@@ -186,7 +212,6 @@ void verifyProgramLayout()
         if (!entry.isFactory) continue;
         expect(count < proc.getNumPrograms() && entry.factoryIndex == count
                && proc.getProgramName(count) == entry.name
-               && entry.name == swaraxt::kShruthiFactoryPresets[count].displayName
                && names.insert(entry.name).second, "unique ordered host and browser program");
         ++count;
     }

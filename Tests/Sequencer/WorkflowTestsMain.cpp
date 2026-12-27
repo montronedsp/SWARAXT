@@ -129,8 +129,9 @@ void randomChecks() {
                 state.store(pattern);
                 state.randomize(kind, rng, range);
                 auto after = state.snapshot();
-                for (auto step : after.steps) {
-                    const int note = step & 127;
+                check((after.steps[0] & 127) == root, "Step 1 preserves its edited pitch and native mute");
+                for (size_t step = 1; step < after.steps.size(); ++step) {
+                    const int note = after.steps[step] & 127;
                     check(note >= juce::jmax(1, root + range.lower) && note <= juce::jmax(1, juce::jmin(127, root + range.upper)), "bipolar range and endpoint clamp");
                 }
                 if (kind == Kind::sequence) {
@@ -145,6 +146,117 @@ void randomChecks() {
             }
     std::puts("All five randomizers: masks, bipolar ranges, boundaries and ties checked");
 }
+void anchoredPitchRandomization()
+{
+    using State = swaraxt::SequenceState;
+    using Snapshot = swaraxt::SequenceSnapshot;
+    using Cv = swaraxt::FreeCvPitch;
+    using Kind = State::Randomize;
+    constexpr std::array<State::NoteRange, 5> ranges {{{-12, 12}, {-7, 19}, {0, 0}, {-48, 0}, {0, 48}}};
+    constexpr std::array<double, 6> irregular {{0.0, 74.0, 271.0, 513.0, 651.0, 940.0}};
+    State::ScaleRandomView tuning;
+    tuning.formalPeriod = 6;
+    tuning.periodCents = 1200.0;
+    tuning.degreeCount = 5;
+    std::copy(irregular.begin() + 1, irregular.end(), tuning.degreeCents);
+    const auto cents = [&](int degree) {
+        const int position = (degree % 6 + 6) % 6;
+        return (degree - position) / 6 * 1200.0 + irregular[static_cast<std::size_t>(position)];
+    };
+    constexpr std::array<int, 3> noteRoots {{ 1, 63, 127 }};
+    constexpr std::array<int, 3> scaleRoots {{-512, 3, 512}};
+    constexpr std::array<int32_t, 3> cvRoots {{Cv::kMinUnits, 63 * Cv::kUnitsPerSemitone + 137, Cv::kMaxUnits}};
+    const auto checkPattern = [&](const Snapshot& pattern, const Snapshot& original, uint8_t mode,
+                                  State::NoteRange range, Kind kind) {
+        const int note = original.steps[0] & 127;
+        const int scale = original.scaleDegree[0];
+        const int32_t cv = original.freePitch[0];
+        bool anchored = true, bounded = true, dimensions = true;
+        for (size_t step = 0; step < pattern.steps.size(); ++step)
+        {
+            if (mode == 0)
+            {
+                const int pitch = pattern.steps[step] & 127;
+                if (step == 0) anchored = anchored && pitch == note;
+                bounded = bounded && pitch >= juce::jmax(1, note + range.lower)
+                    && pitch <= juce::jmin(127, note + range.upper);
+            }
+            else if (mode == 2)
+            {
+                const int degree = pattern.scaleDegree[step];
+                if (step == 0) anchored = anchored && degree == scale;
+                const auto interval = cents(degree) - cents(scale);
+                bounded = bounded && interval >= range.lower * 100.0 - 1.0e-6
+                    && interval <= range.upper * 100.0 + 1.0e-6;
+            }
+            else
+            {
+                const auto pitch = pattern.freePitch[step];
+                if (step == 0) anchored = anchored && pitch == cv;
+                bounded = bounded && pitch >= juce::jmax(Cv::kMinUnits, cv + range.lower * Cv::kUnitsPerSemitone)
+                    && pitch <= juce::jmin(Cv::kMaxUnits, cv + range.upper * Cv::kUnitsPerSemitone);
+            }
+            if (kind == Kind::notes)
+            {
+                const uint16_t mask = mode == 0 ? 0xff80 : 0xffff;
+                dimensions = dimensions && (pattern.steps[step] & mask) == (original.steps[step] & mask);
+            }
+        }
+        check(anchored && bounded && dimensions, "Randomization keeps its edited anchor, interval and unrelated pitch-only fields");
+    };
+
+    for (uint8_t mode = 0; mode < 4; ++mode)
+    {
+        for (const auto kind : { Kind::notes, Kind::sequence })
+            for (const auto range : ranges)
+                for (size_t boundary = 0; boundary < noteRoots.size(); ++boundary)
+                {
+                    State state;
+                    auto original = state.snapshot();
+                    original.pitchMode = mode;
+                    original.freePitchReady = 1;
+                    original.scaleReady = 1;
+                    for (size_t step = 0; step < original.steps.size(); ++step)
+                    {
+                        original.steps[step] = Snapshot::pack(
+                            static_cast<uint8_t>((step % 3 == 0 ? 128 : 0) | noteRoots[boundary]),
+                            static_cast<uint8_t>(step * 13 + 19));
+                        original.scaleDegree[step] = static_cast<int16_t>(scaleRoots[boundary]);
+                        original.freePitch[step] = cvRoots[boundary];
+                    }
+                    state.store(original);
+                    juce::Random rng(0x5EED);
+                    for (int pass = 0; pass < 1000; ++pass)
+                    {
+                        constexpr int lengths[] { 1, 5, 11, 16 };
+                        const int rotation = pass % 16;
+                        const int length = lengths[(pass / 16) % 4];
+                        state.setRotation(rotation);
+                        state.setLength(length);
+                        state.randomize(kind, rng, range, State::RandomizationType::type1, &tuning);
+                        const auto pattern = state.snapshot();
+                        check(pattern.length == length && pattern.rotation == rotation,
+                              "Randomization keeps the current playback length and rotation");
+                        checkPattern(pattern, original, mode, range, kind);
+                    }
+                    State reopened;
+                    check(reopened.restoreFromValueTree(state.toValueTree()), "Save and restore the randomized sequence");
+                    reopened.randomize(kind, rng, range, State::RandomizationType::type1, &tuning);
+                    checkPattern(reopened.snapshot(), original, mode, range, kind);
+
+                    constexpr int editedNote = 71, editedScale = 5;
+                    const auto editedCv = Cv::fromMidiNote(71) + 71;
+                    reopened.setStep(0, 128 | editedNote, 0x7d);
+                    reopened.setScaleDegree(0, editedScale);
+                    reopened.setFreePitch(0, editedCv);
+                    const auto edited = reopened.snapshot();
+                    reopened.randomize(kind, rng, range, State::RandomizationType::type1, &tuning);
+                    checkPattern(reopened.snapshot(), edited, mode, range, kind);
+                }
+    }
+    std::puts("Anchored randomization: 120,000 consecutive edits across four modes, tested ranges, rotations and lengths");
+}
+
 void textChecks() {
     swaraxt::ui::SwaraXtLookAndFeel lnf;
     using swaraxt::ui::TextRole;
@@ -286,7 +398,7 @@ int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
     const juce::File output(argc > 1 ? juce::String(argv[1]) : juce::File::getCurrentWorkingDirectory().getChildFile("workflow-smoke").getFullPathName());
     check(output.createDirectory().wasOk(), "create evidence directory");
-    lockChecks(output); randomChecks(); textChecks(); uiChecks(output);
+    lockChecks(output); randomChecks(); anchoredPitchRandomization(); textChecks(); uiChecks(output);
     std::printf("Workflow smoke: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }

@@ -44,45 +44,15 @@ The `synthesis.hd` parameter requests the renderer. The audio thread switches
 at a native block boundary when the ring is empty and the input gain is at
 zero. It can adopt the new renderer directly at a silent boundary.
 
-## Selected filter paths
+## Classic IR3109
 
 Classic uses `SwaraXtFilter::processInstrumentSample()`, `FilterRateConverter`
 and `Ir3109BoardCore`, including CV reconstruction, nonlinear poles, coupling,
 VCA and converter history. High, Normal and Eco select its processing quality.
 Firmware cutoff/resonance and the Classic key-tracking trim feed this path.
 
-`ShruthiSvfDual` owns two pure SVF cores and one shared Analog-SVF-v03 board.
-Each core reconstructs cutoff and resonance CV, updates the TPT coefficients
-and holds the integrator state and the LP/BP/HP taps. The board is the only
-analog-conditioning object: C34 input coupling, the input amplifier, C20 and
-C21 branch coupling, one V2164 with the fitted R53 bleed, and the C14/R12
-output amplifier. The audio cell is ahead of that amplifier. Section 1, Serial
-and Parallel choose the taps. There is no second production calibration.
-Packed selection bit 7 is ignored on unpack and stays clear on a canonical
-pack. Section 2 supports shared Follow controls, Independent cutoff/resonance,
-or Relative cutoff with independent resonance. CV reconstruction uses the
-firmware patch/modulation semantics. Parallel keeps its summing law; no
-per-routing loudness normalization is applied.
-
-A packed atomic selection publishes the complete requested filter configuration.
-The processor serializes it independently of APVTS. Audio callbacks without
-state admission retain their preceding selection. Exactly one filter processes each native sample. Active bank selection follows
-`Stable -> FadeOut -> MutedPreparation -> FadeIn -> Stable`: 157 native samples
-out, transaction-boundary resolution and full incoming reset, 512 samples of
-muted real-input preparation, then 157 samples in. Boundary alignment adds a
-variable wait. Reversal before reset recovers the outgoing bank; later requests
-coalesce until the admitted operation completes. Genuine dormant switching
-uses the audio-owned control path without the active fade/preparation interval.
-
-The bank envelope acts before shared FX. Incoming Classic resets converter,
-board and VCA history; incoming Dual resets its core and compensation FIFO.
-Routing and tap edits retain their existing single-object update semantics;
-they are distinct from the Classic/Dual bank envelope.
-
-Classic quality transitions retain the 78-native-sample out/in phases. Quality
-ownership is resolved before admitting a bank change, and incoming Classic
-quality is settled before reset/preparation. Stable Dual does not run inactive
-Classic quality fades.
+Historical Analog-SVF-v03 research is retained in the
+[Dual SVF board notes](design/DUAL_SVF_ANALOG_BOARD_FORENSICS.md).
 
 ## Shared output, latency and dormancy
 
@@ -100,15 +70,13 @@ FX changes reuse the native program fade. A change involving Fine waits for
 the faded SRC history and old Fine output to settle before adopting the new
 route. There is one converter timeline and one output protection stage.
 
-Classic FX-Off can bypass the 0.7 Hz host blocker. Dual and active FX use it.
-Filter bank switching preserves shared effects and output-conversion history.
+Classic FX-Off can bypass the 0.7 Hz host blocker. Active effects and their residual output keep it engaged.
 CC120 clears sounding filter, FX and converter history while keeping the SRC
 phase. The last conditioned host sample decays over one millisecond. CC123
 uses the normal envelope release.
 
 Classic uses cascaded 2× allpass halfbands around the oversampled circuit.
-Dual's `DualOutputDelay` matches the six-native-sample Classic
-low-frequency delay. At host rates at or above native, a 2× allpass stage
+At host rates at or above native, a 2× allpass stage
 and short fractional FIR add eight native samples. The adaptive FIR below
 native adds 128. The processor reports 14 or 134 native samples as the
 ceiling of the host-sample equivalent. At 48 kHz it reports 18 samples.
@@ -124,8 +92,7 @@ solver limits are shared by both builds.
 Production preserves firmware transactions and the rate converter timeline
 through silence. The engine can skip work where the selected circuit and its
 input are exactly zero, and consume silent SRC history while advancing the
-converter. Dual includes the output amplifier and compensation FIFO in its
-silence checks. Active FX and audible tails continue to render. For eligible
+converter. Active FX and audible tails continue to render. For eligible
 terminal FX bias, the engine requires a closed VCA, settled controls and an
 exactly constant live SRC history before feeding the constant to the host DC
 blocker. Complete engine dormancy is available to legacy comparison tests.
@@ -148,8 +115,7 @@ audio capture retains the previous sequence. Control-side writers may wait.
 
 `Part` owns sequencer/arpeggiator playback and clocks. LEGACY uses integer
 notes, LINEAR continuous CV, SCALE signed tuning degrees, and QUANTIZED CV
-quantizes continuous pitch without rewriting stored CV. Randomization operates
-on the relevant pitch representation and step attributes. The admitted INPUT
+quantizes continuous pitch without rewriting stored CV. Pitch randomization keeps physical step 1 as the anchor across rotations. Scale candidates qualify by their actual interval from that degree. The admitted INPUT
 TUNE mode reaches `Part` before same-callback MIDI dispatch.
 
 MIDI output uses fixed-capacity scheduling and explicit note/channel ownership.
@@ -188,12 +154,12 @@ the callback does not parse files or own their lifetime.
 
 ## Presets and state
 
-State schema 4 adds one FILTER_SELECTION record with model, Filter 1 mode,
-Filter 2 mode, routing, Filter 2 control mode, cutoff and resonance. A present
-record must specify all seven validated fields. A duplicate or malformed record
-rejects the restore. A missing record selects Classic with the canonical latent
-Dual settings. Historical sessions never serialized manual filter selection.
-All 40 imported Shruthi factory patches use the same canonical filter selection.
+State schema 4 keeps the historical FILTER_SELECTION record shape. A present
+record must specify all seven validated fields; malformed and duplicate records
+reject transactionally. A valid historical record is consumed before parameter
+publication. Saves carry the canonical Classic selection, and a missing record
+also implies Classic. The fixed filter.model parameter preserves the existing
+host parameter index and normalized domain.
 
 Projects retain APVTS parameters, sequence/workflow metadata, Classic quality,
 preset identity and embedded tuning data. Musical presets preserve the
@@ -227,24 +193,16 @@ state. User-preset writes use same-directory temporary files with checked
 publication; metadata completion is generation-checked. Serialization and
 filesystem operations belong off the audio thread.
 
-The editor labels the accepted patch selection. Bank adoption remains at the
-audio engine's existing switch point. Opening an editor leaves filter
-restoration to the processor.
-
 ## Interface
 
-`PluginEditor` and `Source/Ui` compose oscillator, LFO, Mixer/filter, envelope,
-Global/FX and Seq/Arp areas with local views. The FILTER module exposes the
-Classic IR3109 controls. A patch with a legacy Dual SVF selection shows a
-read-only indicator and a Convert to Classic action. Conversion edits only the
-model field of the accepted request through the processor's existing publication
-lock. Dual SVF routing, modes and Filter 2 values remain part of the serialized
-filter record. Global groups Voice, Input Tune, Engine and Classic quality
-alongside Master and Glide.
-The quality control and its right-click entry share the same processor
-setting, including while Dual is active. Mixer holds the post-mixer gain
-attachment and the twelve-slot matrix. Three slots appear per page, and slot
-12 scales its depth with Mod Wheel.
+The FILTER module presents five Classic IR3109 controls. Global groups Voice,
+Input Tune, Engine and Classic quality alongside Master and Glide. The quality
+strip and right-click entry share the same processor setting. Mixer holds
+the post-mixer gain attachment and the twelve-slot matrix. Three slots appear
+per page, and slot 12 scales its depth with Mod Wheel.
+
+The first interactive editor can claim the SWARA XT PRO showcase. Its GUI
+timer and embedded vector artwork are independent of audio and preset state.
 
 The editor scales one layout to three sizes. Five skins share embedded
 fonts and artwork through the skin asset cache. Midnight Gold is the default

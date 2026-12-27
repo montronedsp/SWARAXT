@@ -162,7 +162,7 @@ class NativeWindowsReferenceTests(unittest.TestCase):
         self.reject_output(self.text + '\nJUCE Assertion failure in file.cpp:1', 'sanitizer/assertion diagnostic')
 
     def test_22_obsolete_historical_mixer(self):
-        name = policy.ALL_TESTS[3]
+        name = policy.RETIRED_DUAL_TEST
         current = next(iter(self.package['tests'][name]['cases'].values()))[1]
         historical = re.search(r'0x([0-9a-f]{16})', (SOURCE / 'Tests/Filter/DualSvfSection2Goldens.h').read_text())[1]
         self.assertNotEqual(current, historical)

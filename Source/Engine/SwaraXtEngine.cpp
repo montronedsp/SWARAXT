@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Engine/SwaraXtEngine.h"
-#include "Engine/Filter/ShruthiSvfSection2Control.h"
 #include "BuiltinTunings.h"
 
 #include <JuceHeader.h>
@@ -151,13 +150,10 @@ void SwaraXtEngine::prepare(double hostSampleRate, int maxBlockSize)
 
     // Filter always runs at the Shruthi internal rate (pre-SRC).
     filter_.prepare(kInternalSampleRate);
-    experimentalSvf_.prepare(kInternalSampleRate);
-    dualOutputDelay_.reset();
     qualityRampSamples_ = juce::jmax(1, static_cast<int>(std::lround(0.002 * kInternalSampleRate)));
     masterRampSamples_ = juce::jmax(1, static_cast<int>(std::lround(0.004 * kInternalSampleRate)));
     postMixerRampSamples_ = masterRampSamples_;
     snapFilterQuality();
-    applyExperimentalSvfSelection();
     snapMasterOnApply_ = true;
     prepared_ = true;
 }
@@ -197,10 +193,7 @@ void SwaraXtEngine::reset()
     internalQueue_.reset();
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     filter_.reset();
-    experimentalSvf_.reset();
-    dualOutputDelay_.reset();
     snapFilterQuality();
-    applyExperimentalSvfSelection();
     dcBlocker_.reset();
     hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
     hostDcBlockerEngaged_ = true;
@@ -226,14 +219,6 @@ void SwaraXtEngine::reset()
 void SwaraXtEngine::resetResampler() noexcept
 {
     terminalFxBias_.reset();
-    if (manualSwitchPhase_ != ManualSwitchPhase::stable)
-    {
-        filter_.reset();
-        experimentalSvf_.reset();
-        snapFilterQuality();
-        applyExperimentalSvfSelection();
-    }
-    dualOutputDelay_.reset();
     resetBoardState();
     audioRing_.Init();
     internalQueue_.reset();
@@ -697,7 +682,6 @@ void SwaraXtEngine::snapFilterQuality() noexcept
     qualityGainIncrement_ = 0.0f;
     qualitySamplesRemaining_ = 0;
     qualityFadePhase_ = QualityFadePhase::stable;
-    qualityBankAdmission_ = false;
 }
 
 void SwaraXtEngine::startQualityFadeOut() noexcept
@@ -708,21 +692,8 @@ void SwaraXtEngine::startQualityFadeOut() noexcept
         / static_cast<float>(qualitySamplesRemaining_);
 }
 
-void SwaraXtEngine::applyPendingFilterQuality(bool bankChangeRequested) noexcept
+void SwaraXtEngine::applyPendingFilterQuality() noexcept
 {
-    // Preserve Classic-only retargeting. Once a bank request owns an active
-    // cycle, complete that captured cycle before considering another quality.
-    if (qualityBankAdmission_
-        || (bankChangeRequested && qualityFadePhase_ != QualityFadePhase::stable))
-    {
-        qualityBankAdmission_ = true;
-        return;
-    }
-    // Inactive Classic requests remain in the atomic mailbox. They cannot
-    // start a shared gain fade, or delay a bank request at a unity boundary.
-    if (experimentalSvfEnabled_ || bankChangeRequested)
-        return;
-
     pendingFilterQuality_ = renderFilterQuality();
     if (pendingFilterQuality_ == appliedFilterQuality_
         && qualityFadePhase_ == QualityFadePhase::stable)
@@ -731,87 +702,6 @@ void SwaraXtEngine::applyPendingFilterQuality(bool bankChangeRequested) noexcept
     if (pendingFilterQuality_ != appliedFilterQuality_
         && qualityFadePhase_ != QualityFadePhase::fadeOut)
         startQualityFadeOut();
-}
-
-void SwaraXtEngine::applyExperimentalSvfSelection() noexcept
-{
-    applyExperimentalSvfSelection(renderFilterSelection());
-}
-
-void SwaraXtEngine::applyExperimentalSvfSelection(const ExperimentalSvfSelection& next) noexcept
-{
-    if (next.enabled != experimentalSvfEnabled_)
-    {
-        if (qualityFadePhase_ != QualityFadePhase::stable)
-            return;
-        // Configure the inactive Classic bank before it can become audible;
-        // this operation never fades the outgoing Dual signal.
-        if (! next.enabled)
-        {
-            const auto previousQuality = filter_.quality();
-            snapFilterQuality();
-            // A changed quality already resets the complete Classic path.
-            if (filter_.quality() == previousQuality)
-                filter_.reset();
-        }
-    }
-    if (qualityFadePhase_ == QualityFadePhase::stable)
-        qualityBankAdmission_ = false;
-
-    manualSwitchPhase_ = ManualSwitchPhase::stable;
-    manualSwitchRemaining_ = 0;
-
-    const bool wasEnabled = experimentalSvfEnabled_;
-    appliedExperimentalSvfSelection_ = experimentalSvfControl_.applyOnAudioThread(
-        experimentalSvf_, experimentalSvfEnabled_, next);
-    // A bank boundary discards the old Dual session. Routing/tap changes keep
-    // queued output; their transition policy is independent of fixed latency.
-    if (wasEnabled != experimentalSvfEnabled_)
-        dualOutputDelay_.reset();
-}
-
-void SwaraXtEngine::updateManualFilterSelection(const ExperimentalSvfSelection& next) noexcept
-{
-    if (dormant_)
-    {
-        applyExperimentalSvfSelection(next);
-        return;
-    }
-    if (manualSwitchPhase_ == ManualSwitchPhase::mutedPreparation
-        && manualSwitchRemaining_ == 0)
-    {
-        if (next.enabled != experimentalSvfEnabled_)
-        {
-            // Exact zero was emitted before this boundary. The captured tuple
-            // configures the incoming path once; later requests stay pending.
-            applyExperimentalSvfSelection(next);
-            manualSwitchPhase_ = ManualSwitchPhase::mutedPreparation;
-            manualSwitchRemaining_ = kManualSwitchPreparationSamples;
-        }
-        else
-        {
-            // Reversal before reset preserves the original filter and FIFO.
-            manualSwitchPhase_ = ManualSwitchPhase::fadeIn;
-            manualSwitchRemaining_ = kManualSwitchFadeSamples;
-        }
-        return;
-    }
-    if (manualSwitchPhase_ != ManualSwitchPhase::stable)
-        return;
-
-    const bool bankChange = next.enabled != experimentalSvfEnabled_;
-    applyPendingFilterQuality(bankChange);
-    if (bankChange)
-    {
-        if (qualityFadePhase_ == QualityFadePhase::stable)
-        {
-            qualityBankAdmission_ = false;
-            manualSwitchPhase_ = ManualSwitchPhase::fadeOut;
-            manualSwitchRemaining_ = kManualSwitchFadeSamples;
-        }
-        return;
-    }
-    applyExperimentalSvfSelection(next);
 }
 
 float SwaraXtEngine::nextQualityGain() noexcept
@@ -870,21 +760,10 @@ void SwaraXtEngine::updateFilterFromShruthi()
     const double extraOctaves = static_cast<double>(p.matrixCutoffOctaves);
     // Transport every native byte directly to the board CV domain; the panel-Hz
     // clamp is not authority for hardware cutoff reconstruction.
-    // The knob's sub-semitone remainder joins the firmware byte here (Classic path only;
-    // the Dual SVF consumes the unmodified byte).
+    // The knob's sub-semitone remainder joins the firmware byte here.
     p.boardCutoffCvVolts = std::clamp((static_cast<double>(voice.cutoff())
         + 24.0 * extraOctaves + static_cast<double>(knobCutoffTrimBytes_)) * (5.0 / 255.0), 0.0, 5.0);
     filter_.setParams(p);
-    experimentalSvf_.setFirmwareCutoff(voice.cutoff());
-    experimentalSvf_.setFirmwareResonance(voice.resonance());
-    const auto& selection = appliedExperimentalSvfSelection_;
-    if (experimentalSvfEnabled_ && selection.control2 != ShruthiSvfSection2Control::legacyFollow)
-    {
-        const auto cv = reconstructSvfSection2(part_.patch(), voice, selection.cutoff2,
-            selection.resonance2, selection.control2 == ShruthiSvfSection2Control::relative);
-        experimentalSvf_.setFirmwareCutoff2(cv.cutoff);
-        experimentalSvf_.setFirmwareResonance2(cv.resonance);
-    }
     if (activeBoard_.effect != board::Effect::off)
     {
         activeBoard_.cv1 = board::BoardControl::nativeCv(voice.cv_1());
@@ -954,18 +833,14 @@ void SwaraXtEngine::applyEmergencySilence() noexcept
 {
     terminalFxBias_.reset();
     // Voice::Kill() stops new energy at the VCA. Already-rendered native
-    // samples, the Dual SVF matching delay, and series board delay/feedback
+    // samples and series board delay/feedback
     // can still reach the host. Clear only those panic-owned stores. A recorded
     // loop is kept; its playback stays stopped until the play control changes.
-    // Discard the selected filter's old VCA and conversion history as well.
+    // Discard the filter's old VCA and conversion history as well.
     // Otherwise that history can seed a freshly cleared feedback effect.
-    // The firmware voice, controls, switch state and SRC phase stay in place.
-    if (experimentalSvfEnabled_)
-        experimentalSvf_.reset();
-    else
-        filter_.reset();
+    // The firmware voice, controls and SRC phase stay in place.
+    filter_.reset();
     resetVcaReconstruction();
-    dualOutputDelay_.reset();
     internalQueue_.silenceQueuedAudio();
     boardProcessor_.silenceSoundingState(activeBoard_.effect);
     if (activeFineFx_)
@@ -1040,78 +915,6 @@ void SwaraXtEngine::collectMidiEvents(juce::MidiBufferIterator& cursor,
         pendingMidi_[static_cast<size_t>(pendingMidiCount_++)] = pending;
     }
 
-}
-
-float SwaraXtEngine::processSelectedFilterSample(float mixer, float vcaTarget, bool zeroSignalHistory) noexcept
-{
-    if (manualSwitchPhase_ == ManualSwitchPhase::mutedPreparation
-        && manualSwitchRemaining_ == 0)
-    {
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-        manualSwitchSample_ = {0, 0, 0, 2, experimentalSvfEnabled_, false};
-#endif
-        return 0;
-    }
-    const float raw = experimentalSvfEnabled_
-        ? dualOutputDelay_.process(experimentalSvf_.process(mixer, vcaTarget, zeroSignalHistory))
-        : filter_.processInstrumentSample(mixer, vcaTarget, zeroSignalHistory);
-    const auto phase = manualSwitchPhase_;
-    if (phase == ManualSwitchPhase::stable)
-    {
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-        manualSwitchSample_ = {raw, 1, raw, 0, experimentalSvfEnabled_, true};
-#endif
-        return raw;
-    }
-    float gain = 1;
-    if (phase == ManualSwitchPhase::fadeOut)
-        gain = static_cast<float>(manualSwitchRemaining_ - 1)
-            / static_cast<float>(kManualSwitchFadeSamples - 1);
-    else if (phase == ManualSwitchPhase::mutedPreparation)
-        gain = 0;
-    else if (phase == ManualSwitchPhase::fadeIn)
-        gain = static_cast<float>(kManualSwitchFadeSamples - manualSwitchRemaining_)
-            / static_cast<float>(kManualSwitchFadeSamples - 1);
-
-    const float output = gain == 1 ? raw : (gain == 0 ? 0 : raw * gain);
-    if (--manualSwitchRemaining_ == 0)
-    {
-        if (phase == ManualSwitchPhase::fadeOut)
-            manualSwitchPhase_ = ManualSwitchPhase::mutedPreparation;
-        else if (phase == ManualSwitchPhase::mutedPreparation)
-        {
-            manualSwitchPhase_ = ManualSwitchPhase::fadeIn;
-            manualSwitchRemaining_ = kManualSwitchFadeSamples;
-        }
-        else
-            manualSwitchPhase_ = ManualSwitchPhase::stable;
-    }
-#if defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-    manualSwitchSample_ = {raw, gain, output, static_cast<int>(phase), experimentalSvfEnabled_, true};
-#endif
-    return output;
-}
-
-float SwaraXtEngine::selectedFilterVca() const noexcept
-{
-    if (experimentalSvfEnabled_)
-        return experimentalSvf_.vcaControl();
-    return filter_.instrumentVcaControl();
-}
-
-bool SwaraXtEngine::selectedFilterTailActive() const noexcept
-{
-    if (manualSwitchPhase_ != ManualSwitchPhase::stable)
-        return true;
-    if (experimentalSvfEnabled_)
-    {
-        // Resonator state cannot sound behind an exactly closed VCA. Keep
-        // rendering until the selected VCA and all delayed output are empty;
-        // a running internal clock must also advance between sequencer gates.
-        return experimentalSvf_.vcaControl() != 0.0f || dualOutputDelay_.tailActive()
-            || !firmwareVcaStaysClosed();
-    }
-    return filter_.instrumentTailActive();
 }
 
 bool SwaraXtEngine::firmwareVcaStaysClosed() const noexcept
@@ -1208,8 +1011,8 @@ void SwaraXtEngine::renderInternalBlock()
         std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - voiceStart).count());
 #endif
     updateBoardAtBlockBoundary();
-    const auto filterSelection = renderFilterSelection();
-    updateManualFilterSelection(filterSelection);
+    if (!dormant_)
+        applyPendingFilterQuality();
     updateFilterFromShruthi();
 
     const uint8_t vca = part_.voice().vca();
@@ -1260,7 +1063,7 @@ void SwaraXtEngine::renderInternalBlock()
     float lastDacOutput = 0.0f;
     float lastNativeOutput = 0.0f;
     bool zeroFilterHistory = optimizeSilentState() && vcaTarget == 0.0f
-        && (experimentalSvfEnabled_ ? experimentalSvf_.signalAtZero() : filter_.signalAtZero());
+        && filter_.signalAtZero();
     if (effectsBypassed)
     {
         postDacFilter_.reset();
@@ -1274,14 +1077,11 @@ void SwaraXtEngine::renderInternalBlock()
             capture.analogInput[i] = mixer;
 #endif
             zeroFilterHistory = zeroFilterHistory && mixer == 0.0f;
-            float filtered = processSelectedFilterSample(mixer, vcaTarget, zeroFilterHistory);
+            float filtered = filter_.processInstrumentSample(mixer, vcaTarget, zeroFilterHistory);
             if (! std::isfinite(filtered))
                 filtered = 0.0f;
-            const float vcaGain = selectedFilterVca();
+            const float vcaGain = filter_.instrumentVcaControl();
             vcaCvState_ = vcaGain;
-#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-            capture.manualSwitch[i] = manualSwitchSample_;
-#endif
             const float out = filtered * nextMasterGain() * nextQualityGain();
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.postShruthiMixer[i] = temp[i];
@@ -1292,9 +1092,6 @@ void SwaraXtEngine::renderInternalBlock()
             capture.postVca[i] = out;
             capture.vcaTarget[i] = vcaTarget;
             capture.vcaGain[i] = vcaGain;
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + DualOutputDelay::kSamples - 1u) % DualOutputDelay::kSamples];
-#endif
 #endif
             internalQueue_.push(std::isfinite(out) ? out : 0.0f);
         }
@@ -1313,21 +1110,15 @@ void SwaraXtEngine::renderInternalBlock()
             capture.analogInput[i] = mixer;
 #endif
             zeroFilterHistory = zeroFilterHistory && mixer == 0.0f;
-            const auto filtered = processSelectedFilterSample(mixer, vcaTarget, zeroFilterHistory);
-            const float vcaGain = selectedFilterVca();
+            const auto filtered = filter_.processInstrumentSample(mixer, vcaTarget, zeroFilterHistory);
+            const float vcaGain = filter_.instrumentVcaControl();
             vcaCvState_ = vcaGain;
             processed[index] = std::isfinite(filtered) ? filtered : 0.0f;
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && SWARAXT_ENABLE_DC_AUDIT_TAPS
             capture.preFx[i] = processed[index];
 #endif
-#if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS && defined(SWARAXT_ENABLE_MANUAL_SWITCH_TESTS)
-            capture.manualSwitch[i] = manualSwitchSample_;
-#endif
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.vcaGain[i] = vcaGain;
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-            capture.dualUndelayed[i] = dualOutputDelay_.samples[(dualOutputDelay_.cursor + DualOutputDelay::kSamples - 1u) % DualOutputDelay::kSamples];
-#endif
 #endif
 #if defined(SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS) && SWARAXT_ENABLE_SHRUTHI_DEBUG_TAPS
             capture.postShruthiMixer[i] = temp[i];
@@ -1377,7 +1168,7 @@ void SwaraXtEngine::renderInternalBlock()
     // rendering native samples. Only whole-engine sleep inserts drain zeros.
     const bool inTerminalState = (!continuousFirmware() || !selectedOutputSilent) && read > 0
         && vcaTarget == 0.0f && vcaCvState_ < (1.0f / 512.0f)
-        && !selectedFilterTailActive() && part_.voice().amplitude_envelope_dead() && !boardRequiresAudio();
+        && !filter_.instrumentTailActive() && part_.voice().amplitude_envelope_dead() && !boardRequiresAudio();
     const bool canSleep = !continuousFirmware() && inTerminalState;
     if (canSleep && selectedOutputSilent)
     {
@@ -1471,15 +1262,7 @@ void SwaraXtEngine::updateDormantWakeState()
         return;
     }
 #endif
-    // Dual control edits can invalidate silence during downstream drainage.
-    // A manual request during SRC/DC drainage needs native transactions again.
-    // Wait until native input is needed, so a request reversed while queued
-    // output drains cannot advance otherwise idle firmware/filter history.
-    if (! voiceRequiresAudio()
-        && !(experimentalSvfEnabled_ && drainingToDormant_ && selectedFilterTailActive())
-        && (! drainingToDormant_
-            || renderFilterSelection().enabled == experimentalSvfEnabled_
-            || internalQueue_.size() >= internalQueue_.queueTargetSize()))
+    if (!voiceRequiresAudio())
         return;
 
     drainingToDormant_ = false;
@@ -1496,10 +1279,7 @@ void SwaraXtEngine::updateDormantWakeState()
     internalQueue_.reset(previousBias);
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     filter_.reset();
-    experimentalSvf_.reset();
-    dualOutputDelay_.reset();
     snapFilterQuality();
-    applyExperimentalSvfSelection();
     dcBlocker_.reset(previousBias);
     resetVcaReconstruction();
     snapMasterOnApply_ = true;
@@ -1518,10 +1298,7 @@ void SwaraXtEngine::enterDormant() noexcept
     internalQueue_.reset();
     internalQueue_.setStep(kInternalSampleRate, hostSampleRate_);
     filter_.reset();
-    experimentalSvf_.reset();
-    dualOutputDelay_.reset();
     snapFilterQuality();
-    applyExperimentalSvfSelection();
     dcBlocker_.reset();
     resetVcaReconstruction();
     snapMasterOnApply_ = true;
@@ -1537,7 +1314,6 @@ void SwaraXtEngine::advanceDormantControl()
         adoptSynthesisRendererAtBoundary(true);
         part_.ProcessControlBlock();
         // The physical board reconstructs CV even when its VCA is closed.
-        updateManualFilterSelection(renderFilterSelection());
         const auto previousBoard = activeBoard_;
         updateFilterFromShruthi();
         if (terminalFxBias_)
@@ -1711,7 +1487,6 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                     audit.preBlocker = 0.0f;
                     audit.postBlocker = 0.0f;
                     audit.effect = static_cast<uint8_t>(activeBoard_.effect);
-                    audit.dual = experimentalSvfEnabled_;
                     audit.dormant = true;
                     hostDcAuditSink_(hostDcAuditContext_, audit);
                 }
@@ -1781,12 +1556,11 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
         bool blockerApplied = false;
 #endif
 
-        // Dual and any FX-active/residual path keep host DC protection armed.
+        // FX activity and residual output keep host DC protection armed.
         // Classic FX-Off may bypass only after SRC history from contaminated
         // intervals has flushed (hostDcProtectionRemaining_ reaches zero).
         const bool contaminatedPath =
-            experimentalSvfEnabled_
-            || activeBoard_.effect != board::Effect::off
+            activeBoard_.effect != board::Effect::off
             || boardRequiresAudio();
         if (contaminatedPath)
             hostDcProtectionRemaining_ = hostDcProtectionGuardSamples_;
@@ -1857,7 +1631,6 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
             audit.preBlocker = dcDrain ? 0.0f : preBlocker;
             audit.postBlocker = sample;
             audit.effect = static_cast<uint8_t>(activeBoard_.effect);
-            audit.dual = experimentalSvfEnabled_;
             audit.srcSample = srcSample;
             audit.dcDrain = dcDrain;
             audit.blockerApplied = blockerApplied;

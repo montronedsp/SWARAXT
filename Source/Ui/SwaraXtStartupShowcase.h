@@ -35,8 +35,9 @@ class StartupShowcase final : public juce::Component, private juce::Timer {
     };
 
     Appearance appearance_;
-    juce::Label studio_, heading_, description_;
-    juce::TextButton discover_ { "DISCOVER SWARA PRO" };
+    std::unique_ptr<juce::Drawable> manufacturer_, product_;
+    juce::Label description_;
+    juce::TextButton discover_ { "DISCOVER SWARA XT PRO" };
     juce::TextButton continue_;
     std::function<void()> dismissed_;
     std::chrono::steady_clock::time_point deadline_;

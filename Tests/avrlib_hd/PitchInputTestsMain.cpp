@@ -204,13 +204,13 @@ void restoredAdmission() {
     std::printf("Automation, malformed host state, 40 legacy presets, all256 range bytes and factory programs: PASS\n");
 }
 void admittedAudio() {
-    for (int mode = 0; mode < 2; ++mode) {
+    for (const auto quality : { swaraxt::FilterQuality::eco, swaraxt::FilterQuality::normal, swaraxt::FilterQuality::high }) {
         SwaraXtAudioProcessor malformed, bounded;
         for (auto* p : {&malformed, &bounded}) {
             p->prepareToPlay(48000, 256);
             set(*p, swaraxt::IDs::osc1Range, -48); set(*p, swaraxt::IDs::osc2Range, 48);
             set(*p, swaraxt::IDs::perfGlide, 127); set(*p, swaraxt::IDs::perfLegato, 1);
-            p->setExperimentalSvfEnabled(mode != 0);
+            p->setFilterQuality(quality);
         }
         set(malformed, swaraxt::IDs::osc1Range, -128); set(malformed, swaraxt::IDs::osc2Range, 127);
         juce::AudioBuffer<float> a(2, 256), b(2, 256); juce::MidiBuffer am, bm;
@@ -227,7 +227,7 @@ void admittedAudio() {
         }
         ++cases;
     }
-    std::printf("Invalid range admission vs published endpoints: 1024 paired plugin blocks bit-exact, Classic and Dual\n");
+    std::printf("Invalid range admission vs published endpoints: 1536 paired plugin blocks bit-exact across all Classic qualities\n");
 }
 void midiAdmission() {
     SwaraXtAudioProcessor p; p.prepareToPlay(48000, 256);

@@ -82,11 +82,10 @@ class TestScopes(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Wrong aggregate membership: SwaraXTTuningFuzzRegressionTests', result.stderr)
 
-    def test_actual_parent_and_child_metadata_configure_and_label_all_cases(self):
+    def test_historical_parent_metadata_configures_with_current_board_scope(self):
         source = Path(__file__).resolve().parents[2]
-        parent = (source / 'Tests/Qualification.cmake').read_text()
         child = (source / 'Tests/DspBoard/CMakeLists.txt').read_text()
-        parent_block = re.search(r'if\(MSVC\)\n(\s*set_tests_properties\(SwaraXtShruthiSvf2pSanitizerTests.*?\)\n)endif\(\)', parent, re.S)[1]
+        parent_block = PARENT_AFTER + chr(10)
         child_block = re.search(r'(    set_tests_properties\(SwaraBoardSanitizerTests SwaraBoardIntegrationSanitizerTests PROPERTIES.*?\)\n)endif\(\)', child, re.S)[1]
         with tempfile.TemporaryDirectory(prefix='swara ctest scopes ') as directory:
             root = Path(directory); (root / 'board').mkdir()
