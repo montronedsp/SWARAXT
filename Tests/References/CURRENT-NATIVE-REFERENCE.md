@@ -9,19 +9,18 @@ Its SHA-256 and policy `linux-current-phase3-v2` are pinned independently in
 executes a candidate to generate expected audio. Checksums alone cannot approve
 changed or resealed reference records.
 
-The full scope is `full-native-66` with exactly four native executable identities:
+The active public scope is `full-classic-60` with three native executables:
 
 - SwaraXTAudioParityTests: 8 Classic cases (FX-Off host-blocker bypass).
 - SwaraXTDspFxIntegratedExactParityTests: 22 integrated cases.
 - SwaraXTHostSrcExactParityTests: 30 Host SRC cases.
-- SwaraXTDualSvfHeadlessTests: 6 Dual SVF v03 cases.
 
-The focused-current-audio-30 scope remains the first two identities only. A
-focused success cannot pass the full gate. Version 2 explicitly replaces the
-old GUI-bearing Dual identity; executables are never renamed or aliased in
-manifests. Tests/Filter/DualSvfSection2TestsMain.cpp remains available for future
-authorized GUI qualification. Historical Paper/Eagle Dual goldens remain sealed
-under DualSvfCurrentLinuxGoldens.h / DualSvfCurrentLinuxProvenance.json.
+The authenticated package retains the six archived Dual SVF v03 cases as part
+of the original `full-native-66` scope. The historical Dual test sources,
+fixtures and ARITH/CLEAN extended captures can be reproduced from the
+[pre-retirement tree](https://github.com/montronedsp/SWARAXT/tree/850d36db37c859b15b490e7b18a8daf740a0f951).
+The focused-current-audio-30 scope remains the first two identities only.
+A focused success cannot pass the full gate.
 
 ### Classic FX-Off
 
@@ -44,7 +43,8 @@ pre-FW-VCA v03 admission. The older Paper/Eagle tables remain sealed under
 
 The authenticated package is
 `windows-current-94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3.json`,
-pinned in `scripts/ci/windows_current_reference.py`, scope `full-native-66`.
+pinned in `scripts/ci/windows_current_reference.py`. The current public gate
+applies `full-classic-60` to that sealed package.
 Compiler admission and JUCE identity remain separate from audio acceptance.
 
 Historical packages (`native-current-4864fa1b…`, `…505aef6c…`, `…651826bf…`,

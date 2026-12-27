@@ -287,12 +287,7 @@ public:
     std::size_t controlDelaySamples_ = 0;
 #endif
     bool controlsNeedPrime_ = true;
-    // The latency fixture can bypass the board's final finite-value clamp.
-#if defined(SWARAXT_ENABLE_DUAL_SVF_INTEGRATION_TESTS)
-    static constexpr bool kFiniteBoardHistory = false;
-#else
     static constexpr bool kFiniteBoardHistory = true;
-#endif
     InstrumentRateConverter rateConverter_;
     Ir3109BoardCore boardCore_;
     float instrumentVcaGain_ = 0;

@@ -118,9 +118,15 @@ void factoryVisibilityAndState() {
     int withEnv=0,withLfo=0,neither=0;
     for (std::size_t index=0;index<kShruthiFactoryPresetCount;++index) {
         const auto& record=kShruthiFactoryPresets[index];
+        if (juce::String(record.displayName) == "Follow!") continue;
+        int program = 0;
+        while (program < processor.getNumPrograms() && processor.getProgramName(program) != record.displayName)
+            ++program;
+        check(program < processor.getNumPrograms(), "retained preset is available under its original name");
+        if (program >= processor.getNumPrograms()) continue;
         shruthi::Patch expected{};
         check(ShruthiFactoryPresets::decodePatch(record.bytes.data(),record.bytes.size(),expected),"factory bytes decode");
-        processor.setCurrentProgram(kShruthiFactoryPresetStart+static_cast<int>(index)); publish(processor);
+        processor.setCurrentProgram(program); publish(processor);
         check(get(processor,IDs::filterEnvDepth)==expected.filter_env &&
               get(processor,IDs::filterLfoDepth)==expected.filter_lfo,"factory APVTS exposes the original depths");
         check(env->getValue()==expected.filter_env && lfo->getValue()==expected.filter_lfo,
@@ -147,11 +153,11 @@ void factoryVisibilityAndState() {
           !restored.getChildWithProperty("id","filter_mod_amount").isValid(),"obsolete state records discarded without retaining a second authority");
     check(get(processor,IDs::filterEnvDepth)==47 && get(processor,IDs::filterLfoDepth)==40,
           "active native depths survive state restoration");
-    std::cout<<"official imports=40 nonzero ENV="<<withEnv<<" nonzero LFO="<<withLfo<<" zero/zero="<<neither<<'\n';
+    std::cout<<"official imports=39 nonzero ENV="<<withEnv<<" nonzero LFO="<<withLfo<<" zero/zero="<<neither<<'\n';
 }
 std::vector<float> renderDepths(int env,int lfo) {
     using namespace swaraxt;
-    SwaraXtAudioProcessor p; p.setCurrentProgram(3); // woblbass: ENV 26 / LFO 40.
+    SwaraXtAudioProcessor p; p.setCurrentProgram(5); // woblbass: ENV 26 / LFO 40.
     set(p,IDs::filterEnvDepth,static_cast<float>(env)); set(p,IDs::filterLfoDepth,static_cast<float>(lfo));
     p.prepareToPlay(48000,128);
     publish(p);

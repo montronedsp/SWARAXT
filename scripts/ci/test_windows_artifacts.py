@@ -32,7 +32,8 @@ def synthetic_profile(root, identity):
                     **identity, toolchain={k: proof[k] for k in ('compile_commands_sha256', 'compiler_sha256', 'juce_sha')}, tests={})
     payload = {'profile.json': current.encode(identity)}
     suite = ET.Element('testsuite')
-    for name, entry in package['tests'].items():
+    for name in current.ALL_TESTS:
+        entry = package['tests'][name]
         data = current.encode(dict(schema=1, test=name, records=entry['cases']))
         payload['native-reference/' + name + '.json'] = data
         binary_hash = current.digest(('SYNTHETIC-BINARY-' + name).encode())
@@ -52,7 +53,7 @@ def synthetic_profile(root, identity):
             lines.append('DUAL_SVF_HEADLESS_PASS cases=6 samples=25600 repeats=2 gui=excluded')
         c = ET.SubElement(suite, 'testcase', name=name, status='run')
         ET.SubElement(c, 'system-out').text = '\n'.join(lines)
-    for i in range(86):
+    for i in range(90 - len(current.ALL_TESTS)):
         ET.SubElement(suite, 'testcase', name='SYNTHETIC-' + str(i), status='run')
     payload['ctest.xml'] = ET.tostring(suite)
     payload['ctest-inventory.json'] = current.encode(dict(tests=[dict(name=c.get('name'), properties=[]) for c in suite]))
@@ -110,7 +111,7 @@ class ArtifactControls(unittest.TestCase):
     @classmethod
     def identity(cls, profile='msvc-Release'):
         return dict(candidate_sha=cls.sha, candidate_tree_sha256=cls.tree, run_id='SYNTHETIC-RUN',
-                    profile=profile, scope='full-native-66', architecture='x86_64')
+                    profile=profile, scope=current.FULL_SCOPE, architecture='x86_64')
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

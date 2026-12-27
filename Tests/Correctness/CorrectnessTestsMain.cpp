@@ -1158,10 +1158,10 @@ void testFactoryPulseLeadFinite()
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
         const float s = buffer.getSample(0, i);
-        expect(std::isfinite(s), "Follow! output is finite");
+        expect(std::isfinite(s), "Second factory program output is finite");
         peak = std::max(peak, std::abs(s));
     }
-    expect(peak > 0.001f, "Follow! produces audio");
+    expect(peak > 0.001f, "Second factory program produces audio");
 }
 
 void testKeyTrackParameter()

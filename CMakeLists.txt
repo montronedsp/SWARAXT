@@ -108,7 +108,7 @@ set(SWARAXT_UI_SOURCES
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtOscillatorPanel.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtModPanel.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtSeqPanel.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtDualSvfPanel.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtSegmentedControl.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtBoardPanel.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Ui/SwaraXtSkin.cpp"
 )
@@ -119,6 +119,7 @@ juce_add_binary_data(SwaraXTFonts
         resources/Fonts/AdriaticaNext-CondensedBold.ttf
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/braid.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/montronedsp_wordmark.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Promotion/swara_xt_pro_lockup.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/midnight_backdrop.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/midnight_product_lockup.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/visualizer_frame.svg"

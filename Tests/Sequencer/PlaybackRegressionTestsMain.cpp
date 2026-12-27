@@ -43,12 +43,52 @@ void zeroPitch() {
         check(render(p, host, 100) == 0.0f, "legacy pitch zero retains upstream mute semantics");
         p.setRandomNoteRange({-48, 0}); juce::Random rng(63);
         p.sequenceState().randomize(swaraxt::SequenceState::Randomize::notes, rng, p.randomNoteRange());
-        for (auto step : p.sequenceState().snapshot().steps) check((step & 127) == 1, "random range excludes native mute sentinel");
-        check(render(p, host, 100) > 0.00001f, "randomized lower endpoint starts without range edit or reset");
+        const auto generated = p.sequenceState().snapshot();
+        check((generated.steps[0] & 127) == 0, "randomization preserves the manually muted anchor");
+        for (size_t step = 1; step < generated.steps.size(); ++step)
+            check((generated.steps[step] & 127) == 1, "generated notes reserve the native mute sentinel");
+        p.sequenceState().setStep(0, 0x81, 0x70);
+        check(render(p, host, 100) > 0.00001f, "editing the anchor to a playable pitch wakes the sequence");
         for (int restart = 0; restart < 12; ++restart) {
             host.playing = false; render(p, host, 48);
             host.playing = true; host.ppq = 0;
             check(render(p, host, 100) > 0.00001f, "unchanged low-note pattern restarts after transport stop");
+        }
+    }
+}
+void randomizeActivePlayback()
+{
+    using State = swaraxt::SequenceState;
+    for (uint8_t mode = 0; mode < 4; ++mode)
+    {
+        SwaraXtAudioProcessor processor;
+        Host host;
+        configure(processor, host);
+        auto initial = State::defaultSnapshot();
+        initial.pitchMode = mode;
+        initial.freePitchReady = 1;
+        initial.scaleReady = 1;
+        initial.length = 5;
+        initial.rotation = 2;
+        for (size_t i = 0; i < initial.steps.size(); ++i)
+        {
+            initial.steps[i] = swaraxt::SequenceSnapshot::pack(0x80 | 60, 0x70);
+            initial.freePitch[i] = swaraxt::FreeCvPitch::fromMidiNote(60);
+            initial.scaleDegree[i] = 3;
+        }
+        processor.sequenceState().store(initial);
+        check(render(processor, host, 48, 60) > 0.00001f, "Active randomization fixture produces audio");
+        juce::Random random(1927);
+        const auto tuning = processor.scaleRandomView();
+        for (int pass = 0; pass < 16; ++pass)
+        {
+            const auto operation = (pass % 2 == 0 ? State::Randomize::notes : State::Randomize::sequence);
+            processor.sequenceState().randomize(operation, random, {-7, 12}, State::RandomizationType::type1, &tuning);
+            render(processor, host, 8);
+            const auto& applied = processor.engineForTests().appliedSequenceForTests();
+            check((applied.steps[0] & 127) == 60 && applied.freePitch[0] == initial.freePitch[0]
+                      && applied.scaleDegree[0] == 3 && applied.pitchMode == mode,
+                  "Active playback adopts randomization with a stable anchor");
         }
     }
 }
@@ -111,5 +151,5 @@ void oldPrograms() {
     check(p.getProgramName(-1).isEmpty() && p.getProgramName(40).isEmpty(), "bank boundaries safe");
 }
 }
-int main() { juce::ScopedJuceInitialiser_GUI gui; zeroPitch(); transitions(); oldPrograms();
+int main() { juce::ScopedJuceInitialiser_GUI gui; zeroPitch(); randomizeActivePlayback(); transitions(); oldPrograms();
     std::printf("PlaybackRegression: %s (%d failures)\n", failures ? "FAIL" : "PASS", failures); return failures ? 1 : 0; }

@@ -117,39 +117,6 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     void setUserPresetDirectoryForTests(const juce::File& directory);
     void setFilterQuality(swaraxt::FilterQuality quality) noexcept { engine_.setFilterQuality(quality); }
     void selectFilterQuality(swaraxt::FilterQuality quality);
-    swaraxt::ExperimentalSvfSelection experimentalSvfSelection() const noexcept
-    {
-        return engine_.experimentalSvfSelection();
-    }
-    void setFilterSelection(swaraxt::ExperimentalSvfSelection selection) noexcept;
-    void setExperimentalSvfEnabled(bool enabled) noexcept
-    {
-        editFilterSelection([enabled](auto& s) { s.enabled = enabled; });
-    }
-    void setExperimentalSvfControl2(swaraxt::ShruthiSvfSection2Control control) noexcept
-    {
-        editFilterSelection([control](auto& s) { s.control2 = control; });
-    }
-    void setExperimentalSvfCutoff2(int value) noexcept
-    {
-        editFilterSelection([value](auto& s) { s.cutoff2 = static_cast<std::uint8_t>(juce::jlimit(0, 127, value)); });
-    }
-    void setExperimentalSvfResonance2(int value) noexcept
-    {
-        editFilterSelection([value](auto& s) { s.resonance2 = static_cast<std::uint8_t>(juce::jlimit(0, 63, value)); });
-    }
-    void setExperimentalSvfMode1(swaraxt::ShruthiSvf2pMode mode) noexcept
-    {
-        editFilterSelection([mode](auto& s) { s.mode1 = mode; });
-    }
-    void setExperimentalSvfMode2(swaraxt::ShruthiSvf2pMode mode) noexcept
-    {
-        editFilterSelection([mode](auto& s) { s.mode2 = mode; });
-    }
-    void setExperimentalSvfRouting(swaraxt::ShruthiSvfDualRouting routing) noexcept
-    {
-        editFilterSelection([routing](auto& s) { s.routing = routing; });
-    }
     swaraxt::FilterQuality filterQuality() const noexcept { return engine_.filterQuality(); }
 
     static constexpr int kStateVersion = 4;
@@ -170,17 +137,6 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
 #endif
 
  private:
-    template <typename Edit>
-    void editFilterSelection(Edit edit) noexcept
-    {
-        const juce::ScopedLock publication(publicationLock_);
-        if (stateWriterActive_)
-            return;
-        auto requested = experimentalSvfSelection();
-        edit(requested);
-        engine_.requestFilterSelection(requested);
-    }
-
     bool loadFactoryPreset(int index);
     void applyFactoryPreset(int index);
     RestoreResult restoreState(juce::ValueTree tree, bool fromPreset,

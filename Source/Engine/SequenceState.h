@@ -161,33 +161,33 @@ class SequenceState {
         return cents;
     }
 
-    static int16_t randomScaleDegree(juce::Random& random, int16_t root, NoteRange range,
-                                    const ScaleRandomView* view) noexcept
+    using RandomScaleDegrees = std::array<int16_t, 2 * kScaleDegreeLimit + 1>;
+    static int eligibleScaleDegrees(int16_t root, NoteRange range, const ScaleRandomView* view,
+                                    RandomScaleDegrees& eligible) noexcept
     {
-        std::array<int, 1025> offsets {};
         int count = 0;
         const bool tuned = view != nullptr && view->formalPeriod > 0 && view->periodCents > 0.0
             && view->degreeCount > 0;
         if (tuned)
         {
+            const double rootCents = scaleViewCents(*view, root);
             const double lo = static_cast<double>(range.lower) * 100.0;
             const double hi = static_cast<double>(range.upper) * 100.0;
-            for (int offset = -kScaleDegreeLimit; offset <= kScaleDegreeLimit && count < static_cast<int>(offsets.size()); ++offset)
+            for (int degree = -kScaleDegreeLimit; degree <= kScaleDegreeLimit; ++degree)
             {
-                const double cents = scaleViewCents(*view, offset) - scaleViewCents(*view, 0);
+                const double cents = scaleViewCents(*view, degree) - rootCents;
                 if (cents + 1.0e-6 >= lo && cents - 1.0e-6 <= hi)
-                    offsets[static_cast<size_t>(count++)] = offset;
+                    eligible[static_cast<size_t>(count++)] = static_cast<int16_t>(degree);
             }
         }
         else
         {
-            for (int offset = range.lower; offset <= range.upper && count < static_cast<int>(offsets.size()); ++offset)
-                offsets[static_cast<size_t>(count++)] = offset;
+            const int lo = juce::jmax(-kScaleDegreeLimit, root + range.lower);
+            const int hi = juce::jmin(kScaleDegreeLimit, root + range.upper);
+            for (int degree = lo; degree <= hi; ++degree)
+                eligible[static_cast<size_t>(count++)] = static_cast<int16_t>(degree);
         }
-        if (count <= 0)
-            return root;
-        const int chosen = root + offsets[static_cast<size_t>(random.nextInt(count))];
-        return static_cast<int16_t>(juce::jlimit(-kScaleDegreeLimit, kScaleDegreeLimit, chosen));
+        return count;
     }
 
     // Uniform continuous CV in [root+lower, root+upper] semitones at 1/1024.
@@ -234,12 +234,15 @@ class SequenceState {
         {
         const bool linear = pattern.pitchMode == 1 || pattern.pitchMode == 3;
         const bool scaleMode = pattern.pitchMode == 2;
-        // Freeze the root before any step write so mid-pass updates cannot drift.
+        // Physical step 1 is the editable pitch anchor, independent of rotation.
         const int rootMidi = SequenceSnapshot::dataA(pattern.steps[0]) & 0x7f;
         const int32_t rootCv = (linear && pattern.freePitchReady != 0)
             ? pattern.freePitch[0]
             : FreeCvPitch::fromMidiNote(rootMidi);
         const int16_t rootDegree = pattern.scaleDegree[0];
+        RandomScaleDegrees degrees;
+        const int degreeCount = scaleMode && (kind == Randomize::notes || kind == Randomize::sequence)
+            ? eligibleScaleDegrees(rootDegree, range, scaleView, degrees) : 0;
 
         // Legacy Type 1 keeps the original pentatonic offset table and RNG draws.
         constexpr std::array<int, 5> scale { 0, 2, 4, 7, 9 };
@@ -264,15 +267,21 @@ class SequenceState {
             auto b = SequenceSnapshot::dataB(packed);
             if (kind == Randomize::notes || kind == Randomize::sequence)
             {
+                // Consume the anchor draw to keep the seeded step/event order.
+                // The original pitch is retained, including the native mute byte.
                 if (linear)
                 {
                     // Continuous CV only. Packed integer notes stay intact.
-                    pattern.freePitch[index] = randomFreeCvInRange(random, rootCv, range);
+                    const auto pitch = randomFreeCvInRange(random, rootCv, range);
+                    pattern.freePitch[index] = index == 0 ? rootCv : pitch;
                     pattern.freePitchReady = 1;
                 }
                 else if (scaleMode)
                 {
-                    pattern.scaleDegree[index] = randomScaleDegree(random, rootDegree, range, scaleView);
+                    const auto pitch = degreeCount > 0
+                        ? degrees[static_cast<size_t>(random.nextInt(degreeCount))] : rootDegree;
+                    if (index != 0)
+                        pattern.scaleDegree[index] = pitch;
                     pattern.scaleReady = 1;
                 }
                 else
@@ -281,7 +290,8 @@ class SequenceState {
                     // playable random note. Existing/manual pattern bytes stay intact.
                     const int pitch = juce::jlimit(1, 127,
                         rootMidi + offsets[static_cast<size_t>(random.nextInt(count))]);
-                    a = static_cast<uint8_t>((a & 0x80) | pitch);
+                    if (index != 0)
+                        a = static_cast<uint8_t>((a & 0x80) | pitch);
                 }
             }
             if (kind == Randomize::velocity || kind == Randomize::sequence)

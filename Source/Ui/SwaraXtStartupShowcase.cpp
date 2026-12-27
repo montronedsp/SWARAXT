@@ -4,6 +4,8 @@
 #include "Ui/SwaraXtStartupShowcase.h"
 #include "Ui/SwaraXtLookAndFeel.h"
 
+#include <BinaryData.h>
+
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -49,27 +51,27 @@ StartupShowcase::StartupShowcase(SwaraXtLookAndFeel& appearance, std::function<v
     : appearance_(appearance.font(TextRole::actionText).withHeight(13.0f)), dismissed_(std::move(dismissed))
 {
     setLookAndFeel(&appearance_);
-    setComponentID("swara-pro-showcase");
-    setTitle("SWARA PRO");
+    setComponentID("swara-xt-pro-showcase");
+    setTitle("SWARA XT PRO");
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
     setWantsKeyboardFocus(true);
     setAlwaysOnTop(true);
 
-    const auto label = [this](juce::Label& component, const char* text, juce::Font font, juce::Colour colour) {
-        component.setText(juce::String::fromUTF8(text), juce::dontSendNotification);
-        component.setFont(font);
-        component.setJustificationType(juce::Justification::centredLeft);
-        component.setColour(juce::Label::textColourId, colour);
-        component.setInterceptsMouseClicks(false, false);
-        addAndMakeVisible(component);
-    };
-    label(studio_, "MONTRONEDSP", appearance.font(TextRole::sectionHeader).withExtraKerningFactor(0.13f), gold);
-    label(heading_, "SWARA PRO", appearance.font(TextRole::aboutHeading).withHeight(58.0f), paper);
-    label(description_, "Classic IR3109, Dual SVF and Yellow Magic in one instrument.",
-          appearance.font(TextRole::aboutBody).withHeight(15.0f), paper.withAlpha(0.72f));
+    manufacturer_ = juce::Drawable::createFromImageData(BinaryData::montronedsp_wordmark_svg,
+                                                        BinaryData::montronedsp_wordmark_svgSize);
+    product_ = juce::Drawable::createFromImageData(BinaryData::swara_xt_pro_lockup_svg,
+                                                   BinaryData::swara_xt_pro_lockup_svgSize);
+    jassert(manufacturer_ != nullptr && product_ != nullptr);
+    description_.setText("Classic IR3109, Dual SVF and Yellow Magic in one instrument.",
+                         juce::dontSendNotification);
+    description_.setFont(appearance.font(TextRole::aboutBody).withHeight(14.5f));
+    description_.setJustificationType(juce::Justification::centred);
+    description_.setColour(juce::Label::textColourId, paper.withAlpha(0.8f));
+    description_.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(description_);
 
-    discover_.setComponentID("discover-swara-pro");
-    discover_.setTitle("Discover SWARA PRO in your browser");
+    discover_.setComponentID("discover-swara-xt-pro");
+    discover_.setTitle("Discover SWARA XT PRO in your browser");
     discover_.setColour(juce::TextButton::buttonColourId, gold);
     discover_.setColour(juce::TextButton::textColourOffId, ink);
     discover_.setColour(juce::ComboBox::outlineColourId, gold);
@@ -127,15 +129,13 @@ void StartupShowcase::timerCallback()
 
 void StartupShowcase::resized()
 {
-    card_ = getLocalBounds().withSizeKeepingCentre(470, 240);
-    auto content = card_.reduced(32, 25);
-    studio_.setBounds(content.removeFromTop(20));
-    heading_.setBounds(content.removeFromTop(70));
-    description_.setBounds(content.removeFromTop(26));
-    auto actions = content.removeFromBottom(30);
-    discover_.setBounds(actions.removeFromLeft(167));
+    card_ = getLocalBounds().withSizeKeepingCentre(500, 254);
+    auto content = card_.reduced(33, 25);
+    description_.setBounds(content.withY(card_.getY() + 153).withHeight(28));
+    auto actions = content.removeFromBottom(30).withSizeKeepingCentre(388, 30);
+    discover_.setBounds(actions.removeFromLeft(198));
     actions.removeFromLeft(12);
-    continue_.setBounds(actions.removeFromLeft(176));
+    continue_.setBounds(actions);
 }
 
 void StartupShowcase::paint(juce::Graphics& graphics)
@@ -146,10 +146,15 @@ void StartupShowcase::paint(juce::Graphics& graphics)
     graphics.fillRoundedRectangle(bounds, 8.0f);
     graphics.setColour(gold.withAlpha(0.56f));
     graphics.drawRoundedRectangle(bounds.reduced(0.5f), 8.0f, 1.0f);
-    graphics.setColour(gold);
-    graphics.fillRect(bounds.getX() + 32.0f, bounds.getY() + 15.0f, 26.0f, 1.0f);
+    const auto centred = [&bounds](float y, float width, float height) {
+        return juce::Rectangle<float>{ width, height }.withCentre({ bounds.getCentreX(), bounds.getY() + y });
+    };
+    if (manufacturer_)
+        manufacturer_->drawWithin(graphics, centred(43.0f, 112.0f, 28.0f), juce::RectanglePlacement::centred, 1.0f);
+    if (product_)
+        product_->drawWithin(graphics, centred(107.0f, 421.0f, 81.0f), juce::RectanglePlacement::centred, 1.0f);
     graphics.setColour(gold.withAlpha(0.25f));
-    graphics.drawHorizontalLine(card_.getBottom() - 69, bounds.getX() + 32.0f, bounds.getRight() - 32.0f);
+    graphics.drawHorizontalLine(card_.getBottom() - 69, bounds.getX() + 33.0f, bounds.getRight() - 33.0f);
 }
 
 }  // namespace swaraxt::ui

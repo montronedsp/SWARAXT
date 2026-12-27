@@ -23,11 +23,9 @@ models, source mixing, a sub-oscillator and noise. The Classic path combines an
 IR3109-inspired nonlinear four-pole low-pass filter and VCA, with **High**,
 **Normal** and **Eco** quality settings.
 
-Classic IR3109 is the filter for new sounds and all 40 factory patches.
-Projects and user presets saved with Dual SVF retain their filter and settings.
-These patches show **Legacy Dual SVF** in the Filter module, with an explicit
-**Convert to Classic** action. See the [quickstart](docs/QUICKSTART.md#4-filter)
-for more on opening and converting legacy patches.
+Classic IR3109 shapes every factory sound. The bank opens with **Default**,
+followed by **woice** and **noleleva**. Older projects saved with the previous
+filter can still be opened. See [preset compatibility](docs/QUICKSTART.md#4-filter).
 
 **Global** selects the Original or HD engine and the Classic filter quality
 (Eco, Normal or High). New instances start in HD with Eco quality unless a
@@ -57,7 +55,7 @@ LFOs, velocity, note and Mod Wheel.
 
 The sequencer/arpeggiator provides sixteen steps, rests, ties, velocity and
 controller values, host synchronization, sequence randomization and
-**Sequence Lock**. Pitch modes are **LEGACY**, **LINEAR**, **SCALE** and
+**Sequence Lock**. Step 1 anchors the random note range in every pitch mode. Pitch modes are **LEGACY**, **LINEAR**, **SCALE** and
 **QUANTIZED CV**. Optional MIDI output carries LEGACY notes or the nearest
 12-TET notes from QUANTIZED CV; LINEAR and SCALE drive the internal voice.
 
@@ -95,7 +93,7 @@ pitch range apply; imports are validated before the active tuning changes.
 ### Effects, presets and customization
 
 - Sixteen DSP-board effects from distortion and comb filtering to pitch and looper. **Fine** runs at the host rate with seven HD delays. **Legacy** retains the original fixed-point board. New instances select Fine and start with FX Off.
-- **40 original Shruthi factory programs** and user-preset save/load.
+- **40 factory programs**, including 39 original Shruthi sounds, plus user-preset save/load.
 - Five skins, three interface sizes, custom colours, artwork, decorations and
   a customizable manufacturer mark. Midnight Gold is the default skin. Distribution packages include skin examples and decorations
   for direct loading in the synthesizer. The separate **Skin Editor** remains

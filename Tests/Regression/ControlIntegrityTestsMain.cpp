@@ -182,15 +182,22 @@ void factoryImport(){
     }
     int extendedLfos=0;
     for(size_t i=0;i<swaraxt::kShruthiFactoryPresetCount;++i){
-        const auto& record=swaraxt::kShruthiFactoryPresets[i];shruthi::Patch original{};
+        const auto& record=swaraxt::kShruthiFactoryPresets[i];
+        if (juce::String(record.displayName) == "Follow!") continue;
+        int program = 0;
+        while (program < p.getNumPrograms() && p.getProgramName(program) != record.displayName)
+            ++program;
+        check(program < p.getNumPrograms(), "retained factory sound is available under its original name");
+        if (program >= p.getNumPrograms()) continue;
+        shruthi::Patch original{};
         check(swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(),record.bytes.size(),original),"every shipped Shruthi patch decodes");
-        juce::String error;check(p.loadPresetEntry({record.displayName,{},swaraxt::kShruthiFactoryPresetStart+int(i),true},error),"every raw factory entry loads through processor");bridge.applyCacheToEngine(cache);
+        juce::String error;check(p.loadPresetEntry({record.displayName,{},program,true},error),"every raw factory entry loads through processor");bridge.applyCacheToEngine(cache);
         const auto& actual=p.engineForTests().shruthiPart().patch();
         check(actual.mix_sub_osc==original.mix_sub_osc&&actual.mix_noise==original.mix_noise&&actual.mix_balance==original.mix_balance,"every factory mixer roundtrip matches original decoded fields");
         extendedLfos+=original.lfo[0].rate>127||original.lfo[1].rate>127;
         std::printf("factory import %zu %s raw sub=%u noise=%u balance=%u LFO=%u/%u\n",i,record.displayName,unsigned(original.mix_sub_osc),unsigned(original.mix_noise),unsigned(original.mix_balance),unsigned(original.lfo[0].rate),unsigned(original.lfo[1].rate));
-        const auto base=factoryAudio(swaraxt::kShruthiFactoryPresetStart+int(i),false);
-        check(factoryAudio(swaraxt::kShruthiFactoryPresetStart+int(i),true)==base,"factory zero-effective row preserves exact audio");
+        const auto base=factoryAudio(program,false);
+        check(factoryAudio(program,true)==base,"factory zero-effective row preserves exact audio");
     }
     std::printf("factory patches with extended LFO rate: %d\n",extendedLfos);
 }
@@ -259,10 +266,9 @@ void legacyState(bool write){
     }
 }
 void parity(){
-    for(double rate:{44100.,48000.,96000.,192000.})for(int block:{64,127})for(int bank=0;bank<4;++bank)for(int quality=0;quality<3;++quality)for(int fx:{0,6}){
+    for(double rate:{44100.,48000.,96000.,192000.})for(int block:{64,127})for(int quality=0;quality<3;++quality)for(int fx:{0,6}){
         pump();P p;set(p,swaraxt::IDs::mixSub,0);set(p,swaraxt::IDs::mixNoise,0);set(p,swaraxt::IDs::seqMode,0);set(p,swaraxt::IDs::dspFxProgram,float(fx));
         p.setFilterQuality(static_cast<swaraxt::FilterQuality>(quality));
-        p.setExperimentalSvfEnabled(bank!=0);if(bank)p.setExperimentalSvfRouting(static_cast<swaraxt::ShruthiSvfDualRouting>(bank-1));
         p.prepareToPlay(rate,block);std::array<float,8192> output{};juce::MidiBuffer midi;midi.ensureSize(4096);double energy=0;
         for(int offset=0;offset<int(output.size());offset+=block){
             const int n=std::min(block,int(output.size())-offset);juce::AudioBuffer<float> audio(2,n);midi.clear();
@@ -272,7 +278,7 @@ void parity(){
         }
         check(energy>1.e-6,"unaffected comparison contains audible content");
         if(const char* folder=swaraxt::test::environment("SWARA_CONTROL_CAPTURE_DIR")){
-            const auto name="parity-"+juce::String(int(rate))+"-"+juce::String(block)+"-"+juce::String(bank)+"-"+juce::String(quality)+"-"+juce::String(fx)+".f32";
+            const auto name="parity-"+juce::String(int(rate))+"-"+juce::String(block)+"-0-"+juce::String(quality)+"-"+juce::String(fx)+".f32";
             check(juce::File(juce::String(folder)).getChildFile(name).replaceWithData(output.data(),sizeof(output)),"save private independent binary comparison");
         }
     }

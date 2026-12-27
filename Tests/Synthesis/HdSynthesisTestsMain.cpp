@@ -420,8 +420,8 @@ Render run(Renderer mode, int first, int second, int balance, int parameter,
         set(*processor, "mod.row1.destination", shruthi::MOD_DST_VCO_1);
         set(*processor, "mod.row1.amount", 32);
     }
+    juce::ignoreUnused(dual);
     processor->setFilterQuality(quality);
-    processor->setExperimentalSvfEnabled(dual);
     processor->prepareToPlay(rate, capacity);
 
     Render result;
@@ -457,7 +457,6 @@ Render run(Renderer mode, int first, int second, int balance, int parameter,
             if (position < 50000 && position + n >= 50000)
             {
                 set(*processor, ids::osc1Param, 100);
-                processor->setExperimentalSvfEnabled(!dual);
             }
         }
         else
@@ -998,12 +997,11 @@ void testProcessor(const fs::path& directory)
     }), "BITS retains its deliberately quantized output");
 
     for (const auto quality : { Quality::eco, Quality::normal, Quality::high })
-        for (const bool dual : { false, true })
         {
-            auto sample = run(Renderer::hd, 2, 3, 42, 0, quality, dual, 45, 6000, 20, 0, 0, true);
-            check(sample.latency == hd.latency, "latency remains fixed across filter banks and qualities");
+            auto sample = run(Renderer::hd, 2, 3, 42, 0, quality, false, 45, 6000, 20, 0, 0, true);
+            check(sample.latency == hd.latency, "latency remains fixed across all Classic qualities");
             check(std::all_of(sample.audio.begin(), sample.audio.end(), [](float x) { return std::isfinite(x); }),
-                  "HD panic, wake, automation and bank switch remain finite");
+                  "HD panic, wake and automation remain finite");
             auto segmentPeak = [&](int lo, int hi) {
                 return std::any_of(sample.audio.begin() + lo, sample.audio.begin() + hi,
                                    [](float x) { return std::abs(x) > 0.005f; });

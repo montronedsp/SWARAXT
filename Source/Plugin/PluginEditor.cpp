@@ -449,7 +449,7 @@ std::function<void(int)> SwaraXtAudioProcessorEditor::contextMenuCallback()
         if (result == 301) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::high);
         if (result == 302) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::normal);
         if (result == 303) safeThis->processor_.selectFilterQuality(swaraxt::FilterQuality::eco);
-        safeThis->mainPanel_.refreshExperimentalSvf();
+        safeThis->mainPanel_.refreshFilterQuality();
     };
 }
 
@@ -877,7 +877,7 @@ void SwaraXtAudioProcessorEditor::timerCallback()
 {
     updateStartupShowcase();
     refreshRestoreNotification();
-    mainPanel_.refreshExperimentalSvf();
+    mainPanel_.refreshFilterQuality();
     const int index = presetSelector_.getSelectedId() - 1;
     const bool identityMatches = index >= 0 && index < static_cast<int>(presetEntries_.size())
         && presetEntries_[static_cast<size_t>(index)].name == processor_.currentPresetName()

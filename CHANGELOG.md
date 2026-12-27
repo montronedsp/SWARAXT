@@ -4,11 +4,12 @@
 
 - Fine FX brings the sixteen board programs to the host rate with floating-point processing and seven full-rate HD delays. New instances start with Fine selected and FX Off.
 - The FX page retains the Legacy board for its original texture. Projects and user presets saved before renderer selection restore Legacy.
-- The factory bank now contains the 40 original Shruthi patches. Existing projects and saved user presets retain their settings.
+- The 40-program factory bank opens with Default, woice and noleleva. Follow! has been retired from factory browsing.
 - Global brings engine selection and Classic filter quality together.
-- The Filter module now focuses on Classic IR3109. Existing Dual SVF projects and presets retain their sound and offer an explicit conversion to Classic.
+- Classic IR3109 is now the sole public filter. Older Dual SVF projects and presets open in Classic with their other settings intact. Their original Dual SVF sound is retired from the public edition.
 - Refined About text and retained five decorations and the MontroneDSP wordmark.
-- The first interactive editor opening in a host session shows a brief introduction to SWARA PRO.
+- The first interactive editor opening in a host session introduces SWARA XT PRO with its official product artwork.
+- Random Notes and Random Seq retain step 1 as the pitch anchor. Scale randomization measures tuning intervals from that degree.
 
 ## 1.4.2
 

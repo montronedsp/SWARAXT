@@ -296,7 +296,7 @@ class Campaign(Evidence):
     def current_reference(self, build):
         identity = current_reference.context(SOURCE, self.report['source_sha'],
             self.env['SWARAXT_NATIVE_PROFILE'], self.report['run_id'])
-        executables = {name: self.binary(build, name) for name in current_reference.ALL_TESTS}
+        executables = {name: self.binary(build, name) for name in current_reference.CLASSIC_TESTS}
         manifest = current_reference.stage_reference(self.root, SOURCE, identity, executables, build)
         root = self.root / 'native-reference'
         # Re-seal a changed record deliberately: the pinned approved data must

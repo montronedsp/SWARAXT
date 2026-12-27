@@ -16,7 +16,7 @@ class LinuxReferenceAdmissionTests(unittest.TestCase):
         self.build = self.root / 'build'
         self.build.mkdir()
         self.bindings = {}
-        for name in reference.ALL_TESTS:
+        for name in reference.CLASSIC_TESTS:
             executable = self.build / name
             self.bindings[name] = executable
             # Metadata fixture only. Stage checks the ELF signature and x86_64
@@ -41,7 +41,7 @@ class LinuxReferenceAdmissionTests(unittest.TestCase):
             self.stage()
         with self.assertRaisesRegex(RuntimeError, 'Unexpected candidate test command'):
             reference.execute_candidate(path, SOURCE, self.identity, self.build, 'unknown', [])
-        name = reference.ALL_TESTS[0]
+        name = reference.CLASSIC_TESTS[0]
         with self.assertRaisesRegex(RuntimeError, 'Wrong candidate test executable path'):
             reference.execute_candidate(path, SOURCE, self.identity, self.build, name, [self.root / name])
         self.bindings[name].write_bytes(b'changed')
@@ -49,7 +49,7 @@ class LinuxReferenceAdmissionTests(unittest.TestCase):
             reference.admit_reference(path, SOURCE, self.identity, self.build)
 
     def test_rejects_untrusted_bindings_before_creating_a_manifest(self):
-        name = reference.ALL_TESTS[0]
+        name = reference.CLASSIC_TESTS[0]
         executable = self.bindings.pop(name)
         with self.assertRaisesRegex(RuntimeError, 'Missing or additional'):
             self.stage()
@@ -68,7 +68,7 @@ class LinuxReferenceAdmissionTests(unittest.TestCase):
     def test_rejects_resealed_changed_cases(self):
         manifest = self.stage()
         directory = self.root / 'native-reference'
-        wanted = reference.ALL_TESTS[0]
+        wanted = reference.CLASSIC_TESTS[0]
         path = directory / (wanted + '.json')
         record = reference.decode(path.read_bytes())
         case = next(iter(record['records']))

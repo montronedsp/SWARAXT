@@ -519,7 +519,7 @@ class CurrentAdmissionTests(unittest.TestCase):
 
     def test_focused_data_cannot_be_admitted_as_full_ci(self):
         with self.assertRaisesRegex(RuntimeError,'identity'):
-            self.admit(identity=dict(self.identity,scope='full-native-66'))
+            self.admit(identity=dict(self.identity,scope=current.FULL_SCOPE))
 
     def test_data_cannot_be_overwritten_by_acquisition(self):
         with self.assertRaisesRegex(RuntimeError,'new trusted directory'):
@@ -532,11 +532,11 @@ class CurrentAdmissionTests(unittest.TestCase):
 
     def test_full_reference_inventory_retained(self):
         root=self.profile/'full';root.mkdir();executables={}
-        for name in current.ALL_TESTS:
+        for name in current.CLASSIC_TESTS:
             binary=self.build/name
             if not binary.exists():shutil.copy2('/usr/bin/true',binary)
             executables[name]=binary
-        identity=dict(self.identity,scope='full-native-66')
+        identity=dict(self.identity,scope=current.FULL_SCOPE)
         manifest=current.stage_reference(root,self.source,identity,executables,self.build)
         current.admit_reference(root/'native-reference',self.source,identity,self.build,manifest)
         self.assertEqual(sum(value['case_count']for value in manifest['tests'].values()),66)
@@ -555,9 +555,9 @@ class CurrentAdmissionTests(unittest.TestCase):
     def test_final_linux_admission_checks_same_schema(self):
         from desktop import admit_linux_reference
         root=self.profile/'full-admission';root.mkdir();build=root/'build';build.mkdir();executables={}
-        for name in current.ALL_TESTS:
+        for name in current.CLASSIC_TESTS:
             binary=build/name;shutil.copy2('/usr/bin/true',binary);executables[name]=binary
-        identity=dict(self.identity,scope='full-native-66')
+        identity=dict(self.identity,scope=current.FULL_SCOPE)
         manifest=current.stage_reference(root,self.source,identity,executables,build)
         manifest_sha=sha(root/'native-reference/manifest.json')
         admit_linux_reference(root,manifest,manifest_sha,identity['candidate_sha'],identity['profile'],identity['run_id'])
@@ -626,7 +626,7 @@ class PackageAuthenticationTests(unittest.TestCase):
         workflow=(source/'.github/workflows/linux-qualification.yml').read_text()
         prefix='${{ runner.temp }}/swara-native/'
         self.assertIn(prefix+'native-reference/manifest.sha256',workflow)
-        for name in current.ALL_TESTS:
+        for name in current.CLASSIC_TESTS:
             self.assertIn(prefix+'build/Tests/**/'+name,workflow)
 
     def test_platform_reference_authorities_remain_explicit(self):

@@ -11,7 +11,7 @@
 
 #include "Ui/SwaraXtUiPalette.h"
 #include "Ui/SwaraXtModulationNames.h"
-#include "Ui/SwaraXtDualSvfPanel.h"
+#include "Ui/SwaraXtSegmentedControl.h"
 #include "Ui/SwaraXtPanelWidgets.h"
 #include "Ui/SwaraXtOscillatorPanel.h"
 #include "Ui/SwaraXtModPanel.h"
@@ -34,19 +34,13 @@ class MainPanel : public juce::Component {
     void reflow();
     void setLocalViews(bool modulation, bool sequencer);
     void setBoardEditorView(bool visible);
-    void refreshExperimentalSvf();
-#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
-    void setDualSvfView(bool visible);
-    DualSvfPanel& dualSvfPanelForTests() noexcept { return *dualSvfView_; }
-    SvfSegments& filterModelForTests() noexcept { return filterModel_; }
-    juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
-#endif
+    void refreshFilterQuality();
     SeqPanel& sequencerForTests() noexcept { return *sequencerView_; }
-    SvfSegments& synthesisForTests() noexcept { return synthesis_; }
+    SegmentedControl& synthesisForTests() noexcept { return synthesis_; }
     juce::TextButton& synthesisButtonForTests() noexcept { return synthesis_.option(1); }
-    SvfSegments& voiceForTests() noexcept { return voice_; }
-    SvfSegments& inputTuningForTests() noexcept { return inputTuning_; }
-    SvfSegments& filterQualityForTests() noexcept { return filterQuality_; }
+    SegmentedControl& voiceForTests() noexcept { return voice_; }
+    SegmentedControl& inputTuningForTests() noexcept { return inputTuning_; }
+    SegmentedControl& filterQualityForTests() noexcept { return filterQuality_; }
     juce::Label& filterQualityLabelForTests() noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
@@ -193,22 +187,13 @@ class MainPanel : public juce::Component {
     LfoTrace lfo2Trace_;
     juce::TextButton seqViewButton_ { "SEQ/ARP" };
     juce::TextButton boardViewButton_ { "FX" };
-    SvfSegments voice_ { "Voice", { "RETRIG", "LEGATO" }, SvfSegments::Style::compact };
-    SvfSegments inputTuning_ { "Input tuning", { "OFF", "TUNED", "QUANT" }, SvfSegments::Style::compact };
+    SegmentedControl voice_ { "Voice", { "RETRIG", "LEGATO" } };
+    SegmentedControl inputTuning_ { "Input tuning", { "OFF", "TUNED", "QUANT" } };
     juce::Label synthesisLabel_;
-    SvfSegments synthesis_ { "Synthesis engine", { "ORIG", "HD" }, SvfSegments::Style::compact };
+    SegmentedControl synthesis_ { "Synthesis engine", { "ORIG", "HD" } };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     juce::Label filterQualityLabel_;
-    SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" }, SvfSegments::Style::compact };
-#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
-    SvfSegments filterModel_ { "Filter model", { "CLASSIC IR3109", "DUAL SVF" }, SvfSegments::Style::compact };
-    juce::TextButton dualSvfViewButton_ { "SVF SETUP" };
-    std::unique_ptr<DualSvfPanel> dualSvfView_;
-    std::uint32_t displayedSvfSelection_ = ~std::uint32_t { 0 };
-#else
-    juce::Label classicFilterLabel_, legacyFilterLabel_;
-    juce::TextButton convertLegacyFilter_ { "CONVERT TO CLASSIC" };
-#endif
+    SegmentedControl filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" } };
     SwaraXtAudioProcessor* processor_ = nullptr;
     std::unique_ptr<ModPanel> modulationView_;
     std::unique_ptr<SeqPanel> sequencerView_;
