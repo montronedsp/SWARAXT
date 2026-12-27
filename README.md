@@ -4,30 +4,30 @@
 
 <p align="center">
   <a href="https://github.com/montronedsp/SWARAXT/releases">
-    <img src="docs/images/swara/midnight-gold.webp" alt="SWARA XT interface in Midnight Gold with PCB Trace decoration" width="960">
+    <img src="docs/images/swara/midnight-gold.webp" alt="SWARA XT with the Classic IR3109 filter in Midnight Gold" width="960">
   </a>
 </p>
 
 **SWARA XT** is an open-source synthesizer by MontroneDSP, built around a
-Shruthi-derived monophonic voice. Two digital oscillators, nonlinear filtering
-and a twelve-slot modulation matrix give it a distinctive range of basses,
+Shruthi-derived monophonic voice. Two digital oscillators, a nonlinear Classic
+IR3109 filter and a twelve-slot modulation matrix shape basses,
 leads and evolving textures. Its sixteen-step sequencer and microtuning system
 bring rhythm and pitch structure into the instrument itself.
 
 ## Features
 
-### Synthesis and filters
+### Synthesis and Classic IR3109
 
 The HD voice renderer runs at the native Shruthi rate, with multiple oscillator
 models, source mixing, a sub-oscillator and noise. The Classic path combines an
 IR3109-inspired nonlinear four-pole low-pass filter and VCA, with **High**,
 **Normal** and **Eco** quality settings.
 
-**Dual SVF** offers Section 1, Serial and Parallel routing, LP/BP/HP responses,
-and Follow, Independent and Relative control for Filter 2. Presets and projects
-save the filter model and both sections, including Dual settings held while
-Classic is selected. Factory patches and older states open in Classic. Filter
-model changes use a brief fade through silence.
+Classic IR3109 is the filter for new sounds and all 40 factory patches.
+Projects and user presets saved with Dual SVF retain their filter and settings.
+These patches show **Legacy Dual SVF** in the Filter module, with an explicit
+**Convert to Classic** action. See the [quickstart](docs/QUICKSTART.md#4-filter)
+for more on opening and converting legacy patches.
 
 **Global** selects the Original or HD engine and the Classic filter quality
 (Eco, Normal or High). New instances start in HD with Eco quality unless a
@@ -44,10 +44,6 @@ sets the level feeding the filter.
   <td align="center" valign="middle">
     <a href="docs/images/swara/classic-filter.webp"><img src="docs/images/swara/classic-filter.webp" alt="SWARA XT Classic filter: cutoff, resonance, envelope, key tracking and LFO controls" width="400"></a>
     <br><sub>Classic IR3109 filter</sub>
-  </td>
-  <td align="center" valign="middle">
-    <a href="docs/images/swara/dual-svf.webp"><img src="docs/images/swara/dual-svf.webp" alt="SWARA XT Dual SVF panel with routing and separate Filter 2 controls" width="235"></a>
-    <br><sub>Dual SVF</sub>
   </td>
   </tr>
 </table>

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Ui/SwaraXtDualSvfPanel.h"
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 #include "Ui/SwaraXtPanels.h"
 #include "Plugin/PluginProcessor.h"
+#endif
 #include "Ui/SwaraXtTypography.h"
 #include "Ui/SwaraXtUiPalette.h"
 #include <array>
@@ -56,12 +58,14 @@ class SegmentButton final : public juce::TextButton {
     const bool compact_;
 };
 
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 constexpr std::array<ShruthiSvf2pMode, 3> modes {
     ShruthiSvf2pMode::lowPass, ShruthiSvf2pMode::bandPass, ShruthiSvf2pMode::highPass
 };
 constexpr std::array<ShruthiSvfDualRouting, 3> routes {
     ShruthiSvfDualRouting::section1, ShruthiSvfDualRouting::serial, ShruthiSvfDualRouting::parallel
 };
+#endif
 }
 
 SvfSegments::SvfSegments(const juce::String& name, const juce::StringArray& choices, Style style)
@@ -153,6 +157,7 @@ int SvfSegments::selectedIndex() const noexcept
     return -1;
 }
 
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 DualSvfPanel::DualSvfPanel(SwaraXtAudioProcessor& processor) : processor_(processor)
 {
     setName("Dual SVF controls");
@@ -316,5 +321,7 @@ bool DualSvfPanel::keyPressed(const juce::KeyPress& key)
     }
     return false;
 }
+
+#endif
 
 }  // namespace swaraxt::ui

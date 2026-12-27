@@ -227,16 +227,19 @@ state. User-preset writes use same-directory temporary files with checked
 publication; metadata completion is generation-checked. Serialization and
 filesystem operations belong off the audio thread.
 
-The editor displays the processor's requested filter state, including during
-a bank transition. Refresh uses non-notifying control updates. Opening an editor
-has no role in admitting or restoring a filter configuration.
+The editor labels the accepted patch selection. Bank adoption remains at the
+audio engine's existing switch point. Opening an editor leaves filter
+restoration to the processor.
 
 ## Interface
 
 `PluginEditor` and `Source/Ui` compose oscillator, LFO, Mixer/filter, envelope,
-Global/FX and Seq/Arp areas with local views. The FILTER footer selects Classic
-IR3109 or Dual SVF and opens SVF Setup for routing, section modes and Filter 2
-controls. Global groups Voice, Input Tune, Engine and Classic quality
+Global/FX and Seq/Arp areas with local views. The FILTER module exposes the
+Classic IR3109 controls. A patch with a legacy Dual SVF selection shows a
+read-only indicator and a Convert to Classic action. Conversion edits only the
+model field of the accepted request through the processor's existing publication
+lock. Dual SVF routing, modes and Filter 2 values remain part of the serialized
+filter record. Global groups Voice, Input Tune, Engine and Classic quality
 alongside Master and Glide.
 The quality control and its right-click entry share the same processor
 setting, including while Dual is active. Mixer holds the post-mixer gain

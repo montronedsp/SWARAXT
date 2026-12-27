@@ -436,11 +436,20 @@ add_test(NAME SwaraXTPitchResourceExtentTests COMMAND "${CMAKE_COMMAND}"
     "-DROM_SOURCE=${SWARAXT_SHRUTHI_RESOURCE_SOURCE}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/avrlib_hd/PitchResourceExtentTests.cmake")
 swaraxt_add_plugin_console_test(SwaraXTGuiIndexLayoutTests GuiSync/GuiIndexLayoutTestsMain.cpp)
+target_compile_definitions(SwaraXTGuiIndexLayoutTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+if(MSVC)
+    add_test(NAME SwaraXTStartupShowcaseTests COMMAND SwaraXTGuiIndexLayoutTests --startup)
+    add_test(NAME SwaraXTStartupShowcaseTeardownTests COMMAND SwaraXTGuiIndexLayoutTests --startup --close-early)
+endif()
 swaraxt_add_plugin_console_test(SwaraXTDualSvfGuiTests GuiSync/DualSvfGuiTestsMain.cpp)
-target_compile_definitions(SwaraXTDualSvfGuiTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+# The two historical Dual GUI suites use the retired controls as a fixture.
+# Public editor tests and shipping targets use the Classic-first interface.
+target_compile_definitions(SwaraXTDualSvfGuiTests PRIVATE
+    JUCE_MODAL_LOOPS_PERMITTED=1 SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE=1)
 swaraxt_enable_warnings_as_errors(SwaraXTDualSvfGuiTests)
 swaraxt_add_plugin_console_test(SwaraXTDualSvfSection2Tests Filter/DualSvfSection2TestsMain.cpp)
-target_compile_definitions(SwaraXTDualSvfSection2Tests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+target_compile_definitions(SwaraXTDualSvfSection2Tests PRIVATE
+    JUCE_MODAL_LOOPS_PERMITTED=1 SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE=1)
 swaraxt_enable_warnings_as_errors(SwaraXTDualSvfSection2Tests)
 
 # Separate native-only test: the original GUI-capable executable is retained.

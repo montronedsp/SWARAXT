@@ -6,7 +6,9 @@
 - The FX page retains the Legacy board for its original texture. Projects and user presets saved before renderer selection restore Legacy.
 - The factory bank now contains the 40 original Shruthi patches. Existing projects and saved user presets retain their settings.
 - Global brings engine selection and Classic filter quality together.
+- The Filter module now focuses on Classic IR3109. Existing Dual SVF projects and presets retain their sound and offer an explicit conversion to Classic.
 - Refined About text and retained five decorations and the MontroneDSP wordmark.
+- The first interactive editor opening in a host session shows a brief introduction to SWARA PRO.
 
 ## 1.4.2
 

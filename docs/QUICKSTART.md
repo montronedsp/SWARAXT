@@ -74,7 +74,8 @@ to **OFF**, **TUNED** or **QUANT** (quantized). The lower row selects
 
 ## 4. Filter
 
-The filter is a resonant four-pole low-pass.
+Classic IR3109 is a resonant four-pole low-pass. Set its quality to **Eco**,
+**Normal** or **High** in **Global**.
 
 - **CUTOFF** — brightness
 - **RES** — resonance; high settings can self-oscillate
@@ -89,6 +90,12 @@ Those two depth knobs are dedicated:
 
 The **MOD MATRIX** is separate. You can still route other sources to
 **Filter Cutoff** or **Filter Res** without replacing those two knobs.
+
+A project or user preset saved with Dual SVF opens with its original filter
+configuration and shows **Legacy Dual SVF** in the Filter module. Saving it again
+retains that configuration. Choose **Convert to Classic** to use IR3109 for the
+current patch. To recover the Dual sound after conversion, reopen the original
+project or preset. Factory presets always open in Classic IR3109.
 
 ## 5. Envelopes, LFOs and modulation matrix
 

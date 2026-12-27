@@ -6,9 +6,11 @@
 #include <JuceHeader.h>
 #include <memory>
 #include <vector>
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 #include "Engine/Filter/ShruthiSvf2p.h"
 
 class SwaraXtAudioProcessor;
+#endif
 
 namespace swaraxt::ui {
 class SwaraXtKnob;
@@ -32,6 +34,7 @@ class SvfSegments final : public juce::Component {
     std::vector<std::unique_ptr<juce::TextButton>> buttons_;
 };
 
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
 class DualSvfPanel final : public juce::Component {
  public:
     explicit DualSvfPanel(SwaraXtAudioProcessor& processor);
@@ -66,5 +69,6 @@ class DualSvfPanel final : public juce::Component {
     SvfSegments control2_ { "Filter 2 control", { "FOLLOW", "INDEPENDENT", "RELATIVE" }, SvfSegments::Style::joined };
     std::unique_ptr<SwaraXtKnob> cutoff2_, resonance2_;
 };
+#endif
 
 }  // namespace swaraxt::ui

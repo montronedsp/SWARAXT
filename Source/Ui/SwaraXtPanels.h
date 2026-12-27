@@ -35,10 +35,13 @@ class MainPanel : public juce::Component {
     void setLocalViews(bool modulation, bool sequencer);
     void setBoardEditorView(bool visible);
     void refreshExperimentalSvf();
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
     void setDualSvfView(bool visible);
     DualSvfPanel& dualSvfPanelForTests() noexcept { return *dualSvfView_; }
-    SeqPanel& sequencerForTests() noexcept { return *sequencerView_; }
     SvfSegments& filterModelForTests() noexcept { return filterModel_; }
+    juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
+#endif
+    SeqPanel& sequencerForTests() noexcept { return *sequencerView_; }
     SvfSegments& synthesisForTests() noexcept { return synthesis_; }
     juce::TextButton& synthesisButtonForTests() noexcept { return synthesis_.option(1); }
     SvfSegments& voiceForTests() noexcept { return voice_; }
@@ -47,7 +50,6 @@ class MainPanel : public juce::Component {
     juce::Label& filterQualityLabelForTests() noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
-    juce::TextButton& dualSvfViewButtonForTests() noexcept { return dualSvfViewButton_; }
     bool showingSequencer() const noexcept { return showingSequencer_; }
     int mixerTop() const noexcept { return mixModule_.getY(); }
     std::function<void()> workspaceChanged;
@@ -191,7 +193,6 @@ class MainPanel : public juce::Component {
     LfoTrace lfo2Trace_;
     juce::TextButton seqViewButton_ { "SEQ/ARP" };
     juce::TextButton boardViewButton_ { "FX" };
-    SvfSegments filterModel_ { "Filter model", { "CLASSIC IR3109", "DUAL SVF" }, SvfSegments::Style::compact };
     SvfSegments voice_ { "Voice", { "RETRIG", "LEGATO" }, SvfSegments::Style::compact };
     SvfSegments inputTuning_ { "Input tuning", { "OFF", "TUNED", "QUANT" }, SvfSegments::Style::compact };
     juce::Label synthesisLabel_;
@@ -199,11 +200,16 @@ class MainPanel : public juce::Component {
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     juce::Label filterQualityLabel_;
     SvfSegments filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" }, SvfSegments::Style::compact };
+#if defined(SWARAXT_ENABLE_LEGACY_DUAL_GUI_FIXTURE)
+    SvfSegments filterModel_ { "Filter model", { "CLASSIC IR3109", "DUAL SVF" }, SvfSegments::Style::compact };
     juce::TextButton dualSvfViewButton_ { "SVF SETUP" };
     std::unique_ptr<DualSvfPanel> dualSvfView_;
-    SwaraXtAudioProcessor* processor_ = nullptr;
-    // Rendering invalidation only; requests always come from the processor.
     std::uint32_t displayedSvfSelection_ = ~std::uint32_t { 0 };
+#else
+    juce::Label classicFilterLabel_, legacyFilterLabel_;
+    juce::TextButton convertLegacyFilter_ { "CONVERT TO CLASSIC" };
+#endif
+    SwaraXtAudioProcessor* processor_ = nullptr;
     std::unique_ptr<ModPanel> modulationView_;
     std::unique_ptr<SeqPanel> sequencerView_;
     std::unique_ptr<BoardPanel> boardView_;
