@@ -267,8 +267,10 @@ void frozenCallback()
         && p.engineForTests().filter().quality() == swaraxt::FilterQuality::normal, "busy callbacks retain old patch, sequence, tuning AND quality");
     pause.release.signal(); writer.join(); p.setStatePublicationHook(nullptr, nullptr); render(p);
     expect(p.engineForTests().shruthiPart().patch().osc[0].parameter == 93
-        && p.engineForTests().appliedFilterSelectionForTests().enabled
-        && p.filterQuality() == swaraxt::FilterQuality::eco, "later admission converges without a queue");
+        && p.engineForTests().appliedSequenceForTests().length == 7
+        && juce::String(p.engineForTests().stableTuningForTests().name) == src.activeTuningName()
+        && p.engineForTests().filter().quality() == swaraxt::FilterQuality::eco,
+        "first admitted callback adopts the restored patch, sequence, tuning and Classic quality");
 }
 void createOnlyCollision()
 {
