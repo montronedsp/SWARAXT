@@ -148,7 +148,10 @@ void oldPrograms() {
               && fresh.getApvts().getRawParameterValue(swaraxt::IDs::osc1Param)->load() == 107.0f,
               "retired factory session retains edits and label without selecting a new sound");
     }
-    check(p.getProgramName(-1).isEmpty() && p.getProgramName(40).isEmpty(), "bank boundaries safe");
+    const auto programCount = p.getNumPrograms();
+    check(p.getProgramName(-1).isEmpty(), "negative factory program index has no name");
+    check(p.getProgramName(programCount - 1).isNotEmpty(), "last factory program has a name");
+    check(p.getProgramName(programCount).isEmpty(), "one past the last factory program has no name");
 }
 }
 int main() { juce::ScopedJuceInitialiser_GUI gui; zeroPitch(); randomizeActivePlayback(); transitions(); oldPrograms();
