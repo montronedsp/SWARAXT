@@ -4,7 +4,7 @@
 
 - Fine FX brings the sixteen board programs to the host rate with floating-point processing and seven full-rate HD delays. New instances start with Fine selected and FX Off.
 - The FX page retains the Legacy board for its original texture. Projects and user presets saved before renderer selection restore Legacy.
-- The 40-program factory bank opens with Default, woice and noleleva. Follow! has been retired from factory browsing.
+- The 45-program factory bank opens with Default, woice and noleleva. Five Seq-160 presets follow Flo bass. Follow! has been retired from factory browsing.
 - Global brings engine selection and Classic filter quality together.
 - Classic IR3109 is now the sole public filter. Older Dual SVF projects and presets open in Classic with their other settings intact. Their original Dual SVF sound is retired from the public edition.
 - Refined About text and retained five decorations and the MontroneDSP wordmark.

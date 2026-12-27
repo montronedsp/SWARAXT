@@ -117,6 +117,11 @@ juce_add_binary_data(SwaraXTFonts
     SOURCES
         resources/Fonts/AdriaticaNext-Medium.ttf
         resources/Fonts/AdriaticaNext-CondensedBold.ttf
+        resources/Presets/drum_and_buses_seq_160.xml
+        resources/Presets/acidic_techno_seq_160.xml
+        resources/Presets/territorial_pissings_seq_160.xml
+        resources/Presets/natural_born_ravers_seq_160.xml
+        resources/Presets/wobbler_seq_160.xml
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/MidnightGold/braid.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Shared/montronedsp_wordmark.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/Skin/Promotion/swara_xt_pro_lockup.svg"

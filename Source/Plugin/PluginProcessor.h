@@ -45,10 +45,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     double getTailLengthSeconds() const override;
 
-    int getNumPrograms() override
-    {
-        return static_cast<int>(swaraxt::kShruthiFactoryPresetCount);
-    }
+    int getNumPrograms() override;
     int getCurrentProgram() override;
     void setCurrentProgram(int index) override;
     const juce::String getProgramName(int index) override;
@@ -138,7 +135,7 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
 
  private:
     bool loadFactoryPreset(int index);
-    void applyFactoryPreset(int index);
+    bool applyFactoryPreset(int index);
     RestoreResult restoreState(juce::ValueTree tree, bool fromPreset,
                                const juce::String& presetName = {}, juce::String* error = nullptr);
     void publishRestoreNotification(uint64_t revision, RestoreResult result) noexcept;
