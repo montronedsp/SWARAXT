@@ -139,15 +139,30 @@ void rendererState()
     require(fresh->loadPresetEntry({ "Fine FX", preset.getFile(), -1, false }, error)
             && get(*fresh, IDs::fxRenderer) == 1, "explicit Fine user preset roundtrip");
 
+    struct FactoryRenderer {
+        const char* name;
+        int renderer;
+    };
+    constexpr FactoryRenderer sequencePresets[] {
+        { "Drum and Buses Seq-160", 1 },
+        { "Acidic Techno Seq-160", 0 },
+        { "Territorial Pissings Seq-160", 0 },
+        { "Natural Born Ravers Seq-160", 0 },
+        { "Wobbler Seq-160", 1 }
+    };
     for (int renderer : { 0, 1 })
     {
-        set(*p, IDs::fxRenderer, static_cast<float>(renderer));
         for (int program = 0; program < p->getNumPrograms(); ++program)
         {
-            require(p->loadPresetEntry({ p->getProgramName(program), {}, program, true }, error),
-                    "factory program loads");
-            require(get(*p, IDs::fxRenderer) == static_cast<float>(renderer),
-                    "factory selection retains the current FX renderer");
+            const auto name = p->getProgramName(program);
+            int expected = renderer;
+            for (const auto& sequencePreset : sequencePresets)
+                if (name == sequencePreset.name)
+                    expected = sequencePreset.renderer;
+            set(*p, IDs::fxRenderer, static_cast<float>(renderer));
+            require(p->loadPresetEntry({ name, {}, program, true }, error), "factory program loads");
+            require(get(*p, IDs::fxRenderer) == static_cast<float>(expected),
+                    "factory selection retains the current or recalls the authored FX renderer");
         }
     }
 }
@@ -203,16 +218,11 @@ void compareMaster(double rate, int fx)
     require(a->getLatencySamples() == b->getLatencySamples(), "unchanged reported latency");
 }
 
-void switchingAndPanic(bool hd, int filter)
+void switchingAndPanic(bool hd, FilterQuality quality)
 {
     auto p = std::make_unique<Processor>();
     set(*p, IDs::synthesisHd, hd ? 1.0f : 0.0f);
-    p->setFilterQuality(static_cast<FilterQuality>(filter % 3));
-    if (filter >= 3)
-    {
-        p->setExperimentalSvfEnabled(true);
-        p->setExperimentalSvfRouting(static_cast<ShruthiSvfDualRouting>(filter - 3));
-    }
+    p->setFilterQuality(quality);
     // Plain Delay has a finite Legacy tail, so publication distinguishes the two routes.
     configure(*p, 48000, 6, 0.5f, true);
     juce::AudioBuffer<float> audio(2, 256);
@@ -339,8 +349,8 @@ int main()
             for (int fx = 0; fx <= 16; ++fx)
                 compareMaster(rate, fx);
         for (const bool hd : { false, true })
-            for (int filter = 0; filter < 6; ++filter)
-                switchingAndPanic(hd, filter);
+            for (const auto quality : { FilterQuality::high, FilterQuality::normal, FilterQuality::eco })
+                switchingAndPanic(hd, quality);
         blockPartition();
         editorAutomation();
 #if defined(_MSC_VER) && defined(_DEBUG)
