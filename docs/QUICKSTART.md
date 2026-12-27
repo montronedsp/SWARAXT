@@ -242,7 +242,9 @@ your hands).
 
 The selector lists factory programs, then any user presets you have saved.
 
-The factory bank contains 40 sounds. **Default** opens first, followed by **woice** and **noleleva**.
+The factory bank contains 45 sounds. **Default** opens first, followed by
+**woice**, **noleleva** and **Flo bass**. The five **Seq-160** presets follow
+**Flo bass**. They use host sync for their sequencer patterns.
 
 **SAVE** writes a **user preset**: the complete instrument, including the
 current sequence. You will be asked for a name. User files live beside the

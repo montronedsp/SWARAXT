@@ -339,10 +339,10 @@ void explicitProgramContext(const juce::MemoryBlock& a, bool locked)
     swaraxt::SequenceState defaults;
     expect(p.sequenceState().toValueTree().isEquivalentTo(locked ? sequence : defaults.toValueTree()),
            "factory selection preserves locked sequence or resets the complete unlocked sequence");
-    p.setCurrentProgram(39);
+    p.setCurrentProgram(p.getNumPrograms() - 1);
     std::printf("Released guard program=%d cutoff=%.9g\n", p.getCurrentProgram(),
                 static_cast<double>(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load()));
-    expect(p.getCurrentProgram() == 39 && p.currentPresetName() == "lazrBird"
+    expect(p.getCurrentProgram() == p.getNumPrograms() - 1 && p.currentPresetName() == "lazrBird"
                && std::abs(p.getApvts().getRawParameterValue(swaraxt::IDs::filterCutoff)->load() - 20000.0f) < 0.1f,
            "host program selection operates normally after explicit replacement clears the session guard");
     const auto after = save(p);
@@ -353,14 +353,14 @@ void explicitProgramContext(const juce::MemoryBlock& a, bool locked)
 void legacyFactoryIdentity()
 {
     Processor source;
-    source.setCurrentProgram(39);
+    source.setCurrentProgram(source.getNumPrograms() - 1);
     set(source, swaraxt::IDs::filterCutoff, 5000.0f);
     const auto edited = save(source);
     auto old = tree(edited);
     old.setProperty("currentProgram", 50, nullptr); // Last imported program before reindexing.
     Processor restored;
     restore(restored, binary(old));
-    expect(restored.getCurrentProgram() == 39 && !restored.currentPresetIsUser()
+    expect(restored.getCurrentProgram() == restored.getNumPrograms() - 1 && !restored.currentPresetIsUser()
            && restored.currentPresetName() == "lazrBird"
            && tree(save(restored)).isEquivalentTo(tree(edited)),
            "legacy factory name maps to the new index without loading over edits");

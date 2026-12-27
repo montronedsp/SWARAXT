@@ -547,17 +547,27 @@ void testKnobTrimGridAndRange()
     expect(monotonic, "knob trim rises monotonically across a semitone cell");
 
     int nonZeroImported = 0;
-    for (int index = 0; index < static_cast<int>(swaraxt::kShruthiFactoryPresetCount); ++index)
+    int checked = 0;
+    for (const auto& record : swaraxt::kShruthiFactoryPresets)
     {
+        if (juce::String(record.displayName) == "Follow!")
+            continue;
         SwaraXtAudioProcessor factory;
+        int program = 0;
+        while (program < factory.getNumPrograms() && factory.getProgramName(program) != record.displayName)
+            ++program;
+        expect(program < factory.getNumPrograms(), "retained Shruthi program available by name");
+        if (program >= factory.getNumPrograms())
+            continue;
         factory.prepareToPlay(48000.0, 64);
-        factory.setCurrentProgram(swaraxt::kShruthiFactoryPresetStart + index);
+        factory.setCurrentProgram(program);
         applyOneBlock(factory);
+        ++checked;
         if (factory.engineForTests().knobCutoffTrimBytesForTests() != 0.0f)
             ++nonZeroImported;
     }
-    std::printf("imported Shruthi factory patches with non-zero knob trim: %d / %d\n", nonZeroImported,
-                static_cast<int>(swaraxt::kShruthiFactoryPresetCount));
+    expect(checked == 39, "all retained Shruthi programs tested");
+    std::printf("imported Shruthi factory patches with non-zero knob trim: %d / %d\n", nonZeroImported, checked);
     expect(nonZeroImported == 0, "imported Shruthi factory patches render with zero knob trim");
 }
 

@@ -192,12 +192,63 @@ void verifyMainOperatorIsIndependentFromModOperators()
            "factory import keeps main mixer operator independent from modulation Op 1");
 }
 
+void verifyFactorySequences()
+{
+    const struct Fixture {
+        const char* name;
+        int fx;
+        int fxRenderer;
+        int32_t secondPitch;
+    } fixtures[] {
+        { "Drum and Buses Seq-160", 1, 1, 23361 },
+        { "Acidic Techno Seq-160", 13, 0, 39078 },
+        { "Territorial Pissings Seq-160", 13, 0, 50534 },
+        { "Natural Born Ravers Seq-160", 13, 0, 50534 },
+        { "Wobbler Seq-160", 1, 1, 44456 },
+    };
+
+    SwaraXtAudioProcessor proc;
+    juce::String error;
+    for (int i = 0; i < 5; ++i)
+    {
+        const int program = 4 + i;
+        const auto& fixture = fixtures[i];
+        expect(proc.getProgramName(program) == fixture.name, "Seq-160 order follows Flo bass");
+        proc.setCurrentProgram(program);
+        expect(proc.currentPresetName() == fixture.name && !proc.currentPresetIsUser(),
+               "host program selection loads the Seq-160 factory entry");
+        const auto seq = proc.sequenceState().snapshot();
+        expect(seq.length == 16 && seq.pitchMode == 1 && seq.freePitch[1] == fixture.secondPitch,
+               "Seq-160 restores its authored sixteen-step linear CV sequence");
+        expect(getInt(proc, swaraxt::IDs::seqMode) == 2 && getInt(proc, swaraxt::IDs::seqClockMode) == 1
+                   && getInt(proc, swaraxt::IDs::dspFxProgram) == fixture.fx
+                   && getInt(proc, swaraxt::IDs::fxRenderer) == fixture.fxRenderer,
+               "Seq-160 restores host sync and the correct effect and renderer");
+
+        juce::MemoryBlock saved;
+        proc.getStateInformation(saved);
+        SwaraXtAudioProcessor reopened;
+        reopened.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        expect(reopened.currentPresetName() == fixture.name && !reopened.currentPresetIsUser()
+                   && reopened.sequenceState().toValueTree().isEquivalentTo(proc.sequenceState().toValueTree())
+                   && getInt(reopened, swaraxt::IDs::fxRenderer) == fixture.fxRenderer,
+               "Seq-160 keeps its factory identity, sequence and FX on project reopen");
+    }
+    const auto sequence = proc.sequenceState().toValueTree();
+    proc.setSequenceLocked(true);
+    expect(proc.loadPresetEntry({fixtures[1].name, {}, 5, true}, error), "load Seq-160 from the preset browser");
+    expect(proc.sequenceLocked() && proc.sequenceState().toValueTree().isEquivalentTo(sequence)
+               && getInt(proc, swaraxt::IDs::dspFxProgram) == 13,
+           "loading a factory sequence preserves the active locked sequence and recalls its sound");
+}
+
 void verifyProgramLayout()
 {
     SwaraXtAudioProcessor proc;
-    expect(proc.getNumPrograms() == 40, "forty factory programs are exposed to hosts");
+    expect(proc.getNumPrograms() == 45, "forty-five factory programs are exposed to hosts");
     expect(proc.getProgramName(0) == "Default" && proc.getProgramName(1) == "woice"
-               && proc.getProgramName(2) == "noleleva" && proc.getProgramName(39) == "lazrBird",
+               && proc.getProgramName(2) == "noleleva" && proc.getProgramName(3) == "Flo bass"
+               && proc.getProgramName(9) == "ElectroB" && proc.getProgramName(44) == "lazrBird",
            "Default, woice and noleleva lead the factory list");
     const auto value = [&](const char* id) { return proc.getApvts().getRawParameterValue(id)->load(); };
     expect(value(swaraxt::IDs::env2Release) == 96.0f
@@ -225,6 +276,7 @@ int main(int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI init;
     juce::ignoreUnused(argc, argv);
     verifyProgramLayout();
+    verifyFactorySequences();
     verifyOfficialImportParity();
     verifyMutableBank();
     verifyMainOperatorIsIndependentFromModOperators();

@@ -1,0 +1,119 @@
+<!-- SPDX-FileCopyrightText: 2026 MontroneDSP -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<SWARAXT_STATE>
+  <PARAM id="arp.direction" value="0.0" />
+  <PARAM id="arp.gate" value="7.0" />
+  <PARAM id="arp.octaves" value="1.0" />
+  <PARAM id="arp.pattern" value="1.0" />
+  <PARAM id="dsp.fx" value="13.0" />
+  <PARAM id="dsp.param1" value="41.0" />
+  <PARAM id="dsp.param2" value="63.0" />
+  <PARAM id="dsp.route" value="0.0" />
+  <PARAM id="env1.attack" value="0.0" />
+  <PARAM id="env1.decay" value="50.0" />
+  <PARAM id="env1.release" value="83.0" />
+  <PARAM id="env1.sustain" value="0.0" />
+  <PARAM id="env2.attack" value="0.0" />
+  <PARAM id="env2.decay" value="50.0" />
+  <PARAM id="env2.release" value="11.0" />
+  <PARAM id="env2.sustain" value="58.0" />
+  <PARAM id="filter.model" value="0.0" />
+  <PARAM id="filter.shruthi_env" value="44.0" />
+  <PARAM id="filter.shruthi_lfo" value="0.0" />
+  <PARAM id="filter_cutoff" value="10.95499420166016" />
+  <PARAM id="filter_key_tracking" value="0.8159999847412109" />
+  <PARAM id="filter_resonance" value="0.0" />
+  <PARAM id="lfo1.attack" value="0.0" />
+  <PARAM id="lfo1.division" value="2.0" />
+  <PARAM id="lfo1.rate" value="43.0" />
+  <PARAM id="lfo1.retrigger" value="1.0" />
+  <PARAM id="lfo1.sync" value="1.0" />
+  <PARAM id="lfo1.waveform" value="2.0" />
+  <PARAM id="lfo2.attack" value="0.0" />
+  <PARAM id="lfo2.division" value="3.0" />
+  <PARAM id="lfo2.rate" value="3.0" />
+  <PARAM id="lfo2.retrigger" value="0.0" />
+  <PARAM id="lfo2.sync" value="0.0" />
+  <PARAM id="lfo2.waveform" value="0.0" />
+  <PARAM id="master.level" value="0.8580000400543213" />
+  <PARAM id="midi.channel" value="0.0" />
+  <PARAM id="midi.inputTuning" value="0.0" />
+  <PARAM id="mix.balance" value="0.0" />
+  <PARAM id="mix.inputConditioning" value="1.0" />
+  <PARAM id="mix.noise" value="0.0" />
+  <PARAM id="mix.postMixer" value="0.0" />
+  <PARAM id="mix.sub" value="127.0" />
+  <PARAM id="mix.subShape" value="1.0" />
+  <PARAM id="mod.row1.amount" value="63.0" />
+  <PARAM id="mod.row1.destination" value="8.0" />
+  <PARAM id="mod.row1.source" value="0.0" />
+  <PARAM id="mod.row10.amount" value="16.0" />
+  <PARAM id="mod.row10.destination" value="1.0" />
+  <PARAM id="mod.row10.source" value="21.0" />
+  <PARAM id="mod.row11.amount" value="32.0" />
+  <PARAM id="mod.row11.destination" value="6.0" />
+  <PARAM id="mod.row11.source" value="8.0" />
+  <PARAM id="mod.row12.amount" value="16.0" />
+  <PARAM id="mod.row12.destination" value="6.0" />
+  <PARAM id="mod.row12.source" value="0.0" />
+  <PARAM id="mod.row2.amount" value="63.0" />
+  <PARAM id="mod.row2.destination" value="8.0" />
+  <PARAM id="mod.row2.source" value="19.0" />
+  <PARAM id="mod.row3.amount" value="63.0" />
+  <PARAM id="mod.row3.destination" value="2.0" />
+  <PARAM id="mod.row3.source" value="19.0" />
+  <PARAM id="mod.row4.amount" value="0.0" />
+  <PARAM id="mod.row4.destination" value="3.0" />
+  <PARAM id="mod.row4.source" value="0.0" />
+  <PARAM id="mod.row5.amount" value="0.0" />
+  <PARAM id="mod.row5.destination" value="8.0" />
+  <PARAM id="mod.row5.source" value="1.0" />
+  <PARAM id="mod.row6.amount" value="0.0" />
+  <PARAM id="mod.row6.destination" value="2.0" />
+  <PARAM id="mod.row6.source" value="10.0" />
+  <PARAM id="mod.row7.amount" value="0.0" />
+  <PARAM id="mod.row7.destination" value="3.0" />
+  <PARAM id="mod.row7.source" value="11.0" />
+  <PARAM id="mod.row8.amount" value="0.0" />
+  <PARAM id="mod.row8.destination" value="0.0" />
+  <PARAM id="mod.row8.source" value="23.0" />
+  <PARAM id="mod.row9.amount" value="63.0" />
+  <PARAM id="mod.row9.destination" value="1.0" />
+  <PARAM id="mod.row9.source" value="20.0" />
+  <PARAM id="osc1.option" value="7.0" />
+  <PARAM id="osc1.parameter" value="0.0" />
+  <PARAM id="osc1.range" value="0.0" />
+  <PARAM id="osc1.shape" value="10.0" />
+  <PARAM id="osc2.option" value="71.0" />
+  <PARAM id="osc2.parameter" value="103.0" />
+  <PARAM id="osc2.range" value="24.0" />
+  <PARAM id="osc2.shape" value="0.0" />
+  <PARAM id="perf.legato" value="0.0" />
+  <PARAM id="perf.portamento" value="53.0" />
+  <PARAM id="seq.clockMode" value="1.0" />
+  <PARAM id="seq.gate" value="50.0" />
+  <PARAM id="seq.midiOut" value="0.0" />
+  <PARAM id="seq.mode" value="2.0" />
+  <PARAM id="seq.swing" value="0.0" />
+  <PARAM id="seq.tempo" value="120.0" />
+  <PARAM id="synthesis.hd" value="1.0" />
+  <PARAM id="fx.renderer" value="0.0" />
+  <SEQUENCE length="16" rotation="0" grooveTemplate="0" arpPattern="1" pitchMode="1" freePitchReady="1" scaleReady="0">
+    <STEP index="0" dataA="176" dataB="123" cv="49152" degree="0" />
+    <STEP index="1" dataA="159" dataB="182" cv="50534" degree="0" />
+    <STEP index="2" dataA="171" dataB="56" cv="54697" degree="0" />
+    <STEP index="3" dataA="159" dataB="84" cv="56102" degree="0" />
+    <STEP index="4" dataA="164" dataB="227" cv="58390" degree="0" />
+    <STEP index="5" dataA="176" dataB="65" cv="55256" degree="0" />
+    <STEP index="6" dataA="176" dataB="244" cv="54171" degree="0" />
+    <STEP index="7" dataA="161" dataB="75" cv="60735" degree="0" />
+    <STEP index="8" dataA="168" dataB="55" cv="59169" degree="0" />
+    <STEP index="9" dataA="159" dataB="32" cv="51411" degree="0" />
+    <STEP index="10" dataA="161" dataB="80" cv="49920" degree="0" />
+    <STEP index="11" dataA="164" dataB="103" cv="56661" degree="0" />
+    <STEP index="12" dataA="38" dataB="69" cv="58619" degree="0" />
+    <STEP index="13" dataA="166" dataB="23" cv="56055" degree="0" />
+    <STEP index="14" dataA="48" dataB="87" cv="49634" degree="0" />
+    <STEP index="15" dataA="168" dataB="43" cv="52821" degree="0" />
+  </SEQUENCE>
+</SWARAXT_STATE>

@@ -10,6 +10,8 @@
 
 #include "shruthi/patch.h"
 
+#include <BinaryData.h>
+
 #include <cmath>
 #include <algorithm>
 #include <cstring>
@@ -100,6 +102,37 @@ constexpr std::array<std::size_t, swaraxt::kShruthiFactoryPresetCount> factorySo
     19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
     29, 30, 31, 32, 33, 34, 35, 36, 38, 39
 };
+
+struct FactorySequencePreset {
+    const char* name;
+    const char* data;
+    int size;
+};
+
+const std::array<FactorySequencePreset, 5> factorySequencePresets {{
+    { "Drum and Buses Seq-160", BinaryData::drum_and_buses_seq_160_xml, BinaryData::drum_and_buses_seq_160_xmlSize },
+    { "Acidic Techno Seq-160", BinaryData::acidic_techno_seq_160_xml, BinaryData::acidic_techno_seq_160_xmlSize },
+    { "Territorial Pissings Seq-160", BinaryData::territorial_pissings_seq_160_xml, BinaryData::territorial_pissings_seq_160_xmlSize },
+    { "Natural Born Ravers Seq-160", BinaryData::natural_born_ravers_seq_160_xml, BinaryData::natural_born_ravers_seq_160_xmlSize },
+    { "Wobbler Seq-160", BinaryData::wobbler_seq_160_xml, BinaryData::wobbler_seq_160_xmlSize },
+}};
+
+constexpr int firstFactorySequenceProgram = 4;
+constexpr int factorySequenceCount = static_cast<int>(factorySequencePresets.size());
+
+const FactorySequencePreset* factorySequencePreset(int program)
+{
+    const int sequence = program - firstFactorySequenceProgram;
+    return sequence >= 0 && sequence < factorySequenceCount
+        ? &factorySequencePresets[static_cast<std::size_t>(sequence)] : nullptr;
+}
+
+// Call for a non-sequence program, after the bounds check.
+std::size_t factorySourceIndex(int program)
+{
+    const int index = program < firstFactorySequenceProgram ? program : program - factorySequenceCount;
+    return factorySourceOrder[static_cast<std::size_t>(index)];
+}
 
 constexpr const char* kFilterQualityProperty = "filterQuality";
 constexpr const char* kFilterSelectionNode = "FILTER_SELECTION";
@@ -447,13 +480,20 @@ void SwaraXtAudioProcessor::setCurrentProgram(int index)
     applyFactoryPreset(clamped);
 }
 
+int SwaraXtAudioProcessor::getNumPrograms()
+{
+    return static_cast<int>(factorySourceOrder.size()) + factorySequenceCount;
+}
+
 const juce::String SwaraXtAudioProcessor::getProgramName(int index)
 {
+    if (index < 0 || index >= getNumPrograms())
+        return {};
     if (index == 0)
         return "Default";
-    if (index > 0 && index < getNumPrograms())
-        return swaraxt::kShruthiFactoryPresets[factorySourceOrder[static_cast<std::size_t>(index)]].displayName;
-    return {};
+    if (const auto* preset = factorySequencePreset(index))
+        return preset->name;
+    return swaraxt::kShruthiFactoryPresets[factorySourceIndex(index)].displayName;
 }
 
 void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
@@ -469,18 +509,29 @@ void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
 bool SwaraXtAudioProcessor::loadFactoryPreset(int index)
 {
     const StateWriterScope writer(*this);
-    if (! writer)
+    if (! writer || !applyFactoryPreset(index))
         return false;
-    applyFactoryPreset(index);
     hostSessionStateRestored_.store(false, std::memory_order_release);
     return true;
 }
 
-void SwaraXtAudioProcessor::applyFactoryPreset(int index)
+bool SwaraXtAudioProcessor::applyFactoryPreset(int index)
 {
+    index = juce::jlimit(0, getNumPrograms() - 1, index);
+    const auto* preset = factorySequencePreset(index);
+    juce::ValueTree presetState;
+    swaraxt::SequenceSnapshot sequence;
+    if (preset != nullptr)
+    {
+        const auto xml = juce::parseXML(juce::String::fromUTF8(preset->data, preset->size));
+        if (xml == nullptr || !xml->hasTagName(kStateRoot))
+            return false;
+        presetState = juce::ValueTree::fromXml(*xml);
+        if (!swaraxt::SequenceState::decodeValueTree(presetState.getChildWithName("SEQUENCE"), sequence))
+            return false;
+    }
+
     const BulkPublicationScope bulk(*this);
-    const int programCount = getNumPrograms();
-    index = juce::jlimit(0, programCount - 1, index);
     // Snapshot above still carries the previous program and user-preset name.
     currentUserPresetName_.clear();
     currentProgram_ = index;
@@ -488,20 +539,34 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     // Reset patch controls while retaining the selected renderer and any locked sequence.
     const bool preserveSequence = sequenceLocked();
     // Do not publish transient preset values for the protected subsystem.
-    if (!preserveSequence) sequenceState_.resetToDefault();
+    if (!preserveSequence && preset == nullptr)
+        sequenceState_.resetToDefault();
     for (auto* param : getParameters())
     {
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
-            if (ranged->paramID != swaraxt::IDs::synthesisHd
-                && ranged->paramID != swaraxt::IDs::fxRenderer
-                && (!preserveSequence || !swaraxt::isSequenceParameter(ranged->paramID)))
-                ranged->setValueNotifyingHost(ranged->getDefaultValue());
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
+        if (ranged == nullptr || ranged->paramID == swaraxt::IDs::synthesisHd
+            || (preset == nullptr && ranged->paramID == swaraxt::IDs::fxRenderer)
+            || (preserveSequence && swaraxt::isSequenceParameter(ranged->paramID)))
+            continue;
+        const auto setting = presetState.getChildWithProperty("id", ranged->paramID);
+        const auto value = setting.isValid()
+            ? ranged->convertTo0to1(static_cast<float>(setting.getProperty("value")))
+            : ranged->getDefaultValue();
+        ranged->setValueNotifyingHost(value);
     }
 
-    const auto& record = swaraxt::kShruthiFactoryPresets[factorySourceOrder[static_cast<std::size_t>(index)]];
-    shruthi::Patch patch {};
-    if (swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch))
-        swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, apvts_, preserveSequence);
+    if (preset == nullptr)
+    {
+        const auto& record = swaraxt::kShruthiFactoryPresets[factorySourceIndex(index)];
+        shruthi::Patch patch {};
+        if (swaraxt::ShruthiFactoryPresets::decodePatch(record.bytes.data(), record.bytes.size(), patch))
+            swaraxt::ShruthiFactoryPresets::applyPatchToApvts(patch, apvts_, preserveSequence);
+    }
+    else if (!preserveSequence)
+    {
+        sequence.arpPattern = static_cast<uint8_t>(swaraxt::getParameterValue(apvts_, swaraxt::IDs::arpPattern));
+        sequenceState_.store(sequence, true);
+    }
 
     if (index == 0)
     {
@@ -516,6 +581,7 @@ void SwaraXtAudioProcessor::applyFactoryPreset(int index)
     }
 
     if (!preserveSequence) requestEngineReset_.store(true, std::memory_order_release);
+    return true;
 }
 
 juce::File SwaraXtAudioProcessor::userPresetDirectory() const
@@ -639,7 +705,7 @@ bool SwaraXtAudioProcessor::loadPresetEntry(const PresetEntry& entry, juce::Stri
         // already matches (reload factory defaults after edits).
         if (loadFactoryPreset(entry.factoryIndex))
             return true;
-        error = "A preset cannot be loaded from inside another state update.";
+        error = "The factory preset could not be loaded.";
         return false;
     }
 
