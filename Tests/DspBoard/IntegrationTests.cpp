@@ -78,7 +78,7 @@ void stateTests()
     set(restored,IDs::dspFxParam2,63);restored.prepareToPlay(48000,512);process(restored);
     require(!restored.engineForTests().boardProcessorForTests().hasValidLoop(),"recreate invalid loop");
     require(get(restored,IDs::dspFxParam1)==99,"recreated FX controls");
-    std::cout<<"State: appended parameters="<<count<<", 40 factories, legacy defaults, A/B/A, loop invalidation PASS\n";
+    std::cout<<"State: appended parameters="<<count<<", 45 factories, legacy defaults, A/B/A, loop invalidation PASS\n";
 }
 void controlTests()
 {
