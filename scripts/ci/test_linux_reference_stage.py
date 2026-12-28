@@ -31,7 +31,8 @@ class LinuxReferenceAdmissionTests(unittest.TestCase):
 
     def test_stages_all_approved_cases_and_detects_binary_mutation(self):
         manifest = self.stage()
-        self.assertEqual(sum(entry['case_count'] for entry in manifest['tests'].values()), 66)
+        self.assertEqual(manifest['scope'], 'full-classic-60')
+        self.assertEqual(sum(entry['case_count'] for entry in manifest['tests'].values()), 60)
         path = self.root / 'native-reference'
         digest = reference.digest((path / 'manifest.json').read_bytes())
         admit_linux_reference(self.root, manifest, digest, self.revision, 'gcc-Release', '72')
