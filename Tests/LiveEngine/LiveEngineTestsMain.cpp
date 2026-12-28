@@ -223,14 +223,25 @@ void testFactoryPresetDeterminism()
     const int count = SwaraXtAudioProcessor().getNumPrograms();
     for (int target = 0; target < count; ++target)
     {
-        SwaraXtAudioProcessor direct;
-        direct.setCurrentProgram(target);
-        juce::MemoryBlock directState;
-        direct.getStateInformation(directState);
-
         SwaraXtAudioProcessor traversed;
         traversed.setCurrentProgram((target + 5) % count);
+        const auto* renderer = traversed.getApvts().getRawParameterValue(swaraxt::IDs::fxRenderer);
+        const float incoming = renderer->load();
+
+        // Native patches preserve the incoming renderer. Seq-160 patches specify their own.
+        SwaraXtAudioProcessor direct;
+        auto* selection = direct.getApvts().getParameter(swaraxt::IDs::fxRenderer);
+        selection->setValueNotifyingHost(selection->convertTo0to1(incoming));
+        direct.setCurrentProgram(target);
         traversed.setCurrentProgram(target);
+        const auto name = traversed.getProgramName(target);
+        const float expected = name.endsWith(" Seq-160")
+            ? (name == "Drum and Buses Seq-160" || name == "Wobbler Seq-160" ? 1.0f : 0.0f)
+            : incoming;
+        expect(renderer->load() == expected, "factory recall restores or preserves the correct FX renderer");
+
+        juce::MemoryBlock directState;
+        direct.getStateInformation(directState);
         juce::MemoryBlock traversedState;
         traversed.getStateInformation(traversedState);
 

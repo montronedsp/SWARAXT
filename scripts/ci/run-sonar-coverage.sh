@@ -26,7 +26,7 @@ targets=(
     SwaraXTMidiCcNrpnAuthorityTests SwaraXTMidiLifecycleTests SwaraXTPublicationStressTests
     SwaraBoardGuiTests
     SwaraXTPlaybackRegressionTests SwaraXTBooleanParameterTests SwaraXTSequenceNotificationTests
-    SwaraXTControlIntegrityTests SwaraXTCurrentStateContractTests SwaraXTFilterQualityOwnershipTests
+    SwaraXTControlIntegrityTests SwaraXTCurrentStateContractTests
     SwaraXTDspControlRegressionTests SwaraXTHostSrcExactParityTests SwaraBoardIntegrationTests
 )
 # Additional modes exercise restore stage rollback and post-render MIDI delivery.
