@@ -759,7 +759,18 @@ void testOffThreadSequenceStoreDoesNotEnterTheListenerInline()
     delivered.join();
     expect(listener.calls.load(std::memory_order_relaxed) == 0,
            "an off-thread store does not call the listener on the writer thread");
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+    auto* manager = juce::MessageManager::getInstance();
+    // Wait for this queue's delivery, even when instrumented callbacks run slowly.
+    const auto dispatchUntil = [manager, &state](uint32_t deliveries)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (state.notifyStatsForTests().asyncDeliveries < deliveries
+               && std::chrono::steady_clock::now() < deadline)
+            manager->runDispatchLoopUntil(10);
+        expect(state.notifyStatsForTests().asyncDeliveries == deliveries,
+               "the queued store was drained exactly once");
+    };
+    dispatchUntil(1);
     expect(listener.calls.load(std::memory_order_relaxed) == 1,
            "the message thread delivers one store notification");
 
@@ -771,7 +782,7 @@ void testOffThreadSequenceStoreDoesNotEnterTheListenerInline()
     });
     dropped.join();
     state.removeListener(&listener);
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+    dispatchUntil(2);
     expect(listener.calls.load(std::memory_order_relaxed) == 1,
            "L2: a removed listener is not called for a queued store");
 }
@@ -1101,6 +1112,8 @@ void testProcessBlockTimingUncontended()
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juce;
+    // Exercise listener delivery before the processor stress cases queue GUI work.
+    testOffThreadSequenceStoreDoesNotEnterTheListenerInline();
     testAudiblePitchMatrix();
     testDegreeChangeWithSameIdentity();
     testModeIsolationAndRandom();
@@ -1108,7 +1121,6 @@ int main()
     testTuningPublicationConcurrency();
     testScaleStateLockAndMidi();
     testAudioRouteStaysBoundedWhileSequenceWriterIsHeld();
-    testOffThreadSequenceStoreDoesNotEnterTheListenerInline();
     testWorkerNotificationOverlapsListenerDestruction();
     testQueuedNotificationAfterSequenceDestruction();
     testQueuedNotificationAfterProcessorDestruction();

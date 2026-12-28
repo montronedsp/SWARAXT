@@ -6,6 +6,7 @@ Select an MSVC Release build using SWARAXT_WINDOWS_REFERENCE_TEST_BUILD.
 Without it, these native integration tests are explicitly skipped.
 """
 import copy
+import json
 import os
 from pathlib import Path
 import re
@@ -71,7 +72,9 @@ class NativeWindowsReferenceTests(unittest.TestCase):
     def test_01_valid_approved_current(self):
         policy.admit_reference(self.root, SOURCE, self.identity, self.build)
         self.assertEqual(sum(len(policy.validate_output(n, t, 0, SOURCE)['records'])
-                             for n, t in self.output.items()), 66)
+                             for n, t in self.output.items()), 60)
+        self.assertEqual(sum(len(entry['cases']) for entry in self.package['tests'].values()), 66)
+        self.assertEqual(set(self.package['tests']) - set(self.output), {policy.RETIRED_DUAL_TEST})
 
     def test_02_modified_hash(self):
         self.reject_output(re.sub(r'hash=[0-9a-f]{16}', 'hash=' + '0' * 16, self.text, count=1),
@@ -160,13 +163,6 @@ class NativeWindowsReferenceTests(unittest.TestCase):
 
     def test_21_juce_assertion(self):
         self.reject_output(self.text + '\nJUCE Assertion failure in file.cpp:1', 'sanitizer/assertion diagnostic')
-
-    def test_22_obsolete_historical_mixer(self):
-        name = policy.RETIRED_DUAL_TEST
-        current = next(iter(self.package['tests'][name]['cases'].values()))[1]
-        historical = re.search(r'0x([0-9a-f]{16})', (SOURCE / 'Tests/Filter/DualSvfSection2Goldens.h').read_text())[1]
-        self.assertNotEqual(current, historical)
-        self.reject_output(self.output[name].replace(current, historical, 1), 'sample count/hash mismatch', name=name)
 
     def test_23_unauthorized_reference_mutation(self):
         entry = self.manifest['tests'][self.name]
@@ -262,6 +258,28 @@ class FixtureAdmissionTests(unittest.TestCase):
         """Negative control: modified historical expected checksum is rejected."""
         with self.assertRaises(RuntimeError):
             policy.checked_fixture(SOURCE, self.RELATIVE, '0' * 64)
+
+
+class ArchivedWindowsReferenceTests(unittest.TestCase):
+    def test_22_obsolete_historical_mixer(self):
+        # Exercise the archived grammar without requiring a retired executable.
+        name = policy.RETIRED_DUAL_TEST
+        cases = policy.load_package(SOURCE)['tests'][name]['cases']
+        self.assertEqual(len(cases), 6)
+        lines = []
+        for case, (samples, value) in cases.items():
+            row = dict(case=case, samples=samples, hash=value, finite=True, deterministic=True,
+                       parameters_unchanged=True, repeats=2,
+                       mode='Independent' if case.startswith('DualIndependent_') else 'Relative')
+            lines.append('DUAL_SVF_HEADLESS ' + json.dumps(row))
+        lines.append('DUAL_SVF_HEADLESS_PASS cases=6 samples=25600 repeats=2 gui=excluded')
+        output = '\n'.join(lines)
+        self.assertEqual(policy.validate_output(name, output, 0, SOURCE)['records'], cases)
+        current = next(iter(cases.values()))[1]
+        historical = re.search(r'0x([0-9a-f]{16})', (SOURCE / 'Tests/Filter/DualSvfSection2Goldens.h').read_text())[1]
+        self.assertNotEqual(current, historical)
+        with self.assertRaisesRegex(RuntimeError, 'sample count/hash mismatch'):
+            policy.validate_output(name, output.replace(current, historical, 1), 0, SOURCE)
 
 
 class ReviewedWindowsSourceCompatibilityTests(unittest.TestCase):
