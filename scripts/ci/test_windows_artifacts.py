@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 import windows_artifacts as artifact
 import windows_current_reference as current
 import pluginval_source as pluginval
-from common import SDK_SHA
+from common import PROJECT_VERSION, SDK_SHA
 
 SOURCE = Path(__file__).resolve().parents[2]
 
@@ -78,7 +78,9 @@ def synthetic_profile(root, identity):
             vst3sdk_tool=dict(source_sha=SDK_SHA, binary_sha256='4' * 64),
             external_validators=dict(sha256='3' * 64, vst3sdk_binary_sha256='4' * 64))
         payload['windows-native-reference-controls.log'] = b'Ran 34 tests in 1.0s\n\nOK\n'
-        payload['pluginval.log'] = b'Num plugins found: 1\nStrictness level: 10\nv1.5.0\nSUCCESS\n'
+        payload['pluginval.log'] = (
+            f'Num plugins found: 1\nStrictness level: 10\nv{PROJECT_VERSION}\nSUCCESS\n'.encode('ascii')
+        )
         payload['validator-extensive.log'] = b'Result: 100 tests passed, 0 tests failed\n'
     if identity['profile'] == 'msvc-asan':
         commands.update({'asan-control-build': 0, 'asan-negative-control': 3})
