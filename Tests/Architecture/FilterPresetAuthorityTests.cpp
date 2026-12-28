@@ -157,7 +157,14 @@ void factoryVisibilityAndState() {
 }
 std::vector<float> renderDepths(int env,int lfo) {
     using namespace swaraxt;
-    SwaraXtAudioProcessor p; p.setCurrentProgram(5); // woblbass: ENV 26 / LFO 40.
+    SwaraXtAudioProcessor p;
+    int program = 0;
+    while (program < p.getNumPrograms() && p.getProgramName(program) != "woblbass")
+        ++program;
+    check(program < p.getNumPrograms(), "woblbass factory preset is available");
+    p.setCurrentProgram(program);
+    check(get(p, IDs::filterEnvDepth) == 26 && get(p, IDs::filterLfoDepth) == 40,
+          "woblbass starts with ENV 26 and LFO 40");
     set(p,IDs::filterEnvDepth,static_cast<float>(env)); set(p,IDs::filterLfoDepth,static_cast<float>(lfo));
     p.prepareToPlay(48000,128);
     publish(p);
@@ -168,8 +175,10 @@ std::vector<float> renderDepths(int env,int lfo) {
         p.processBlock(audio,midi); midi.clear();
         const auto& engine=p.engineForTests(); const auto& voice=engine.shruthiPart().voice();
         const auto& params=engine.filter().paramsForTests();
-        const double expected=std::clamp((voice.cutoff()+24.0*params.matrixCutoffOctaves)*5.0/255.0,0.0,5.0);
-        check(std::abs(params.boardCutoffCvVolts-expected)<1.e-12,"only native cutoff and independent tracking trim reach board CV");
+        const double expected = std::clamp((voice.cutoff() + 24.0 * params.matrixCutoffOctaves
+            + static_cast<double>(engine.knobCutoffTrimBytesForTests())) * (5.0 / 255.0), 0.0, 5.0);
+        check(std::abs(params.boardCutoffCvVolts - expected) < 1.e-12,
+              "native cutoff, tracking and fine knob trim reach board CV exactly once");
         check(engine.shruthiPart().patch().filter_env==env && engine.shruthiPart().patch().filter_lfo==lfo,"visible zero removes the dedicated native depth");
         result.insert(result.end(),audio.getReadPointer(0),audio.getReadPointer(0)+128);
     }

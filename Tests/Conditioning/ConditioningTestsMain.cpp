@@ -91,7 +91,10 @@ void parameterTests()
     require(post != nullptr && cond != nullptr, "new parameters exist");
     require(post->getNormalisableRange().start == -18.0f && post->getNormalisableRange().end == 0.0f,
             "Post Mixer range -18..0");
-    require(post->get() == 0.0f, "default Post Mixer 0 dB");
+    const auto* parameter = p.getApvts().getParameter(IDs::postMixer);
+    require(parameter->convertFrom0to1(parameter->getDefaultValue()) == 0.0f, "Post Mixer parameter default 0 dB");
+    require(p.getProgramName(p.getCurrentProgram()) == "Default" && std::abs(post->get() + 7.9f) < 1.0e-4f,
+            "Default factory patch starts at -7.9 dB");
     require(post->convertFrom0to1(1.0f) == 0.0f, "Post Mixer cannot boost");
     require(post->convertFrom0to1(0.0f) == -18.0f, "Post Mixer min is -18 dB");
     require(cond->getIndex() == 1 && cond->choices[0] == "HARDWARE" && cond->choices[1] == "HARDWARE",
