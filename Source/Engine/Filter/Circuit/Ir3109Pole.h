@@ -92,6 +92,10 @@ class Ir3109Pole {
     template<bool Production, bool SolverPreview = false>
     Evaluation evaluateStage(double inputVolts, double state) const noexcept
     {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+        // Keep the two TPT integrator updates rounded at each operation.
+#pragma clang fp contract(off)
+#endif
         const double diff = inputVolts - state;
         const double shapedDiff = shapeOtaInput<Production, SolverPreview>(diff);
 

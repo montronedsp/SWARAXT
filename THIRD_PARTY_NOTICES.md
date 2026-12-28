@@ -76,3 +76,11 @@ Montrone, as confirmed by the rights holder. Its outlined vector paths require
 no embedded font or font installation. The existing CC-BY-SA-3.0 grant remains
 in effect. The software GPL notice does not independently license this file. No prior permissions are withdrawn,
 and no trademark registration or unverified font provenance is asserted.
+
+
+## fast_float
+
+macOS floating-point parsing uses fast_float v8.2.5 at commit
+`05087a303dad9c98768b33c829d398223a649bc6` under the MIT license.
+The vendored source, license and per-file checksums are in
+`third_party/fast_float`.

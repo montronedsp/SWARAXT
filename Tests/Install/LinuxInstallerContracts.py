@@ -114,8 +114,8 @@ def run_archive_upgrade(previous, current):
         'Standalone/Swara XT': '.local/bin/swara-xt',
     }
     for case, tag, archive in (('archive-fresh', 'v1.4.2', previous),
-                               ('archive-upgrade', 'v1.5.0', current),
-                               ('archive-repeat', 'v1.5.0', current)):
+                               ('archive-upgrade', 'v1.5.1', current),
+                               ('archive-repeat', 'v1.5.1', current)):
         if archive.name != f'SwaraXT-Linux-x86_64-{tag}.tar.gz':
             raise ValueError(f'Unexpected archive filename: {archive.name}')
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()

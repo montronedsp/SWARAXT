@@ -71,3 +71,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Andrea Montrone"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+
+[[annotations]]
+path = ["third_party/fast_float/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2021 The fast_float authors"
+SPDX-License-Identifier = "MIT"

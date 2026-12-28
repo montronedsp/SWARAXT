@@ -43,8 +43,8 @@ void click(juce::Button& button)
     static_cast<juce::Component&>(button).mouseUp(event({}));
 }
 
-#if JUCE_WINDOWS
-void checkStartupShowcase(bool closeEarly)
+#if JUCE_WINDOWS || JUCE_MAC
+void checkStartupShowcase(bool closeEarly, bool excluded, juce::AudioProcessor::WrapperType wrapperType)
 {
     using Clock = std::chrono::steady_clock;
     const auto overlay = [](SwaraXtAudioProcessorEditor& editor) {
@@ -55,8 +55,8 @@ void checkStartupShowcase(bool closeEarly)
         editor.setVisible(true);
         juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
     };
-    const auto newProcessor = [] {
-        juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+    const auto newProcessor = [wrapperType] {
+        juce::AudioProcessor::setTypeOfNextNewPlugin(wrapperType);
         auto processor = std::make_unique<SwaraXtAudioProcessor>();
         juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
         return processor;
@@ -82,6 +82,11 @@ void checkStartupShowcase(bool closeEarly)
     editor->setGuiSizeForTests(swaraxt::ui::GuiSize::large);
     open(*editor);
     auto* panel = overlay(*editor);
+    if (excluded)
+    {
+        expect(panel == nullptr, "Validator and scanner processes never display the showcase");
+        return;
+    }
     expect(panel != nullptr && panel->isVisible(), "First interactive editor shows the showcase");
     if (panel == nullptr)
         return;
@@ -354,10 +359,14 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_MAC
     if (argc > 1 && juce::String(argv[1]) == "--startup")
     {
-        checkStartupShowcase(argc > 2 && juce::String(argv[2]) == "--close-early");
+        const auto mode = argc > 2 ? juce::String(argv[2]) : juce::String{};
+        const auto wrapper = mode == "--au" ? juce::AudioProcessor::wrapperType_AudioUnit
+                           : mode == "--standalone" ? juce::AudioProcessor::wrapperType_Standalone
+                           : juce::AudioProcessor::wrapperType_VST3;
+        checkStartupShowcase(mode == "--close-early", mode == "--expect-excluded", wrapper);
         return gFailures == 0 ? 0 : 1;
     }
 #else

@@ -282,6 +282,10 @@ bool PolyphaseFirResampler<T, P, I>::advanceReadWindow() noexcept
 template <int T, int P, bool I>
 float PolyphaseFirResampler<T, P, I>::readInterpolated() noexcept
 {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+    // Keep the host SRC rounding consistent with the current audio references.
+#pragma clang fp contract(off)
+#endif
     if (!advanceReadWindow())
         return 0.0f;
     const double phasePosition = fraction_ * static_cast<double>(kPhases);

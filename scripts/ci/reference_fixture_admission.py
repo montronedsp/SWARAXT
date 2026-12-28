@@ -42,8 +42,23 @@ REVIEWED_FIXTURES = {
 def check_fixture_override(read_bytes, root, relative, expected, data):
     """Return whether this fixture uses a reviewed source pin."""
     if relative == FX_LAYOUT and expected in FX_LAYOUT_BASELINE_SHA256:
-        if hashlib.sha256(data.replace(b'\r\n', b'\n')).hexdigest() == FX_LAYOUT_SHA256:
+        normalized = data.replace(b'\r\n', b'\n')
+        current_digest = hashlib.sha256(normalized).hexdigest()
+        if current_digest == FX_LAYOUT_SHA256:
             return True
+        # The Apple parser wrapper forwards the identical standard-library
+        # call on Windows/Linux. Admit only the reviewed wrapper and call site.
+        if current_digest == '2847cc591b30f3cb9ecac2c28b530fa6d0e28d9007549c38a6d339be71527dd4':
+            header = b'#include "Tuning/RealFromChars.h"\n'
+            call = b'tuning::detail::realFromChars(first, last, number)'
+            original = normalized.replace(header, b'', 1).replace(
+                call, b'std::from_chars(first, last, number, std::chars_format::general)', 1)
+            wrapper = read_bytes(root, 'Source/Tuning/RealFromChars.h').replace(b'\r\n', b'\n')
+            if (normalized.count(header) == normalized.count(call) == 1
+                    and hashlib.sha256(original).hexdigest() == FX_LAYOUT_SHA256
+                    and hashlib.sha256(wrapper).hexdigest()
+                    == 'c4ba26d5c6a6305b7095472603935c2959fd87f8f16962ff853272e5d2cf59c6'):
+                return True
 
     pair = REVIEWED_FIXTURES.get(relative)
     if pair is None or expected != pair[0]:

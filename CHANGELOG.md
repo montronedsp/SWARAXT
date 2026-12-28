@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.5.0 (Unreleased)
+## 1.5.1 (Unreleased)
+
+- Add Universal 2 macOS builds for AU, VST3 and Standalone, with a staged native qualification workflow.
+- Preserve the Classic audio path and public factory bank while adding native macOS compatibility and once-per-host-process startup showcase handling.
+- Align Windows and Linux package metadata with the 1.5.1 build.
+
+## 1.5.0
 
 - Fine FX brings the sixteen board programs to the host rate with floating-point processing and seven full-rate HD delays. New instances start with Fine selected and FX Off.
 - The FX page retains the Legacy board for its original texture. Projects and user presets saved before renderer selection restore Legacy.
