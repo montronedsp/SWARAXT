@@ -77,6 +77,10 @@ struct ReplayBlocker {
     void reset() noexcept { x1 = y1 = 0.0f; }
     float process(float sample) noexcept
     {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+        // The production blocker uses separate rounding on Apple Silicon.
+#pragma clang fp contract(off)
+#endif
         const float y = sample - x1 + pole * y1;
         x1 = sample;
         y1 = y;

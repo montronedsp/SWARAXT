@@ -69,9 +69,18 @@ void testEditor()
             "Mixer Out preserves range and double-click reset");
     set(p, IDs::postMixer, -6.5f);
     require(std::abs(mixerOut.getValue() + 6.5) < 1e-6, "Mixer Out follows original automation");
-    mixerOut.setValue(-3.0, juce::sendNotificationSync);
-    require(p.getApvts().getRawParameterValue(IDs::postMixer)->load() == -3.0f,
-            "Mixer Out writes the original parameter");
+    const auto& parameter = *p.getApvts().getParameter(IDs::postMixer);
+    const auto& range = parameter.getNormalisableRange();
+    constexpr float requestedDb = -3.0f;
+    const auto legalDb = range.snapToLegalValue(requestedDb);
+    // JUCE's float snapping can land one ULP from the decimal step on arm64.
+    constexpr float oneUlpAtMinus3Db = 0x1p-22f;
+    mixerOut.setValue(requestedDb, juce::sendNotificationSync);
+    const auto writtenDb = p.getApvts().getRawParameterValue(IDs::postMixer)->load();
+    require(std::abs(writtenDb - requestedDb) <= oneUlpAtMinus3Db
+                && std::abs(writtenDb - legalDb) <= oneUlpAtMinus3Db
+                && parameter.getValue() == parameter.convertTo0to1(requestedDb),
+            "Mixer Out writes the requested legal step to the original parameter");
     require(panel.fxCombo().getNumItems()==17,"complete parameter-derived FX choice list");
     require(!panel.control1().isVisible()&&!panel.control2().isVisible(),"Off hides FX controls");
     for(auto skin:{ui::SkinId::pastel,ui::SkinId::midnightGold,ui::SkinId::neonCobalt,ui::SkinId::jungle,ui::SkinId::rossocorsa})

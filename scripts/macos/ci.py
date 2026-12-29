@@ -33,7 +33,8 @@ FOCUSED = (
     'SwaraXTDspFxNativeExactParityTests', 'SwaraXTDspFxIntegratedExactParityTests',
     'SwaraXTMidiInputTuningTests', 'SwaraXTSequencerMidi-post-render',
     'SwaraXTStandaloneMidiLifecycle', 'SwaraXTShruthiFactoryPresetTests',
-    'SwaraXTPlaybackRegressionTests', 'SwaraBoardGuiTests',
+    'SwaraXTPlaybackRegressionTests', 'SwaraBoardGuiTests', 'SwaraXTFineFxIntegrationTests',
+    'SwaraXTClassicDcBypassDifferential', 'SwaraXTScaleSequencerTests',
 )
 EXACT = ('SwaraXTHostSrcExactParityTests', 'SwaraXTDspFxNativeExactParityTests',
          'SwaraXTDspFxIntegratedExactParityTests')
