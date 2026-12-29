@@ -17,6 +17,7 @@
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SwaraXtParameterLayout.h"
 #include "Ui/SwaraXtBoardPanel.h"
+#include "../Support/DispatchUntil.h"
 #include "../Support/ParameterContractV2.h"
 
 namespace {
@@ -330,9 +331,11 @@ void editorAutomation()
                         "write FX editor screenshot");
             }
         }
+    require(get(*p, IDs::fxRenderer) == 1 && renderer.selectedIndex() == 1,
+            "Fine is selected before clicking Legacy");
     renderer.option(0).triggerClick();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
-    require(get(*p, IDs::fxRenderer) == 0 && renderer.selectedIndex() == 0, "FX selector writes to the host parameter");
+    require(test::dispatchUntil([&] { return get(*p, IDs::fxRenderer) == 0 && renderer.selectedIndex() == 0; }),
+            "FX selector writes to the host parameter");
 }
 } // namespace
 

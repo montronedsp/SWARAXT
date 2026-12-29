@@ -16,6 +16,7 @@
 #include "Tuning/ScalePitch.h"
 #include "Tuning/TuningTable.h"
 #include "shruthi/sequencer_settings.h"
+#include "../Support/DispatchUntil.h"
 
 namespace {
 
@@ -759,15 +760,12 @@ void testOffThreadSequenceStoreDoesNotEnterTheListenerInline()
     delivered.join();
     expect(listener.calls.load(std::memory_order_relaxed) == 0,
            "an off-thread store does not call the listener on the writer thread");
-    auto* manager = juce::MessageManager::getInstance();
-    // Wait for this queue's delivery, even when instrumented callbacks run slowly.
-    const auto dispatchUntil = [manager, &state](uint32_t deliveries)
+    const auto dispatchUntil = [&state](uint32_t deliveries)
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while (state.notifyStatsForTests().asyncDeliveries < deliveries
-               && std::chrono::steady_clock::now() < deadline)
-            manager->runDispatchLoopUntil(10);
-        expect(state.notifyStatsForTests().asyncDeliveries == deliveries,
+        const auto drained = swaraxt::test::dispatchUntil([&] {
+            return state.notifyStatsForTests().asyncDeliveries >= deliveries;
+        });
+        expect(drained && state.notifyStatsForTests().asyncDeliveries == deliveries,
                "the queued store was drained exactly once");
     };
     dispatchUntil(1);
@@ -910,7 +908,12 @@ void testQueuedNotificationsAcrossRepeatedListenerRebuild()
         } listener;
         listener.counter = &calls;
         state.addListener(&listener);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(2);
+        // Keep the first listener alive until the worker's queued delivery.
+        // Subsequent cycles still exercise rapid listener replacement.
+        if (cycle == 0)
+            swaraxt::test::dispatchUntil([&] { return calls.load(std::memory_order_relaxed) > 0; });
+        else
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(2);
         state.removeListener(&listener);
     }
 
@@ -968,15 +971,17 @@ void testNotificationCoalescingBoundsOutstandingQueue()
         snapshot.length = 16;
         state.store(snapshot);
     }
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(2000);
+    const auto delivered = swaraxt::test::dispatchUntil([&] {
+        return listener.calls.load(std::memory_order_relaxed) > 0
+            && state.notifyStatsForTests().asyncDeliveries > 0;
+    });
     const auto stats = state.notifyStatsForTests();
     const auto finalLength = state.snapshot().length;
     std::printf("coalesce stores=%d schedules=%u deliveries=%u listener_calls=%d final_length=%u\n",
                 kStores, stats.asyncSchedules, stats.asyncDeliveries,
                 listener.calls.load(), static_cast<unsigned>(finalLength));
     expect(finalLength == 16, "coalesce: newest sequence length is visible");
-    expect(listener.calls.load(std::memory_order_relaxed) > 0,
-           "coalesce: at least one delivery reached the listener");
+    expect(delivered, "coalesce: at least one queued delivery reached the listener");
     expect(stats.asyncSchedules < 5000,
            "coalesce: async schedules stay far below the store flood");
     expect(stats.asyncDeliveries <= stats.asyncSchedules + 4,
