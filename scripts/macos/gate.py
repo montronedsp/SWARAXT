@@ -10,7 +10,7 @@ import tempfile
 
 from ci import EXACT, FLAGS, FOCUSED, FORMAT_PATHS, SANITIZER_MARKERS, ctest_results
 from pluginval_evidence import pluginval_passed
-from policy import (ARCHES, PROFILES, SOURCE, admit, digest, files_manifest, hosted_root,
+from policy import (ARCHES, PROFILES, SANITIZER_RUNTIMES, SOURCE, admit, digest, files_manifest, hosted_root,
                     require, safe_extract_tar, verify_actual_host_output)
 from reference import verify_capture
 
@@ -90,7 +90,7 @@ def verify_native(folder, report):
     inventory = json.loads((folder / 'ctest-inventory.json').read_text())
     all_cases = set(inventory['all'])
     selected = set(FOCUSED) if stage == 'focused' else all_cases
-    require(len(all_cases) > 100 and sorted(selected) == inventory['selected']
+    require(len(all_cases) > 100 and set(FOCUSED) <= all_cases and sorted(selected) == inventory['selected']
             and len(all_cases) == len(inventory['all']), 'Incorrect CTest scope')
     observed = ctest_results(folder / 'ctest.xml')
     require(set(observed) == selected and set(EXACT) <= observed.keys(), 'Native test or public reference evidence missing')
@@ -99,6 +99,13 @@ def verify_native(folder, report):
                                    folder / 'public-contract.log')
         require(reference == report['public_reference'], 'Public PCM evidence differs from the native report')
     if profile in FLAGS:
+        runtime = SANITIZER_RUNTIMES[profile]
+        bundles = report['native_bundles']
+        require(report['host_runtime'] == runtime and set(bundles) == set(FORMAT_PATHS)
+                and all(bundle['sanitizer_runtime'] == runtime
+                        and bundle['architectures'] == [report['architecture']]
+                        and bundle['version'] == report['source']['version'] for bundle in bundles.values()),
+                'Sanitizer runtime or native bundle identity mismatch')
         instrumentation = json.loads((folder / 'instrumentation.json').read_text())
         paths = {item['path'] for item in instrumentation}
         require(len(instrumentation) == report['compile_audit']['production'] and len(paths) > 10

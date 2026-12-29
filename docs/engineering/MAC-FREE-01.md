@@ -96,6 +96,10 @@ runner images.
   on both architectures.
 - **Full** requires Universal smoke, the native test inventory for Release,
   Debug, ASan/UBSan/vptr and TSan on both architectures, and the complete gate.
+  Each native sanitizer build checks the matching Apple Clang runtime and
+  its search path before CTest. The gate checks the recorded runtime for
+  the AU, VST3, Standalone and native host. Release builds require system
+  dependencies only.
 
 ```bash
 gh workflow run macos-qualification.yml --repo montronedsp/SWARAXT \

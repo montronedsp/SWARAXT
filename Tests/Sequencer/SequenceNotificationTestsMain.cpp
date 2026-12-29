@@ -3,6 +3,7 @@
 
 #include <JuceHeader.h>
 #include "Engine/SequenceState.h"
+#include "../Support/DispatchUntil.h"
 #include <array>
 #include <atomic>
 #include <cstdio>
@@ -28,7 +29,12 @@ void wait(juce::WaitableEvent& event)
 
 void dispatch()
 {
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    // A barrier posted after the worker's notification proves that the message
+    // loop reached the queued work, even when the listener has been removed.
+    auto reached = std::make_shared<std::atomic<bool>>(false);
+    const auto posted = juce::MessageManager::callAsync([reached] { reached->store(true); });
+    expect(posted && swaraxt::test::dispatchUntil([&] { return reached->load(); }),
+           "the message loop drained queued notifications");
 }
 
 struct Recording : State::Listener {

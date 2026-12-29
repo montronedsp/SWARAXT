@@ -21,6 +21,10 @@ SDK_SHA = '9fad9770f2ae8542ab1a548a68c1ad1ac690abe0'
 FORMATS = {'AU': '.component', 'VST3': '.vst3', 'Standalone': '.app'}
 ARCHES = ('arm64', 'x86_64')
 PROFILES = ('Release', 'Debug', 'asan-ubsan', 'tsan')
+SANITIZER_RUNTIMES = {
+    'asan-ubsan': 'libclang_rt.asan_osx_dynamic.dylib',
+    'tsan': 'libclang_rt.tsan_osx_dynamic.dylib',
+}
 VST3_CLASSES = {
     'Audio Module Class': 'ABCDEF019182FAEB4D6E547253775854',
     'Component Controller Class': 'ABCDEF011234ABCD4D6E547253775854',
@@ -182,7 +186,31 @@ def verify_actual_host_output(output):
             'Actual host runtime diagnostic')
 
 
-def check_bundle(bundle, version, architectures):
+def check_linkage(executable, arch, commands, profile):
+    """Only native sanitizer jobs may load the selected Apple Clang runtime."""
+    require(profile in PROFILES, 'Unknown linkage profile')
+    links = subprocess.check_output(['otool', '-arch', arch, '-L', executable], text=True, timeout=30)
+    dependencies = [line.strip().split(' (compatibility version ', 1)[0] for line in links.splitlines()[1:]]
+    external = [name for name in dependencies if not name.startswith(('/usr/lib/', '/System/Library/'))]
+    runtime = SANITIZER_RUNTIMES.get(profile)
+    if runtime is None:
+        require(not external, 'Unexpected non-system dependency: ' + ', '.join(external))
+        return
+
+    require(external == ['@rpath/' + runtime], 'Unexpected sanitizer dependencies: ' + ', '.join(external))
+    resource = subprocess.check_output(['xcrun', 'clang++', '-print-resource-dir'], text=True, timeout=30)
+    directory = Path(resource.strip()) / 'lib/darwin'
+    paths = re.findall(r'cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset \d+\)', commands)
+    require(directory.is_absolute() and str(directory) in paths
+            and set(paths) <= {str(directory), '@executable_path'}, 'Unexpected sanitizer runtime search path')
+    library = directory / runtime
+    require(library.is_file(), 'Missing Apple Clang sanitizer runtime')
+    slices = subprocess.check_output(['lipo', '-archs', library], text=True, timeout=30).split()
+    require(arch in slices, 'Sanitizer runtime does not support ' + arch)
+    return runtime
+
+
+def check_bundle(bundle, version, architectures, *, profile='Release'):
     import plistlib
     bundle = Path(bundle)
     require(not bundle.is_symlink(), 'Plugin bundle cannot be linked')
@@ -200,6 +228,7 @@ def check_bundle(bundle, version, architectures):
     executable = owned_path(bundle / 'Contents/MacOS' / name, bundle)
     arches = subprocess.check_output(['lipo', '-archs', executable], text=True, timeout=30).split()
     require(set(arches) == set(architectures), 'Incorrect executable architecture slices')
+    require(profile not in SANITIZER_RUNTIMES or len(arches) == 1, 'Sanitizer bundles must be native')
     deployment = {}
     for arch in arches:
         commands = subprocess.check_output(['otool','-arch',arch,'-l',executable], text=True, timeout=30)
@@ -208,11 +237,7 @@ def check_bundle(bundle, version, architectures):
         require(len(values)==1 and tuple(map(int,values[0].split('.'))) in ((11,0),(11,0,0)),
                 'Unexpected Mach-O minimum deployment target for '+arch)
         deployment[arch] = values[0]
-        links = subprocess.check_output(['otool', '-arch', arch, '-L', executable], text=True, timeout=30)
-        for link in links.splitlines()[1:]:
-            name = link.strip().split(' (compatibility version ', 1)[0]
-            require(name.startswith(('/usr/lib/', '/System/Library/')),
-                    'Unexpected non-system dependency: ' + name)
+        check_linkage(executable, arch, commands, profile)
     if suffix == '.component':
         units = info.get('AudioComponents', [])
         require(len(units) == 1 and all(units[0].get(k) == v for k, v in
@@ -224,5 +249,8 @@ def check_bundle(bundle, version, architectures):
         require(len(entries) == len(VST3_CLASSES)
                 and {entry['Category']: entry['CID'] for entry in entries} == VST3_CLASSES
                 and all(entry['Version'] == version for entry in entries), 'Unexpected VST3 class identity')
-    return {'architectures': sorted(arches), 'executable_sha256': digest(executable),
-            'bundle_identifier': identifier, 'version': version, 'minimum_macos': deployment}
+    metadata = {'architectures': sorted(arches), 'executable_sha256': digest(executable),
+                'bundle_identifier': identifier, 'version': version, 'minimum_macos': deployment}
+    if profile in SANITIZER_RUNTIMES:
+        metadata['sanitizer_runtime'] = SANITIZER_RUNTIMES[profile]
+    return metadata
