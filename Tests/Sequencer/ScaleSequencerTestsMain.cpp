@@ -877,56 +877,77 @@ void testQueuedNotificationAfterProcessorDestruction()
            "L3b: queued notification is inert after processor destruction");
 }
 
-// L4: rebuild listeners under a store storm; coalescing must keep schedules << stores.
+// L4: replace a listener while a burst of worker stores has a drain queued.
 void testQueuedNotificationsAcrossRepeatedListenerRebuild()
 {
     swaraxt::SequenceState state;
-    std::atomic<int> calls { 0 };
-    std::atomic<bool> run { true };
-
-    std::thread worker([&]
+    struct Listener final : swaraxt::SequenceState::Listener
     {
-        int length = 1;
-        while (run.load(std::memory_order_acquire))
+        explicit Listener(const swaraxt::SequenceState& source) : sequence(source) {}
+
+        void sequenceStateChanged() override
         {
-            auto snapshot = state.snapshot();
-            snapshot.length = static_cast<uint8_t>((length++ % 16) + 1);
-            state.store(snapshot);
+            ++calls;
+            length = sequence.snapshot().length;
+            onMessageThread = juce::MessageManager::getInstance()->isThisTheMessageThread();
         }
-    });
 
-    for (int cycle = 0; cycle < 25; ++cycle)
+        const swaraxt::SequenceState& sequence;
+        int calls = 0;
+        int length = 0;
+        bool onMessageThread = false;
+    };
+
+    constexpr int rebuilds = 25;
+    constexpr int storesPerRebuild = 128;
+    for (int cycle = 0; cycle < rebuilds; ++cycle)
     {
-        struct Listener : swaraxt::SequenceState::Listener
+        Listener replacement(state);
+        const auto before = state.notifyStatsForTests();
         {
-            std::atomic<int>* counter = nullptr;
-            void sequenceStateChanged() override
+            Listener retiring(state);
+            state.addListener(&retiring);
+            std::thread worker([&state, cycle]
             {
-                if (counter != nullptr)
-                    counter->fetch_add(1, std::memory_order_relaxed);
-            }
-        } listener;
-        listener.counter = &calls;
-        state.addListener(&listener);
-        // Keep the first listener alive until the worker's queued delivery.
-        // Subsequent cycles still exercise rapid listener replacement.
-        if (cycle == 0)
-            swaraxt::test::dispatchUntil([&] { return calls.load(std::memory_order_relaxed) > 0; });
-        else
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(2);
-        state.removeListener(&listener);
+                auto snapshot = state.snapshot();
+                for (int store = 0; store < storesPerRebuild; ++store)
+                {
+                    snapshot.length = static_cast<uint8_t>((cycle + store) % 16 + 1);
+                    state.store(snapshot);
+                }
+            });
+            worker.join();
+
+            const auto queued = state.notifyStatsForTests();
+            expect(retiring.calls == 0 && queued.asyncDeliveries == before.asyncDeliveries
+                       && queued.asyncSchedules == before.asyncSchedules + 1,
+                   "L4: worker stores coalesce into one queued notification");
+            state.removeListener(&retiring);
+        }
+
+        state.addListener(&replacement);
+        const auto delivered = swaraxt::test::dispatchUntil([&]
+        {
+            return state.notifyStatsForTests().asyncDeliveries > before.asyncDeliveries;
+        });
+        state.removeListener(&replacement);
+        expect(delivered, "L4: queued notification drains after rebuilding the listener");
+        if (!delivered)
+            return;
+
+        const auto after = state.notifyStatsForTests();
+        const int expectedLength = (cycle + storesPerRebuild - 1) % 16 + 1;
+        expect(replacement.calls == 1 && replacement.onMessageThread
+                   && replacement.length == expectedLength,
+               "L4: replacement listener sees the last worker store once on the message thread");
+        expect(after.asyncDeliveries == before.asyncDeliveries + 1
+                   && !state.notificationArmedForTests() && !state.notificationPendingForTests(),
+               "L4: the drain leaves no queued notification behind");
     }
 
-    run.store(false, std::memory_order_release);
-    worker.join();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
     const auto stats = state.notifyStatsForTests();
-    std::printf("L4 rebuild listener calls=%d schedules=%u deliveries=%u\n",
-                calls.load(), stats.asyncSchedules, stats.asyncDeliveries);
-    expect(calls.load(std::memory_order_relaxed) > 0,
-           "L4: at least one queued notification reached a live listener");
-    expect(stats.asyncSchedules <= stats.asyncDeliveries + 8,
-           "L4: armed coalescing keeps outstanding schedules near deliveries");
+    std::printf("L4 rebuilds=%d schedules=%u deliveries=%u\n",
+                rebuilds, stats.asyncSchedules, stats.asyncDeliveries);
 }
 
 // Coalesce: 100k worker stores must not enqueue 100k callAsync jobs.
@@ -1119,6 +1140,7 @@ int main()
     juce::ScopedJuceInitialiser_GUI juce;
     // Exercise listener delivery before the processor stress cases queue GUI work.
     testOffThreadSequenceStoreDoesNotEnterTheListenerInline();
+    testQueuedNotificationsAcrossRepeatedListenerRebuild();
     testAudiblePitchMatrix();
     testDegreeChangeWithSameIdentity();
     testModeIsolationAndRandom();
@@ -1129,7 +1151,6 @@ int main()
     testWorkerNotificationOverlapsListenerDestruction();
     testQueuedNotificationAfterSequenceDestruction();
     testQueuedNotificationAfterProcessorDestruction();
-    testQueuedNotificationsAcrossRepeatedListenerRebuild();
     testNotificationCoalescingBoundsOutstandingQueue();
     testSetCurrentProgramSerializedAgainstRestore();
     testPresetMetadataCoherentUnderConcurrentSave();
