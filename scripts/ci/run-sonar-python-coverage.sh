@@ -27,6 +27,7 @@ export OPENBLAS_NUM_THREADS=1
     Tools.SrcQuality.test_analysis_tools Tools.test_factory_audit
 "$python" -m coverage run Tests/Presets/FactoryGeneratorTests.py
 "$python" -m coverage run Tests/Diagnostics/VerifyQualificationTests.py
+"$python" -m coverage run -m unittest discover -s scripts/macos -p "test_*.py"
 "$python" -m coverage combine
 "$python" -m coverage xml -o "$evidence/python-coverage.xml"
 "$python" - "$evidence/python-coverage.xml" <<'PY'

@@ -986,15 +986,19 @@ void testNotificationCoalescingBoundsOutstandingQueue()
     for (auto& worker : workers)
         worker.join();
 
-    // Final length publish so delivery observes the newest generation.
-    {
-        auto snapshot = state.snapshot();
-        snapshot.length = 16;
-        state.store(snapshot);
-    }
+    // Publish a deterministic final value after the competing writers finish.
+    auto final = state.snapshot();
+    final.length = 16;
+    state.store(final);
+
+    // The message thread has been joining producers, so the entire burst
+    // must still be represented by one pending drain.
+    const auto queued = state.notifyStatsForTests();
+    expect(queued.asyncSchedules == 1 && queued.asyncDeliveries == 0
+               && listener.calls.load(std::memory_order_relaxed) == 0,
+           "coalesce: the worker burst queues one drain without inline delivery");
     const auto delivered = swaraxt::test::dispatchUntil([&] {
-        return listener.calls.load(std::memory_order_relaxed) > 0
-            && state.notifyStatsForTests().asyncDeliveries > 0;
+        return state.notifyStatsForTests().asyncDeliveries > 0;
     });
     const auto stats = state.notifyStatsForTests();
     const auto finalLength = state.snapshot().length;
@@ -1003,10 +1007,10 @@ void testNotificationCoalescingBoundsOutstandingQueue()
                 listener.calls.load(), static_cast<unsigned>(finalLength));
     expect(finalLength == 16, "coalesce: newest sequence length is visible");
     expect(delivered, "coalesce: at least one queued delivery reached the listener");
-    expect(stats.asyncSchedules < 5000,
-           "coalesce: async schedules stay far below the store flood");
-    expect(stats.asyncDeliveries <= stats.asyncSchedules + 4,
-           "coalesce: deliveries do not unboundedly exceed schedules");
+    expect(stats.asyncSchedules == 1 && stats.asyncDeliveries == 1
+               && listener.calls.load(std::memory_order_relaxed) == 1
+               && !state.notificationArmedForTests() && !state.notificationPendingForTests(),
+           "coalesce: one delivery settles the entire burst");
     state.removeListener(&listener);
 }
 
@@ -1141,6 +1145,7 @@ int main()
     // Exercise listener delivery before the processor stress cases queue GUI work.
     testOffThreadSequenceStoreDoesNotEnterTheListenerInline();
     testQueuedNotificationsAcrossRepeatedListenerRebuild();
+    testNotificationCoalescingBoundsOutstandingQueue();
     testAudiblePitchMatrix();
     testDegreeChangeWithSameIdentity();
     testModeIsolationAndRandom();
@@ -1151,7 +1156,6 @@ int main()
     testWorkerNotificationOverlapsListenerDestruction();
     testQueuedNotificationAfterSequenceDestruction();
     testQueuedNotificationAfterProcessorDestruction();
-    testNotificationCoalescingBoundsOutstandingQueue();
     testSetCurrentProgramSerializedAgainstRestore();
     testPresetMetadataCoherentUnderConcurrentSave();
     testProcessBlockTimingUncontended();
