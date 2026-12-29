@@ -10,8 +10,10 @@ import os
 from pathlib import Path
 import select
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -48,7 +50,22 @@ def snapshot(group):
                                     [pid,ppid,pgid,uid,rss,*fields[5:]])))
     return members
 
-def supervise(status_fd, control_fd, argv):
+def supervise(status_fd, control_fd, command_fd):
+    # The controller passes only descriptors to the internal CLI. Its private,
+    # unlinked command file is closed before the supervised program starts.
+    fds = (status_fd, control_fd, command_fd)
+    if min(fds) < 3 or len(set(fds)) != len(fds) or os.getpid() != os.getsid(0) or os.getpid() != os.getpgrp():
+        raise RuntimeError('Invalid owned supervisor session or descriptors')
+    command_info = os.fstat(command_fd)
+    if (not stat.S_ISREG(command_info.st_mode) or command_info.st_nlink != 0
+            or not all(stat.S_ISFIFO(os.fstat(fd).st_mode) for fd in (status_fd, control_fd))):
+        raise RuntimeError('Invalid owned supervisor inputs')
+    with os.fdopen(command_fd, encoding='utf-8') as stream:
+        argv = json.load(stream)
+    if (not isinstance(argv, list) or not argv or not argv[0]
+            or any(not isinstance(arg, str) or '\0' in arg for arg in argv)):
+        raise RuntimeError('Invalid owned supervisor argument list')
+
     def send(value):
         try:os.write(status_fd,(json.dumps(value)+'\n').encode())
         except BrokenPipeError:lost_controller()
@@ -61,7 +78,7 @@ def supervise(status_fd, control_fd, argv):
         os.killpg(os.getpgrp(),signal.SIGKILL)
     send({'ready':True,'pgid':os.getpgrp(),'sid':os.getsid(0),'uid':os.getuid()})
     try:
-        child=subprocess.Popen(argv,close_fds=True)
+        child = subprocess.Popen(argv, shell=False, close_fds=True)
         while child.poll() is None:
             readable,_,_=select.select([control_fd],[],[],.1)
             if readable and not os.read(control_fd,1):lost_controller()
@@ -114,10 +131,15 @@ def run_process(argv, *, cwd, env, stdout, timeout):
         except OSError as error:
             report['errors'].append({'operation':'signal','signal':int(sig),'errno':error.errno})
     try:
-        process=subprocess.Popen([sys.executable,'-B',str(Path(__file__).resolve()),
-            '--supervise',str(status_write),str(control_read),'--',*map(str,argv)],
-            cwd=cwd,env=env,stdout=stdout,stderr=subprocess.STDOUT,
-            start_new_session=True,pass_fds=(status_write,control_read))
+        with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as command:
+            json.dump(list(map(str, argv)), command)
+            command.seek(0)
+            fds = (status_write, control_read, command.fileno())
+            process = subprocess.Popen(
+                [sys.executable, '-B', str(Path(__file__).resolve()), '--supervise', *map(str, fds)],
+                cwd=cwd, env=env, stdout=stdout, stderr=subprocess.STDOUT,
+                start_new_session=True, pass_fds=fds,
+            )
         os.close(status_write);status_write=None;os.close(control_read);control_read=None
         buffer=b'';ready=False;done=False;next_sample=start+1
         while not done:
@@ -185,6 +207,6 @@ def run_process(argv, *, cwd, env, stdout, timeout):
     return ProcessResult(original,report)
 
 if __name__=='__main__':
-    if len(sys.argv)<6 or sys.argv[1]!='--supervise' or sys.argv[4]!='--':
-        raise SystemExit('Owned supervisor arguments required')
-    supervise(int(sys.argv[2]),int(sys.argv[3]),sys.argv[5:])
+    if len(sys.argv) != 5 or sys.argv[1] != '--supervise' or not all(fd.isdecimal() for fd in sys.argv[2:]):
+        raise SystemExit('Owned supervisor descriptors required')
+    supervise(*map(int, sys.argv[2:]))
