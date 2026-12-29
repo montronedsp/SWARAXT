@@ -3,7 +3,9 @@
 """Package a sealed public Universal build for local QA."""
 import argparse
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -13,7 +15,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from policy import (ARCHES, AVRLIB_SHA, FORMATS, JUCE_SHA, SHRUTHI_SHA, SOURCE,
-                    admit, check_bundle, digest, files_manifest, git, require)
+                    admit, check_bundle, digest, files_manifest, git, require, revision)
 
 
 def run(*args):
@@ -32,26 +34,63 @@ def normalize(root):
         path.chmod(0o755 if path.is_dir() or path.stat().st_mode & stat.S_IXUSR else 0o644)
 
 
+def source_member_names(directory, sha, archive_root):
+    tree = subprocess.check_output(
+        ['git', '-C', directory, 'ls-tree', '--full-tree', '-r', '-t', '--name-only', '-z', sha],
+        timeout=60,
+    )
+    names = {}
+    for entry in tree.split(b'\0')[:-1]:
+        name = os.fsdecode(entry)
+        if ('\\' in name or ':' in name or any(ord(char) < 32 for char in name)
+                or any(part in ('', '.', '..') or part.endswith((' ', '.')) for part in name.split('/'))):
+            raise RuntimeError('Unsafe path in the pinned source tree')
+        names[name] = f'{archive_root}/{name}'
+    return names
+
+
+def copy_source_members(exported, archive, names, written):
+    for member in exported:
+        # The Git tree supplies the output name. The input archive supplies the
+        # bytes, but cannot supply an output path or carry PAX headers forward.
+        output_name = names.get(member.name)
+        if output_name is None or output_name in written or member.type not in (tarfile.REGTYPE, tarfile.DIRTYPE):
+            raise RuntimeError('Unexpected Git archive entry')
+        written.add(output_name)
+        output = tarfile.TarInfo(output_name)
+        output.type = member.type
+        output.mode = 0o755 if member.isdir() or member.mode & stat.S_IXUSR else 0o644
+        output.mtime = member.mtime
+        if member.isfile():
+            output.size = member.size
+            with exported.extractfile(member) as content:
+                archive.addfile(output, content)
+        else:
+            archive.addfile(output)
+
+
 def source_archive(destination, source_sha, juce, prefix):
+    require(re.fullmatch(r'SwaraXT-source-[0-9]+[.][0-9]+[.][0-9]+', prefix), 'Invalid source archive root')
     shruthi = SOURCE / 'third_party/shruthi-1'
-    inputs = ((SOURCE, source_sha, ''), (juce, JUCE_SHA, 'third_party/JUCE'),
-              (shruthi, SHRUTHI_SHA, 'third_party/shruthi-1'),
-              (shruthi / 'avrlib', AVRLIB_SHA, 'third_party/shruthi-1/avrlib'))
-    with tarfile.open(destination, 'w:gz') as archive:
-        for directory, sha, subdir in inputs:
-            require(git(directory, 'rev-parse', '--show-toplevel') == str(directory.resolve())
-                    and git(directory, 'rev-parse', 'HEAD') == sha, 'Corresponding source pin mismatch')
-            with tempfile.TemporaryFile() as staging:
-                subprocess.run(['git', '-C', directory, 'archive', '--format=tar', sha],
-                               stdout=staging, check=True, timeout=300)
-                staging.seek(0)
-                with tarfile.open(fileobj=staging) as exported:
-                    for member in exported:
-                        relative = Path(member.name)
-                        require(not relative.is_absolute() and '..' not in relative.parts
-                                and (member.isfile() or member.isdir()), 'Unexpected Git archive entry')
-                        member.name = str(Path(prefix) / subdir / relative)
-                        archive.addfile(member, exported.extractfile(member) if member.isfile() else None)
+    inputs = ((SOURCE, revision(source_sha), prefix),
+              (juce, JUCE_SHA, f'{prefix}/third_party/JUCE'),
+              (shruthi, SHRUTHI_SHA, f'{prefix}/third_party/shruthi-1'),
+              (shruthi / 'avrlib', AVRLIB_SHA, f'{prefix}/third_party/shruthi-1/avrlib'))
+    written = set()
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+        candidate = Path(temporary) / 'source.tar.gz'
+        with tarfile.open(candidate, 'w:gz') as archive:
+            for directory, sha, archive_root in inputs:
+                require(git(directory, 'rev-parse', '--show-toplevel') == str(directory.resolve())
+                        and git(directory, 'rev-parse', 'HEAD') == sha, 'Corresponding source pin mismatch')
+                names = source_member_names(directory, sha, archive_root)
+                with tempfile.TemporaryFile() as staging:
+                    subprocess.run(['git', '-C', directory, 'archive', '--format=tar', sha],
+                                   stdout=staging, check=True, timeout=300)
+                    staging.seek(0)
+                    with tarfile.open(fileobj=staging) as exported:
+                        copy_source_members(exported, archive, names, written)
+        candidate.replace(destination)
 
 
 def package(args):
