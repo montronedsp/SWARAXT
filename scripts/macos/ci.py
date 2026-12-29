@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from login_context import run_login
 from pluginval_evidence import pluginval_passed
 from policy import (ARCHES, AVRLIB_SHA, FORMATS, JUCE_SHA, PROFILES, SDK_SHA, SHRUTHI_SHA,
-                    SOURCE, admit, check_bundle, digest, files_manifest, git, hosted_root,
+                    SOURCE, admit, check_bundle, check_linkage, digest, files_manifest, git, hosted_root,
                     require, run_process, safe_extract_tar, safe_extract_zip, verify_actual_host_output)
 from reference import verify_capture
 
@@ -34,7 +34,7 @@ FOCUSED = (
     'SwaraXTMidiInputTuningTests', 'SwaraXTSequencerMidi-post-render',
     'SwaraXTStandaloneMidiLifecycle', 'SwaraXTShruthiFactoryPresetTests',
     'SwaraXTPlaybackRegressionTests', 'SwaraBoardGuiTests', 'SwaraXTFineFxIntegrationTests',
-    'SwaraXTClassicDcBypassDifferential', 'SwaraXTScaleSequencerTests',
+    'SwaraXTClassicDcBypassDifferential', 'SwaraXTScaleSequencerTests', 'SwaraXTSequenceNotificationTests',
 )
 EXACT = ('SwaraXTHostSrcExactParityTests', 'SwaraXTDspFxNativeExactParityTests',
          'SwaraXTDspFxIntegratedExactParityTests')
@@ -69,12 +69,12 @@ def ctest_results(path):
     return results
 
 
-def bundle_inventory(directory, version, arches):
+def bundle_inventory(directory, version, arches, *, profile='Release'):
     checked = {}
     inventory = {}
     for fmt, path in FORMAT_PATHS.items():
         bundle = directory / path
-        checked[fmt] = check_bundle(bundle, version, arches)
+        checked[fmt] = check_bundle(bundle, version, arches, profile=profile)
         subprocess.run(['codesign', '--verify', '--deep', '--strict', bundle], check=True, timeout=60)
         require('Signature=adhoc' in subprocess.check_output(['codesign', '-dv', bundle],
                 stderr=subprocess.STDOUT, text=True, timeout=30), 'Universal evidence must use ad-hoc sealing')
@@ -118,6 +118,10 @@ class Campaign:
         print('END', name, code, flush=True)
         require(cleanup is None or cleanup['success'], 'Owned process cleanup failed: ' + name)
         if expected is not None and code != expected:
+            if name == 'ctest' and (self.root / 'ctest.xml').is_file():
+                for case in ET.parse(self.root / 'ctest.xml').iter('testcase'):
+                    if case.get('status') != 'run' or case.find('failure') is not None:
+                        print('Failed CTest case:', case.get('name'), flush=True)
             print(log.read_text(errors='replace')[-10000:], flush=True)
             raise RuntimeError('Command failed: ' + name)
         return code
@@ -202,7 +206,7 @@ class Campaign:
     def seal(self, directory, arches):
         for fmt, path in FORMAT_PATHS.items():
             self.command('seal-' + fmt, ['codesign', '--force', '--sign', '-', '--timestamp=none', directory / path])
-        return bundle_inventory(directory, self.report['source']['version'], arches)
+        return bundle_inventory(directory, self.report['source']['version'], arches, profile=self.args.profile)
 
     def universal(self):
         self.configure(False, universal=True)
@@ -255,6 +259,9 @@ class Campaign:
             binary = self.root / (label + '-negative')
             self.command(label + '-control-build', ['xcrun', 'clang++', '-std=c++17', '-O1', '-g',
                          *FLAGS[profile], source, '-o', binary])
+            # A missing or mismatched runtime should fail before the full native build.
+            commands = output('otool', '-arch', self.args.arch, '-l', binary)
+            check_linkage(binary, self.args.arch, commands, profile)
             name = label + '-negative-control'
             status = self.command(name, [binary], expected=None)
             require(status != 0 and SANITIZER_MARKERS[label] in (self.root / (name + '.log')).read_text(),
@@ -265,6 +272,10 @@ class Campaign:
     def host(self):
         path = self.build / 'Tests/Apple/SwaraXTApplePluginHost_artefacts' / self.config / 'SwaraXTApplePluginHost'
         require(output('lipo', '-archs', path) == self.args.arch, 'Native host architecture differs')
+        commands = output('otool', '-arch', self.args.arch, '-l', path)
+        runtime = check_linkage(path, self.args.arch, commands, self.args.profile)
+        if runtime:
+            self.report['host_runtime'] = runtime
         return path
 
     def validators(self, fmt, bundle):
@@ -374,6 +385,10 @@ class Campaign:
         if flags:
             targets.extend(('SwaraXTApplePluginHost', 'SwaraXT_AU', 'SwaraXT_VST3', 'SwaraXT_Standalone'))
         self.compile(*targets)
+        if flags:
+            # Check the instrumented products before spending hours on CTest.
+            self.report['native_bundles'], _ = self.seal(self.products(), (self.args.arch,))
+            self.save()
         listing = json.loads(output('ctest', '--test-dir', self.build, '--show-only=json-v1'))
         cases = {test['name'] for test in listing['tests']}
         require(set(FOCUSED) <= cases and len(cases) > 100, 'Incomplete public test inventory')
@@ -384,6 +399,7 @@ class Campaign:
         junit = self.root / 'ctest.xml'
         expression = '^(' + '|'.join(map(re.escape, selected)) + ')$'
         self.command('ctest', ['ctest', '--test-dir', self.build, '--no-tests=error', '--output-on-failure',
+                     '--test-output-size-failed', '16777216',
                      '--parallel', '1', '--output-junit', junit, '-R', expression],
                      login=True, timeout=16200)
         passed = ctest_results(junit)
@@ -391,7 +407,6 @@ class Campaign:
         for name in EXACT:
             require(passed.get(name) == 'PASS', 'Missing immutable public reference check: ' + name)
         if flags:
-            self.seal(self.products(), (self.args.arch,))
             self.run_hosts(self.products())
         if self.args.profile == 'Release':
             capture = self.build / 'Tests/SwaraXTClassicMatrixCapture_artefacts/Release/SwaraXTClassicMatrixCapture'

@@ -244,7 +244,7 @@ void headroomAndTailTests()
         obsoleteAdcSamples+=input.processedSamples();
     }
     require(obsoleteAdcSamples==0,"Classic FX never traverses the obsolete DSP-board ADC/filter path");
-    std::cout<<"40 factories and 14 operators finite; obsolete ADC samples="<<obsoleteAdcSamples<<'\n';
+    std::cout<<bank.getNumPrograms()<<" factories and 14 operators finite; obsolete ADC samples="<<obsoleteAdcSamples<<'\n';
 
     for(int choice:{0,6})
     {

@@ -48,7 +48,7 @@ jobs:
           PYTHONPATH=scripts/macos python -B -c 'import sys; from policy import admit; print(admit(sys.argv[1]))' "$REVIEWED_SHA"
           python -B scripts/macos/artifact_policy.py --tracked
           python -B scripts/macos/audit_from_chars.py
-          python -B scripts/macos/test_policy.py
+          python -B -m unittest discover -s scripts/macos -p "test_*.py"
           cmake --list-presets
       - name: Validate macOS workflows
         shell: bash

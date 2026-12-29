@@ -195,6 +195,32 @@ class Runner(unittest.TestCase):
         for name, sha in manifest['sha256'].items():
             self.assertEqual(policy.digest(args.output / name), sha)
 
+    def test_sanitizer_linkage(self):
+        resource = self.root / 'clang'
+        directory = resource / 'lib/darwin'
+        directory.mkdir(parents=True)
+        commands = f'cmd LC_RPATH\n cmdsize 96\n path {directory} (offset 12)\n'
+        for profile, runtime in policy.SANITIZER_RUNTIMES.items():
+            (directory / runtime).touch()
+            links = f'binary:\n/usr/lib/libSystem.B.dylib\n@rpath/{runtime} (compatibility version 0.0.0)'
+            with self.subTest(profile=profile), patch('policy.subprocess.check_output') as output:
+                output.side_effect = [links, str(resource), 'arm64 x86_64']
+                self.assertEqual(policy.check_linkage('binary', 'arm64', commands, profile), runtime)
+                for other in set(policy.PROFILES) - {profile}:
+                    output.side_effect = [links]
+                    with self.assertRaises(RuntimeError):
+                        policy.check_linkage('binary', 'arm64', commands, other)
+                for invalid in ('binary:\n/usr/lib/libSystem.B.dylib', links + '\n@rpath/extra.dylib'):
+                    output.side_effect = [invalid]
+                    with self.assertRaisesRegex(RuntimeError, 'dependencies'):
+                        policy.check_linkage('binary', 'arm64', commands, profile)
+                output.side_effect = [links, str(resource)]
+                with self.assertRaisesRegex(RuntimeError, 'search path'):
+                    policy.check_linkage('binary', 'arm64', commands.replace(str(directory), '/tmp'), profile)
+                output.side_effect = [links, str(resource), 'x86_64']
+                with self.assertRaisesRegex(RuntimeError, 'does not support'):
+                    policy.check_linkage('binary', 'arm64', commands, profile)
+
     def test_bundle_identity(self):
         for fmt, path in ci.FORMAT_PATHS.items():
             bundle = self.root / path
@@ -269,8 +295,10 @@ class Runner(unittest.TestCase):
                     (job.root / (name + '.log')).write_text(ci.SANITIZER_MARKERS[name.split('-')[0]])
                     return 1
                 return 0
-            with patch.object(job, 'command', side_effect=command):
+            with patch.object(job, 'command', side_effect=command), patch('ci.output'), \
+                    patch('ci.check_linkage') as linkage:
                 job.sanitizer_controls()
+            self.assertEqual(linkage.call_count, 2 if profile == 'asan-ubsan' else 1)
             self.assertEqual(job.report['sanitizer_controls'], 'PASS')
 
     def test_host_cleanup_and_validators(self):
@@ -302,7 +330,7 @@ class Runner(unittest.TestCase):
                     stream.writestr('pluginval.app/Contents/MacOS/pluginval', b'fixture')
             return 0
 
-        with patch('ci.AU_PATH', target), patch('ci.output', return_value='arm64'), \
+        with patch('ci.AU_PATH', target), patch('ci.check_linkage'), patch('ci.output', return_value='arm64'), \
                 patch('ci.git', return_value=ci.SDK_SHA), patch('ci.digest', return_value=ci.PLUGINVAL_SHA), \
                 patch.object(job, 'command', side_effect=command):
             job.run_hosts(products, external=True)
@@ -327,7 +355,8 @@ class Runner(unittest.TestCase):
             for cpu in (0x1000007, 0x100000c):
                 data += struct.pack('<II', 0xfeedfacf, cpu)
             binary.write_bytes(data)
-        def bundle(path, version, arches):
+        def bundle(path, version, arches, *, profile):
+            self.assertEqual(profile, 'Release')
             return dict(version=version, executable_sha256=policy.digest(path / 'Contents/MacOS/Swara XT'),
                         bundle_identifier='com.MontroneDSP.SwaraXT', minimum_macos=dict.fromkeys(arches, '11.0'))
         with patch.object(job, 'configure'), patch.object(job, 'compile'), patch.object(job, 'command'), \
@@ -389,6 +418,12 @@ class Runner(unittest.TestCase):
         listing.write_text(json.dumps(objects))
         job.report.update(compile_audit=dict(production=12, sanitizer_flags=flags), sanitizer_controls='PASS',
                           actual_hosts={'AU': 'PASS', 'VST3': 'PASS'})
+        runtime = policy.SANITIZER_RUNTIMES['tsan']
+        job.report['host_runtime'] = runtime
+        job.report['native_bundles'] = {
+            fmt: dict(sanitizer_runtime=runtime, architectures=['arm64'], version=self.identity['version'])
+            for fmt in ci.FORMAT_PATHS
+        }
         job.report['commands']['tsan-negative-control'] = dict(exit_code=1)
         (job.root / 'tsan-negative-control.log').write_text(ci.SANITIZER_MARKERS['tsan'])
         for fmt in ('AU', 'VST3'):
@@ -397,6 +432,10 @@ class Runner(unittest.TestCase):
                 'Variant D latency: 96000 Hz, 35 samples\n'
                 'PASS: actual plugin two-instance audio/editor/state/reopen lifecycle\n')
         gate.verify_native(job.root, job.report)
+        job.report['host_runtime'] = policy.SANITIZER_RUNTIMES['asan-ubsan']
+        with self.assertRaisesRegex(RuntimeError, 'runtime'):
+            gate.verify_native(job.root, job.report)
+        job.report['host_runtime'] = runtime
         objects[0]['flags'] = []
         listing.write_text(json.dumps(objects))
         with self.assertRaisesRegex(RuntimeError, 'instrumentation'):
