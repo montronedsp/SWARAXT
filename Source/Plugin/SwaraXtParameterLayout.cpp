@@ -66,7 +66,23 @@ juce::AudioParameterFloat* cutoffParam()
             return start * std::pow(end / start, normalized);
         },
         [](float start, float end, float physical) {
-            return std::log(juce::jlimit(start, end, physical) / start) / std::log(end / start);
+            const float ratio = end / start;
+            const float logRatio = std::log(ratio);
+            const auto normalize = [start, end, logRatio](float hz) {
+                return std::log(juce::jlimit(start, end, hz) / start) / logRatio;
+            };
+            float normalized = normalize(physical);
+            // APVTS reads the parameter back before saving Hz, then normalizes
+            // those Hz again on restore. Settle on the same float position on
+            // both paths. The full Windows float domain takes at most 13 steps.
+            for (int step = 0; step < 16; ++step)
+            {
+                const float next = normalize(start * std::pow(ratio, normalized));
+                if (next == normalized)
+                    break;
+                normalized = next;
+            }
+            return normalized;
         },
         [](float start, float end, float physical) {
             return juce::jlimit(start, end, physical);
