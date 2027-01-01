@@ -328,4 +328,4 @@ Right-click the panel for Classic filter quality and appearance settings.
 
 ---
 
-SWARA XT 1.5.1 release candidate — MontroneDSP
+SWARA XT 1.5.2 release candidate — MontroneDSP

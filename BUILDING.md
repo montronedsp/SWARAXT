@@ -1,6 +1,6 @@
 # Building Swara XT
 
-The qualification candidate identifies itself as **1.5.1**. Published builds are available on the [releases page](https://github.com/montronedsp/SWARAXT/releases/latest).
+The qualification candidate identifies itself as **1.5.2**. Published builds are available on the [releases page](https://github.com/montronedsp/SWARAXT/releases/latest).
 
 ## Requirements
 

@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.5.1 (Unreleased)
+## 1.5.2 (Unreleased)
+
+- Refine Classic IR3109 pole saturation and self-oscillation tracking across Eco, Normal and High.
+- Add optional Ultra feedback in Global. It defaults to Off and works independently of filter quality.
+- Stabilize cutoff readback when restoring saved projects.
+
+## 1.5.1
 
 - Add Universal 2 macOS builds for AU, VST3 and Standalone, with a staged native qualification workflow.
 - Preserve the Classic audio path and public factory bank while adding native macOS compatibility and once-per-host-process startup showcase handling.
