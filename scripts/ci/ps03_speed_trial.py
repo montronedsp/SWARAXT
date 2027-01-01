@@ -29,7 +29,7 @@ patched = script[:script.index("if sys.platform == 'darwin':")].replace(
     "str(fixture), '-o', str(exe)", "str(fixture), str(build/'tanh.o'), '-o', str(exe)")
 exec(compile(patched, scope['__file__'], 'exec'), scope)
 sources={}
-for name,op in [('stock','std::tanh'),('wider','probeWide'),('coremath','cr_tanh'),('sinh-cosh','probeSinhCosh')]:
+for name,op in [('stock','std::tanh'),('wider','probeWide'),('coremath','cr_tanh'),('sinh-cosh','probeSinhCosh'),('sinh-sqrt','probeSinhSqrt'),('sinh-fused-sqrt','probeSinhFusedSqrt')]:
     fn = """
 extern "C" double cr_tanh(double);
 namespace swaraxt {
@@ -37,8 +37,18 @@ inline double probeWide(double x) noexcept {
     return static_cast<double>(std::tanh(static_cast<long double>(x)));
 }
 inline double probeSinhCosh(double x) noexcept {
-    if (std::abs(x)>=20.0) return std::copysign(1.0,x);
+    if (!std::isfinite(x) || std::abs(x) >= 20.0) return std::tanh(x);
     return std::sinh(x)/std::cosh(x);
+}
+inline double probeSinhSqrt(double x) noexcept {
+    if (!std::isfinite(x) || std::abs(x) >= 20.0) return std::tanh(x);
+    const double s = std::sinh(x);
+    return s / std::sqrt(1.0 + s * s);
+}
+inline double probeSinhFusedSqrt(double x) noexcept {
+    if (!std::isfinite(x) || std::abs(x) >= 20.0) return std::tanh(x);
+    const double s = std::sinh(x);
+    return s / std::sqrt(std::fma(s,s,1.0));
 }
 }
 """
