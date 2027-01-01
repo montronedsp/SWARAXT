@@ -5,78 +5,50 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'Source/Engine/Filter/**'
-      - 'Tests/Architecture/Ir3109BoardTests.cpp'
-      - 'Tests/Filter/Ir3109SolverReference.h'
-      - 'Tests/Filter/ProductionSolverTestsMain.cpp'
       - '.github/workflows/ir3109-focused.yml'
+      - 'Source/Engine/Filter/**'
+      - 'Tests/Filter/Ir3109SolverReference.h'
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  circuit:
-    name: ${{ matrix.runner }} / Release
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  replay:
     if: github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+    name: ${{ matrix.runner }} / board replay
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            preset: linux-release
-            options: ''
-          - runner: macos-15
-            preset: mac-release
-            options: -DCMAKE_OSX_ARCHITECTURES=arm64
+        runner: [ubuntu-24.04, macos-15]
     steps:
-      - name: Preserve LF checkout identity
-        if: runner.os == 'Windows'
-        shell: bash
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          python-version: '3.12'
-      - name: Prepare Linux dependencies
-        if: runner.os == 'Linux'
-        run: bash scripts/ci/setup-linux.sh gcc
-      - name: Compare native floating-point operation choices
+          name: ps03-${{ matrix.runner }}
+          run-id: 53167727408
+          github-token: ${{ github.token }}
+          path: build/replay-input
+      - name: Replay the captured board inputs across math variants
         shell: bash
-        env:
-          REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
-          PRESET: ${{ matrix.preset }}
-          OPTIONS: ${{ matrix.options }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
-          requirements=scripts/ci/requirements-frontend.txt
           if [[ "$RUNNER_OS" == macOS ]]; then
             export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
-            requirements=scripts/macos/requirements-frontend.txt
           fi
-          python -m pip install --only-binary :all: --require-hashes -r "$requirements"
-          git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
-          juce_sha=$(cd scripts/ci && python -B -c 'from common import JUCE_SHA; print(JUCE_SHA)')
-          git init -q .cache/JUCE
-          git -C .cache/JUCE fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce_sha"
-          git -C .cache/JUCE checkout --detach FETCH_HEAD
-          test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a python scripts/ci/ps03_cases.py
-          else
-            python scripts/ci/ps03_cases.py
-          fi
-      - name: Retain the portability experiment
+          c++ --version
+          python3 scripts/ci/ps03_float_probe.py build/replay-input/stock/trace.bin
+      - name: Preserve the replay evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ps03-${{ matrix.runner }}
-          path: build/ps03-trial/
+          name: replay-${{ matrix.runner }}
+          path: build/float-probe/*/pcm.f32
           if-no-files-found: error
           retention-days: 14
