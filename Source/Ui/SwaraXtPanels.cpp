@@ -108,7 +108,9 @@ MainPanel::MainPanel()
     global.addAndMakeVisible(synthesis_);
     global.addAndMakeVisible(filterQualityLabel_);
     global.addAndMakeVisible(filterQuality_);
-    for (auto* label : { &synthesisLabel_, &filterQualityLabel_ })
+    global.addAndMakeVisible(filterUltraLabel_);
+    global.addAndMakeVisible(filterUltra_);
+    for (auto* label : { &synthesisLabel_, &filterQualityLabel_, &filterUltraLabel_ })
     {
         setTextRole(*label, TextRole::parameterLabel);
         label->setJustificationType(juce::Justification::centredLeft);
@@ -125,6 +127,11 @@ MainPanel::MainPanel()
     filterQualityLabel_.setText("QUALITY", juce::dontSendNotification);
     filterQualityLabel_.setTitle("Classic filter quality");
     filterQualityLabel_.setTooltip("Processing quality used by Classic IR3109");
+    filterUltraLabel_.setText("ULTRA", juce::dontSendNotification);
+    filterUltraLabel_.setTitle("Experimental Classic filter feedback");
+    filterUltraLabel_.setTooltip("Experimental buffer feedback. Uses more CPU at every quality setting.");
+    filterUltra_.setOptionHelp(0, "Standard Classic feedback");
+    filterUltra_.setOptionHelp(1, "Experimental buffer feedback with higher CPU use");
     perfModule_.addAndMakeVisible(boardViewButton_);
     boardViewButton_.getProperties().set("swaraxtCompactAction", true);
     boardViewButton_.setTooltip("Effects after the selected filter");
@@ -168,6 +175,10 @@ void MainPanel::attach(SwaraXtAudioProcessor& processor)
     processor_ = &processor;
     filterQuality_.onSelect = [this](int index) {
         processor_->selectFilterQuality(filterQualities[static_cast<std::size_t>(index)]);
+        refreshFilterQuality();
+    };
+    filterUltra_.onSelect = [this](int index) {
+        processor_->selectFilterUltra(index == 1);
         refreshFilterQuality();
     };
     refreshFilterQuality();
@@ -263,6 +274,7 @@ void MainPanel::lookAndFeelChanged()
 {
     synthesisLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
     filterQualityLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
+    filterUltraLabel_.setColour(juce::Label::textColourId, Palette::mutedText());
     seqViewButton_.setColour(juce::TextButton::textColourOffId,
                              Palette::skin().secondaryText);
     seqViewButton_.setColour(juce::TextButton::textColourOnId,
@@ -276,6 +288,7 @@ void MainPanel::refreshFilterQuality()
     if (processor_ == nullptr) return;
     const auto quality = std::find(filterQualities.begin(), filterQualities.end(), processor_->filterQuality());
     filterQuality_.setSelectedIndex(static_cast<int>(quality - filterQualities.begin()));
+    filterUltra_.setSelectedIndex(processor_->filterUltra() ? 1 : 0);
 }
 
 
@@ -392,8 +405,10 @@ void MainPanel::reflow()
     source.removeFromTop(Layout::moduleInnerPad);
     osc2_.setBounds(source);
 
-    filterModule_.setBounds(rightX, top, columnWidth, second - top);
-    perfModule_.setBounds(rightX, second, columnWidth, modulation - second);
+    // Five compact Global rows need 84 pixels below their header.
+    constexpr int globalTop = modulation - Layout::moduleHeaderRow - 2 * Layout::moduleInnerPad - 84;
+    filterModule_.setBounds(rightX, top, columnWidth, globalTop - top);
+    perfModule_.setBounds(rightX, globalTop, columnWidth, modulation - globalTop);
     lfoModule_.setBounds(leftX, modulation, columnWidth, bottom - modulation);
     envModule_.setBounds(rightX, modulation, columnWidth, bottom - modulation);
     mixModule_.setBounds(383, showingSequencer_ ? 105 : 184, 347, showingSequencer_ ? 398 : 323);
@@ -427,7 +442,7 @@ void MainPanel::reflow()
 
     auto filter = filterModule_.body().getLocalBounds();
     constexpr int compactRowHeight = 16;
-    filter = filter.reduced(0, 6);
+    filter = filter.reduced(0, 2);
     boardViewButton_.setBounds(203, 3, 47, compactRowHeight);
     perfModule_.setPrimaryActionBounds(boardViewButton_.getBounds());
     layoutRow(filter, { knobs_[kFilterCutoff].get(), knobs_[kFilterResonance].get(),
@@ -514,6 +529,8 @@ void MainPanel::reflow()
     synthesis_.setVisible(!showingBoard_);
     filterQualityLabel_.setVisible(!showingBoard_);
     filterQuality_.setVisible(!showingBoard_);
+    filterUltraLabel_.setVisible(!showingBoard_);
+    filterUltra_.setVisible(!showingBoard_);
     voice_.setVisible(!showingBoard_);
     inputTuning_.setVisible(!showingBoard_);
 
@@ -531,6 +548,7 @@ void MainPanel::reflow()
     row(*selectors_[kInputTune], inputTuning_);
     row(synthesisLabel_, synthesis_);
     row(filterQualityLabel_, filterQuality_);
+    row(filterUltraLabel_, filterUltra_);
 }
 
 }  // namespace swaraxt::ui

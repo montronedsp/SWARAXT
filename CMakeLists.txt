@@ -24,10 +24,6 @@ endif()
 include(CompilerWarnings)
 
 option(SWARA_BUILD_TESTS "Build SWARA XT test executables" OFF)
-option(SWARA_IR3109_BUFFER_AUDITION "Use buffered feedback in the Classic IR3109 for local audition" OFF)
-if(SWARA_IR3109_BUFFER_AUDITION)
-    add_compile_definitions(SWARAXT_IR3109_BUFFER_AUDITION=1)
-endif()
 
 set(SWARAXT_SHRUTHI_ROOT "${CMAKE_SOURCE_DIR}/third_party/shruthi-1")
 set(SWARAXT_SHRUTHI_ADAPTED_ROOT "${CMAKE_SOURCE_DIR}/Source/Engine/ShruthiPort/adapted")

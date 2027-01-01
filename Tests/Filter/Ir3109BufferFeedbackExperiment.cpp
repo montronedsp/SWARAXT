@@ -1,7 +1,5 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later.
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
 #define SWARAXT_IR3109_SOLVER_TRACE 1
-#endif
 #include "Ir3109SolverReference.h"
 
 #include <algorithm>
@@ -218,12 +216,12 @@ bool checkStage() {
     }
     return true;
 }
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
 bool verifyAudition() {
     int samples = 0, railSamples = 0;
     double maxStateError = 0.0, maxOutputError = 0.0;
     for (const auto& mode : {Mode{"Eco", 2, 4}, Mode{"Normal", 4, 4}, Mode{"High", 4, 8}}) {
         Board board;
+        board.setUltra(true);
         const double rate = mode.factor * nativeRate;
         board.prepare(rate);
         board.setTargets(1000.0, 1.0, 1.0, 5.0);
@@ -268,14 +266,11 @@ bool verifyAudition() {
         << "max state error " << maxStateError << " V, max output error " << maxOutputError << '\n';
     return railSamples > 0 && maxStateError < 1.e-10 && maxOutputError < 1.e-7;
 }
-#endif
 }
 
 int main(int argc, char** argv) {
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
     if (argc == 2 && std::string(argv[1]) == "--verify-audition")
         return verifyAudition() ? 0 : 1;
-#endif
     std::ofstream trace(argc > 1 ? argv[1] : "buffer-feedback-eco-trace.csv");
     if (!trace || !checkStage()) {
         std::cerr << "Failed to open the trace or the stage qualification failed\n";

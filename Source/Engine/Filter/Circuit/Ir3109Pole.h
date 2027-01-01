@@ -11,9 +11,7 @@
 
 #include "Engine/Filter/Circuit/Ir3109Types.h"
 
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
 #include <algorithm>
-#endif
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -92,18 +90,16 @@ class Ir3109Pole {
  private:
     friend class Ir3109BoardCore;
 
-    template<bool Production, bool SolverPreview = false>
+    template<bool Production, bool SolverPreview = false, bool Ultra = false>
     Evaluation evaluateStage(double inputVolts, double state) const noexcept
     {
 #if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
         // Keep the two TPT integrator updates rounded at each operation.
 #pragma clang fp contract(off)
 #endif
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
-        if constexpr (Production)
+        if constexpr (Production && Ultra)
             return evaluateBufferFeedback<SolverPreview>(inputVolts, state);
         else
-#endif
         {
             // Estimate the OTA input-to-output voltage with the linear TPT pole
             // before saturation. Both solver previews and committed stages use it.
@@ -119,7 +115,6 @@ class Ir3109Pole {
         }
     }
 
-#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
     template<bool SolverPreview>
     Evaluation evaluateBufferFeedback(double inputVolts, double state) const noexcept
     {
@@ -174,21 +169,20 @@ class Ir3109Pole {
         const double next = y + tptG_ * current;
         return { next, applyLoadSoftness<true, SolverPreview>(y) };
     }
-#endif
 
-    template<bool Production>
+    template<bool Production, bool Ultra = false>
     double processStage(double inputVolts) noexcept
     {
-        const State next = previewStage<Production>(inputVolts, snapshot());
+        const State next = previewStage<Production, false, Ultra>(inputVolts, snapshot());
         state_ = next.integrator;
         bufferOut_ = next.output;
         return bufferOut_;
     }
 
-    template<bool Production, bool SolverPreview = false>
+    template<bool Production, bool SolverPreview = false, bool Ultra = false>
     State previewStage(double inputVolts, State s) const noexcept
     {
-        const Evaluation e = evaluateStage<Production, SolverPreview>(inputVolts, s.integrator);
+        const Evaluation e = evaluateStage<Production, SolverPreview, Ultra>(inputVolts, s.integrator);
         s.integrator = clampFinite(e.nextState, -8.0, 8.0);
         s.output = clampStageFinite<SolverPreview>(applySlewTo(e.output, s.output), -8.0, 8.0);
         return s;

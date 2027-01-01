@@ -260,6 +260,14 @@ class SwaraXtEngine {
     {
         return static_cast<FilterQuality>(requestedFilterQuality_.load(std::memory_order_relaxed));
     }
+    void setFilterUltra(bool enabled) noexcept
+    {
+        requestedFilterUltra_.store(enabled, std::memory_order_relaxed);
+    }
+    bool filterUltra() const noexcept
+    {
+        return requestedFilterUltra_.load(std::memory_order_relaxed);
+    }
     // One self-contained observation: zero is inactive, 1..16 are sequence steps.
     int sequencePlaybackStep() const noexcept
     {
@@ -328,14 +336,21 @@ class SwaraXtEngine {
 #if defined(SWARAXT_ENABLE_MIDI_SCHEDULER_TESTS)
     friend struct SequencerMidiTestAccess;
 #endif
-    FilterQuality renderFilterQuality() noexcept
+    void admitFilterSettings() noexcept
     {
         if (adoptControls_)
+        {
             admittedFilterQuality_ = filterQuality();
-        return admittedFilterQuality_;
+            admittedFilterUltra_ = filterUltra();
+        }
+    }
+    bool filterChangePending() const noexcept
+    {
+        return pendingFilterQuality_ != appliedFilterQuality_ || pendingFilterUltra_ != filter_.ultra();
     }
     bool adoptControls_ = true;
     FilterQuality admittedFilterQuality_ = FilterQuality::normal;
+    bool admittedFilterUltra_ = false;
 #if defined(SWARAXT_ENABLE_FILTER_QUALITY_TESTS)
     friend struct FilterQualityTestAccess;
 #endif
@@ -526,6 +541,8 @@ class SwaraXtEngine {
     };
     FilterQuality appliedFilterQuality_ { FilterQuality::normal };
     FilterQuality pendingFilterQuality_ { FilterQuality::normal };
+    std::atomic<bool> requestedFilterUltra_ { false };
+    bool pendingFilterUltra_ = false;
     enum class QualityFadePhase : uint8_t { stable, fadeOut, fadeIn };
     QualityFadePhase qualityFadePhase_ { QualityFadePhase::stable };
     float qualityGain_ = 1.0f;

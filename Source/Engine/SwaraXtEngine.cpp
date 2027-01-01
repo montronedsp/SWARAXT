@@ -674,8 +674,11 @@ float SwaraXtEngine::nextPostMixerGain() noexcept
 
 void SwaraXtEngine::snapFilterQuality() noexcept
 {
-    const auto quality = renderFilterQuality();
+    admitFilterSettings();
+    const auto quality = admittedFilterQuality_;
     filter_.setQuality(quality);
+    pendingFilterUltra_ = admittedFilterUltra_;
+    filter_.setUltra(pendingFilterUltra_);
     appliedFilterQuality_ = quality;
     pendingFilterQuality_ = quality;
     qualityGain_ = 1.0f;
@@ -694,13 +697,14 @@ void SwaraXtEngine::startQualityFadeOut() noexcept
 
 void SwaraXtEngine::applyPendingFilterQuality() noexcept
 {
-    pendingFilterQuality_ = renderFilterQuality();
-    if (pendingFilterQuality_ == appliedFilterQuality_
+    admitFilterSettings();
+    pendingFilterQuality_ = admittedFilterQuality_;
+    pendingFilterUltra_ = admittedFilterUltra_;
+    if (!filterChangePending()
         && qualityFadePhase_ == QualityFadePhase::stable)
         return;
 
-    if (pendingFilterQuality_ != appliedFilterQuality_
-        && qualityFadePhase_ != QualityFadePhase::fadeOut)
+    if (filterChangePending() && qualityFadePhase_ != QualityFadePhase::fadeOut)
         startQualityFadeOut();
 }
 
@@ -720,6 +724,9 @@ float SwaraXtEngine::nextQualityGain() noexcept
         if (filter_.quality() != pendingFilterQuality_)
             filter_.setQuality(pendingFilterQuality_);
         appliedFilterQuality_ = pendingFilterQuality_;
+        // Ultra shares the same capacitor, buffer and converter state. Change
+        // only its feedback law at zero gain, without restarting the filter.
+        filter_.setUltra(pendingFilterUltra_);
         qualityFadePhase_ = QualityFadePhase::fadeIn;
         qualitySamplesRemaining_ = juce::jmax(1, qualityRampSamples_);
         qualityGainIncrement_ = (1.0f - qualityGain_)
@@ -730,7 +737,7 @@ float SwaraXtEngine::nextQualityGain() noexcept
         qualityGain_ = 1.0f;
         qualityFadePhase_ = QualityFadePhase::stable;
         qualityGainIncrement_ = 0.0f;
-        if (pendingFilterQuality_ != appliedFilterQuality_)
+        if (filterChangePending())
             startQualityFadeOut();
     }
 
@@ -1343,8 +1350,7 @@ void SwaraXtEngine::process(const juce::MidiBuffer& midi,
                            const SequenceSnapshot* sequence, uint32_t revision, bool resetRequested)
 {
     const juce::ScopedValueSetter<bool> controlScope(adoptControls_, adoptControls);
-    if (adoptControls)
-        admittedFilterQuality_ = filterQuality();
+    admitFilterSettings();
 #if defined(SWARAXT_ENABLE_IDLE_CPU_TESTS) && SWARAXT_ENABLE_IDLE_CPU_TESTS
     using ProfileClock = std::chrono::steady_clock;
     const auto processStart = ProfileClock::now();

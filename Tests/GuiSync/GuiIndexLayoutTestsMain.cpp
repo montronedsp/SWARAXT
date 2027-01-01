@@ -226,6 +226,7 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
     expect(hasPositiveArea(editor.filterKeyTrackForTests()), named("filter key adjacent"));
     auto& panel = editor.mainPanelForTests();
     auto& quality = panel.filterQualityForTests();
+    auto& ultra = panel.filterUltraForTests();
     auto& qualifier = panel.filterQualityLabelForTests();
     auto& engine = panel.synthesisForTests();
     const auto* global = engine.getParentComponent();
@@ -254,6 +255,11 @@ void checkLayout(SwaraXtAudioProcessorEditor& editor, const char* label)
            && !quality.getBounds().intersects(qualifier.getBounds())
            && quality.getY() > engine.getBottom(),
            named("Global engine and quality controls fit without overlap"));
+    expect(ultra.isVisible() && ultra.getParentComponent() == global
+           && global->getLocalBounds().contains(ultra.getBounds())
+           && ultra.getY() > quality.getBottom() && ultra.getX() == quality.getX()
+           && ultra.getWidth() == quality.getWidth() && ultra.getHeight() == quality.getHeight(),
+           named("Ultra is an independent row below quality"));
     const auto labelFont = qualifier.getLookAndFeel().getLabelFont(qualifier);
     expect(juce::GlyphArrangement::getStringWidthInt(labelFont, qualifier.getText()) <= qualifier.getWidth(),
            named("quality label fits for the selected filter model"));
@@ -338,6 +344,7 @@ void captureIntegrationViews(SwaraXtAudioProcessorEditor& editor, SwaraXtAudioPr
             fx->setValueNotifyingHost(fx->convertTo0to1(15));
             editor.setBoardEditorViewForTests(true);
             expect(!main.synthesisForTests().isVisible() && !main.filterQualityForTests().isVisible()
+                       && !main.filterUltraForTests().isVisible()
                        && !main.voiceForTests().isVisible()
                        && !main.inputTuningForTests().isVisible(),
                    "FX view hides Global selectors");
@@ -393,6 +400,20 @@ int main(int argc, char** argv)
         hd->setToggleState(false, juce::sendNotificationSync);
         expect(synthesis->getValue() == 0.0f, "HD control still uses the original parameter attachment");
     }
+    auto& main = editor.mainPanelForTests();
+    auto& ultra = main.filterUltraForTests();
+    const auto quality = processor.filterQuality();
+    expect(ultra.selectedIndex() == 0, "Ultra is off by default");
+    ultra.option(1).setToggleState(true, juce::sendNotificationSync);
+    expect(processor.filterUltra() && processor.filterQuality() == quality,
+           "Ultra on leaves quality unchanged");
+    editor.setBoardEditorViewForTests(true);
+    expect(!ultra.isVisible(), "Ultra is hidden in FX view");
+    editor.setBoardEditorViewForTests(false);
+    expect(ultra.isVisible() && ultra.selectedIndex() == 1, "Ultra survives switching views");
+    ultra.option(0).setToggleState(true, juce::sendNotificationSync);
+    expect(!processor.filterUltra() && processor.filterQuality() == quality,
+           "Ultra off leaves quality unchanged");
     checkLayout(editor, "default");
     editor.setGuiSizeForTests(swaraxt::ui::GuiSize::small);
     checkLayout(editor, "small");
