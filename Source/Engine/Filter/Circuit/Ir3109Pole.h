@@ -96,12 +96,10 @@ class Ir3109Pole {
         // Keep the two TPT integrator updates rounded at each operation.
 #pragma clang fp contract(off)
 #endif
-        const double diff = inputVolts - state;
-        const double shapedDiff = shapeOtaInput<Production, SolverPreview>(diff);
-
-        // TPT one-pole low-pass written as an integrator receiving the OTA
-        // differential signal. For small signals shapedDiff ~= diff.
-        const double v = shapedDiff / (1.0 + tptG_);
+        // Estimate the OTA input-to-output voltage with the linear TPT pole
+        // before saturation. Both solver previews and committed stages use it.
+        const double diff = (inputVolts - state) / (1.0 + tptG_);
+        const double v = shapeOtaInput<Production, SolverPreview>(diff);
         const double y = state + tptG_ * v;
         const double next = y + tptG_ * v;
         const double out = applyLoadSoftness<Production, SolverPreview>(y);
@@ -178,7 +176,7 @@ class Ir3109Pole {
         const double attenuation = Production ? traits_.differentialInputAttenuation
             : traits_.differentialInputAttenuation / clampFinite(traits_.saturationSoftness, 0.5, 2.0);
         const double differential = diffVolts * attenuation;
-        const double pairCurrent = std::tanh(differential / (2.0 * kOtaThermalVoltageVolts));
+        const double pairCurrent = ir3109OtaTanh(differential / (2.0 * kOtaThermalVoltageVolts));
         const double equivalentVolts = pairCurrent * (2.0 * kOtaThermalVoltageVolts) / attenuation;
         return clampStageFinite<SolverPreview>(equivalentVolts, -8.0, 8.0);
     }

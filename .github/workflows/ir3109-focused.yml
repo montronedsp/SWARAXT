@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2026 MontroneDSP
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: IR3109 circuit checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Source/Engine/Filter/**'
+      - 'Tests/Architecture/Ir3109BoardTests.cpp'
+      - 'Tests/Filter/Ir3109SolverReference.h'
+      - 'Tests/Filter/ProductionSolverTestsMain.cpp'
+      - '.github/workflows/ir3109-focused.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  circuit:
+    name: ${{ matrix.runner }} / Release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            preset: win-release
+            options: -T host=x64,version=14.44.35207
+          - runner: ubuntu-24.04
+            preset: linux-release
+            options: ''
+          - runner: macos-15
+            preset: mac-release
+            options: -DCMAKE_OSX_ARCHITECTURES=arm64
+          - runner: macos-15-intel
+            preset: mac-release
+            options: -DCMAKE_OSX_ARCHITECTURES=x86_64
+    steps:
+      - name: Preserve LF checkout identity
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Prepare Linux dependencies
+        if: runner.os == 'Linux'
+        run: bash scripts/ci/setup-linux.sh gcc
+      - name: Build and run the board and solver tests
+        shell: bash
+        env:
+          REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
+          PRESET: ${{ matrix.preset }}
+          OPTIONS: ${{ matrix.options }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+          requirements=scripts/ci/requirements-frontend.txt
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+            requirements=scripts/macos/requirements-frontend.txt
+          fi
+          python -m pip install --only-binary :all: --require-hashes -r "$requirements"
+          git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
+          juce_sha=$(cd scripts/ci && python -B -c 'from common import JUCE_SHA; print(JUCE_SHA)')
+          git init -q .cache/JUCE
+          git -C .cache/JUCE fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce_sha"
+          git -C .cache/JUCE checkout --detach FETCH_HEAD
+          test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
+          read -r -a options <<< "$OPTIONS"
+          cmake --preset "$PRESET" "${options[@]}" -DSWARA_BUILD_TESTS=ON \
+            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF
+          build="build/$PRESET"
+          cmake --build "$build" --config Release --parallel 2 \
+            --target SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests
+          for test in SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests; do
+            ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$"
+          done

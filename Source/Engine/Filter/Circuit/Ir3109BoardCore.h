@@ -73,6 +73,9 @@ public:
         vcaTarget_ = std::clamp(vca, 0.0, 1.0) * 5;
     }
     void advanceControls(double seconds) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         cutoffCv_ = cutoffTarget_ + (cutoffCv_ - cutoffTarget_) * std::exp(-seconds / kCutoffCvTau);
         resonanceCv_ = resonanceTarget_ + (resonanceCv_ - resonanceTarget_) * std::exp(-seconds / kResonanceCvTau);
         vcaCv_ = vcaTarget_ + (vcaCv_ - vcaTarget_) * std::exp(-seconds / kVcaCvTau);
@@ -114,6 +117,11 @@ public:
 #endif
     }
     float process(float input, int iterations) noexcept {
+        // Match the separate multiply/add rounding used by the other native
+        // builds. A one-bit board difference can persist in the host blocker.
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         advanceControlSample();
         if (cutoffCv_ != lastCutoffCv_) {
             const auto hz = cutoffHzFromCv(cutoffCv_);
@@ -134,7 +142,7 @@ public:
             return differential / (2 * kOtaThermalVoltageVolts);
         };
         const auto feedback = [&](double output) noexcept {
-            return 68000 * biasCurrent * std::tanh(feedbackArgument(output));
+            return 68000 * biasCurrent * ir3109OtaTanh(feedbackArgument(output));
         };
         double estimate = poles_[3].output();
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
@@ -205,6 +213,9 @@ private:
     }
 #endif
     void advanceControlSample() noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         cutoffCv_ += cutoffAlpha_ * (cutoffTarget_ - cutoffCv_);
         resonanceCv_ += resonanceAlpha_ * (resonanceTarget_ - resonanceCv_);
         vcaCv_ += vcaAlpha_ * (vcaTarget_ - vcaCv_);
@@ -278,11 +289,26 @@ private:
 #endif
     class Pole {
     public:
-        void prepare(double rate, double tau) noexcept { gain_ = 1 / (1 + 2 * rate * tau); reset(); }
+        void prepare(double rate, double tau) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
+            gain_ = 1 / (1 + 2 * rate * tau); reset();
+        }
         void reset() noexcept { state_ = 0; }
-        double previewLow(double x) const noexcept { return state_ + gain_ * (x - state_); }
+        double previewLow(double x) const noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
+            return state_ + gain_ * (x - state_);
+        }
         double previewHigh(double x) const noexcept { return x - previewLow(x); }
-        double low(double x) noexcept { const double y = previewLow(x); state_ = 2 * y - state_; return y; }
+        double low(double x) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
+            const double y = previewLow(x); state_ = 2 * y - state_; return y;
+        }
         double high(double x) noexcept { return x - low(x); }
         double state() const noexcept { return state_; }
     private:

@@ -22,6 +22,18 @@ inline constexpr double kPi = 3.1415926535897932384626433832795;
 inline constexpr double kIr3109IntegratorCapFarads = 240.0e-12;
 inline constexpr double kIr3109ReferenceResistanceOhms = 68000.0;
 inline constexpr double kAs3109ReferenceCutoffHz = 250.0;
+inline double ir3109OtaTanh(double argument) noexcept
+{
+#if defined(__linux__) && defined(__x86_64__)
+    // This evaluation of tanh reproduces the Windows binary32 board output
+    // on Linux. Bound the ratio to avoid overflow and keep libm's behavior
+    // for large or non-finite arguments.
+    if (std::abs(argument) < 20.0)
+        return std::sinh(argument) / std::cosh(argument);
+#endif
+    return std::tanh(argument);
+}
+
 inline constexpr double kOtaThermalVoltageVolts = 0.026;
 
 // Effective attenuation from an external stage node into the OTA differential

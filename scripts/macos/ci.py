@@ -24,6 +24,7 @@ from policy import (ARCHES, AVRLIB_SHA, FORMATS, JUCE_SHA, PROFILES, SDK_SHA, SH
 from reference import verify_capture
 
 FOCUSED = (
+    'SwaraXTIR3109BoardTests', 'SwaraXTIR3109SolverTests',
     'AvrlibHdUpperRegisterOscillatorTests', 'SwaraXTChannelTypeContractTests',
     'SwaraXTCutoffParameterTests', 'SwaraXTGuiIndexLayoutTests',
     'SwaraXTStartupShowcaseTests', 'SwaraXTStartupShowcaseTeardownTests',
