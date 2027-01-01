@@ -1,4 +1,7 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later.
+#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
+#define SWARAXT_IR3109_SOLVER_TRACE 1
+#endif
 #include "Ir3109SolverReference.h"
 
 #include <algorithm>
@@ -7,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <string>
 
 namespace {
 using Access = swaraxt::Ir3109SolverAccess;
@@ -214,9 +218,64 @@ bool checkStage() {
     }
     return true;
 }
+#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
+bool verifyAudition() {
+    int samples = 0, railSamples = 0;
+    double maxStateError = 0.0, maxOutputError = 0.0;
+    for (const auto& mode : {Mode{"Eco", 2, 4}, Mode{"Normal", 4, 4}, Mode{"High", 4, 8}}) {
+        Board board;
+        const double rate = mode.factor * nativeRate;
+        board.prepare(rate);
+        board.setTargets(1000.0, 1.0, 1.0, 5.0);
+        board.reset();
+        for (int i = 0; i < 2048 * mode.factor; ++i) {
+            const double time = i / rate;
+            const double level = i < 512 * mode.factor ? .001 : 1.5;
+            const float input = static_cast<float>(level * std::sin(2.0 * swaraxt::kPi * 440.0 * time));
+            Experiment reference;
+            reference.board = board;
+            const auto& poles = Access::poles(board);
+            for (std::size_t p = 0; p < poles.size(); ++p)
+                reference.stages[p].state = poles[p].snapshot();
+
+            const auto prior = reference.stages;
+            const auto equation = Access::prepare(board, input);
+            const double expected = reference.process(input, FeedbackTap::buffer, mode.iterations, false);
+            const double actual = board.process(input, mode.iterations);
+            if (! std::isfinite(expected) || ! std::isfinite(actual))
+                return false;
+            maxOutputError = std::max(maxOutputError, std::abs(actual - expected));
+
+            // Check the whole output with independent outer iterations above.
+            // Compare the poles at the same final outer estimate to isolate
+            // the local solve from decisions at the outer stopping threshold.
+            const auto& trace = board.solverTraceForTests();
+            double drive = .68 * trace.mixer + equation.feedback(trace.estimate);
+            for (std::size_t p = 0; p < poles.size(); ++p) {
+                const auto wanted = solveStage(poles[p], prior[p].state, drive, FeedbackTap::buffer).state;
+                drive = wanted.output;
+                const auto got = poles[p].snapshot();
+                if (! std::isfinite(got.integrator) || ! std::isfinite(got.output))
+                    return false;
+                maxStateError = std::max({maxStateError, std::abs(got.integrator - wanted.integrator),
+                                         std::abs(got.output - wanted.output)});
+                railSamples += std::abs(wanted.output) == rail;
+            }
+            ++samples;
+        }
+    }
+    std::cout << "Audition path: " << samples << " samples, " << railSamples << " stage rail hits, "
+        << "max state error " << maxStateError << " V, max output error " << maxOutputError << '\n';
+    return railSamples > 0 && maxStateError < 1.e-10 && maxOutputError < 1.e-7;
+}
+#endif
 }
 
 int main(int argc, char** argv) {
+#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
+    if (argc == 2 && std::string(argv[1]) == "--verify-audition")
+        return verifyAudition() ? 0 : 1;
+#endif
     std::ofstream trace(argc > 1 ? argv[1] : "buffer-feedback-eco-trace.csv");
     if (!trace || !checkStage()) {
         std::cerr << "Failed to open the trace or the stage qualification failed\n";
