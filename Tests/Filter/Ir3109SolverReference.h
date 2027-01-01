@@ -109,6 +109,15 @@ struct Ir3109SolverAccess {
 #endif
         double filtered = .68 * equation.mixer + equation.feedback(estimate);
         for (auto& pole : board.poles_) filtered = pole.process(filtered);
+        return commitOutput(board, filtered, raw);
+    }
+
+    static const auto& poles(const Core& board) noexcept { return board.poles_; }
+
+    static float commitOutput(Core& board, double filtered, double* raw = nullptr) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         const double coupled = board.sharedAc_.high(filtered);
         const double vca = 10000 * (board.vcaCv_ / 33000)
             * std::tanh(coupled * Core::kVcaDivider / (2 * kOtaThermalVoltageVolts));
