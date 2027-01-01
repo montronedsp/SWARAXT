@@ -18,7 +18,7 @@ jobs:
   circuit:
     name: ${{ matrix.runner }} / Release
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 100
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -81,26 +81,18 @@ jobs:
           for test in SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests; do
             ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$"
           done
-      - name: Capture the fixed PS02 comparison before reference admission
-        if: github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+      - name: Trace the high-resonance divergence in a separate diagnostic checkout
+        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
         shell: bash
-        env:
-          PRESET: ${{ matrix.preset }}
         run: |
           set -euo pipefail
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
-          fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a python scripts/ci/ps02_capture.py
-          else
-            python scripts/ci/ps02_capture.py
-          fi
-      - name: Retain the paired render evidence
-        if: always() && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+          python scripts/ci/ps02_capture.py
+      - name: Preserve diagnostic traces
+        if: always() && runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ps02-${{ matrix.runner }}-${{ github.event.pull_request.head.sha }}
-          path: build/ps02-data/
+          name: trace-${{ matrix.runner }}
+          path: build/trace-data/
           if-no-files-found: error
           retention-days: 14
