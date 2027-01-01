@@ -43,12 +43,12 @@ jobs:
             export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
           fi
           c++ --version
-          python3 scripts/ci/ps03_libm_trials.py build/replay-input/stock/trace.bin
+          python3 scripts/ci/ps03_speed_trial.py build/replay-input/stock/trace.bin
       - name: Preserve the replay evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: libm-trials-${{ matrix.runner }}
+          name: libm-throughput-${{ matrix.runner }}
           path: build/float-probe/*/pcm.f32
           if-no-files-found: error
           retention-days: 14
