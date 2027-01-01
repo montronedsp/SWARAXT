@@ -51,7 +51,7 @@ if __name__ == '__main__':
     repo = Path.cwd()
     evidence = repo/'build'/'ps02-data'
     evidence.mkdir(parents=True, exist_ok=True)
-    base = 'Z:/SWARAXT-IR3109-PS01'
+    base = '1f41bfebcbfe8b05c9dfb93ecccbe14a0d112d01'
     other = repo.parent/'ps02-original'
     subprocess.run(['git','worktree','add','--detach',other,base],check=True)
     subprocess.run(['git','-c','url.https://github.com/.insteadOf=git://github.com/',
