@@ -232,6 +232,41 @@ void qualifiedCutoffLibm()
     (void) 0;
 #endif
 }
+// Self-oscillation pitch must not depend on the oversampling factor. The 16x
+// render is the reference; 2x is Eco, 4x is Normal and High.
+double selfOscillationHz(int factor, double cv, int iterations) {
+    swaraxt::Ir3109BoardCore board;
+    const double rate = native * factor;
+    board.prepare(rate);
+    board.setTargets(1000, 1.0f, 1.0f, cv);
+    board.reset();
+    const int length = static_cast<int>(rate * 0.2);
+    double previous = 0.0, first = -1.0, last = -1.0;
+    int periods = 0;
+    for (int i = 0; i < length; ++i) {
+        const double y = board.process(i < factor ? 1.0f : 0.0f, iterations);
+        if (i > length / 2 && previous < 0.0 && y >= 0.0) {
+            const double crossing = i - 1 - previous / (y - previous);
+            if (first < 0.0) first = crossing;
+            else { last = crossing; ++periods; }
+        }
+        previous = y;
+    }
+    return periods > 0 ? rate * periods / (last - first) : 0.0;
+}
+void selfOscillationTracksSampleRate() {
+    constexpr double toleranceCents = 40.0;
+    for (const double cv : {3.0, 3.5, 4.0, 4.5, 5.0}) {
+        const double reference = selfOscillationHz(16, cv, 8);
+        check(reference > 500.0, "filter self-oscillates at maximum resonance");
+        for (const int factor : {2, 4}) {
+            const double hz = selfOscillationHz(factor, cv, factor == 2 ? 4 : 8);
+            const double cents = 1200.0 * std::log2(hz / reference);
+            std::printf("self-oscillation cv %.1f %dx: %.1f Hz, %+.1f cents vs 16x\n", cv, factor, hz, cents);
+            check(std::abs(cents) <= toleranceCents, "self-oscillation pitch holds across oversampling factors");
+        }
+    }
+}
 void explicitByteCv() {
     swaraxt::SwaraXtFilter filter; filter.prepare(native);
     for (int byte = 0; byte <= 255; ++byte) {
@@ -252,6 +287,6 @@ int main(int argc, char** argv) {
     const std::string prefix = argc > 1 ? argv[1] : "ir3109-board";
     std::ofstream cv(prefix + "-cv.csv"), audio(prefix + "-audio.csv");
     check(cv.good() && audio.good(), "measurement outputs open");
-    cvSteps(cv); lowLevelAndTail(); resetAfterDifferentPatch(); explicitByteCv(); qualifiedCutoffLibm(); audioMatrix(audio);
+    cvSteps(cv); lowLevelAndTail(); resetAfterDifferentPatch(); explicitByteCv(); selfOscillationTracksSampleRate(); qualifiedCutoffLibm(); audioMatrix(audio);
     std::printf("IR3109 board: %d failures\n", failures); return failures ? 1 : 0;
 }

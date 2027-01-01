@@ -31,10 +31,11 @@ struct Ir3109SolverAccess {
                 const auto& traits = pole.traits();
                 const double a = traits.differentialInputAttenuation
                     / clampFinite(traits.saturationSoftness, .5, 2.0);
-                const double tanhValue = std::tanh((y - state.integrator) * a / (2 * kOtaThermalVoltageVolts));
+                const double drive = (y - state.integrator) / (1 + pole.tptGain());
+                const double tanhValue = std::tanh(drive * a / (2 * kOtaThermalVoltageVolts));
                 const double equivalent = tanhValue * (2 * kOtaThermalVoltageVolts) / a;
                 const double alpha = pole.tptGain() / (1 + pole.tptGain());
-                const double unclipped = (state.integrator + alpha * clampFinite(equivalent, -8.0, 8.0)) * traits.bufferGain;
+                const double unclipped = (state.integrator + pole.tptGain() * clampFinite(equivalent, -8.0, 8.0)) * traits.bufferGain;
                 d *= (std::abs(equivalent) < 8 && std::abs(unclipped) < 5) ? alpha * (1 - tanhValue * tanhValue) * traits.bufferGain : 0;
                 y = pole.preview(y, state).output;
             }
@@ -142,8 +143,9 @@ struct Ir3109SolverAccess {
             const auto s = pole.snapshot();
             const auto& t = pole.traits();
             const double a = t.differentialInputAttenuation / clampFinite(t.saturationSoftness, .5, 2.0);
-            const double equivalent = std::tanh((input - s.integrator) * a / (2 * kOtaThermalVoltageVolts)) * (2 * kOtaThermalVoltageVolts) / a;
-            const double v = clampFinite(equivalent, -8.0, 8.0) / (1 + pole.tptGain());
+            const double drive = (input - s.integrator) / (1 + pole.tptGain());
+            const double equivalent = std::tanh(drive * a / (2 * kOtaThermalVoltageVolts)) * (2 * kOtaThermalVoltageVolts) / a;
+            const double v = clampFinite(equivalent, -8.0, 8.0);
             const double y = s.integrator + pole.tptGain() * v;
             const double next = y + pole.tptGain() * v;
             if (!std::isfinite(equivalent) || !std::isfinite(y) || !std::isfinite(next)) return false;
