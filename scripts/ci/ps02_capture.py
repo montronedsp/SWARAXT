@@ -39,16 +39,14 @@ assert s.count(needle)==1
 
 p.write_bytes(s.encode())
 if len(sys.argv)>1:sys.exit(0)
-build=src/'build'/'mac-release'
+preset='linux-release'
+build=src/'build'/preset
 out=Path.cwd()/'build'/'trace-data'
 out.mkdir(parents=True,exist_ok=True)
-subprocess.run(['cmake','--preset','mac-release','-DSWARA_BUILD_TESTS=ON','-DSWARA_BUILD_SKIN_EDITOR=OFF',
+subprocess.run(['cmake','--preset',preset,'-DSWARA_BUILD_TESTS=ON','-DSWARA_BUILD_SKIN_EDITOR=OFF',
                 '-DSWARA_BUILD_STANDALONE=OFF','-DSWARAXT_SHARE_TEST_JUCE=ON','-DSWARAXT_SHARE_TEST_PRODUCTION=ON',
                 '-DSWARAXT_JUCE_DIR='+str(Path.cwd()/'.cache/JUCE')],cwd=src,check=True)
-for mode in ['default','no-contract']:
-    if mode=='no-contract':
-        file=src/'Source/Engine/Filter/Circuit/Ir3109BoardCore.h'
-        file.write_bytes(b'#pragma clang fp contract(off)\n'+file.read_bytes())
+for mode in ['default']:
     subprocess.run(['cmake','--build',build,'--target','SwaraXTAudioParityTests','--parallel','3'],check=True)
     exe,=(build/'Tests').rglob('SwaraXTAudioParityTests')
     dest=out/mode

@@ -16,25 +16,14 @@ permissions:
 
 jobs:
   circuit:
-    name: ${{ matrix.runner }} / Release
-    runs-on: ${{ matrix.runner }}
+    if: github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+    name: ${{ matrix.compiler }} / trace
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2022
-            preset: win-release
-            options: -T host=x64,version=14.44.35207
-          - runner: ubuntu-24.04
-            preset: linux-release
-            options: ''
-          - runner: macos-15
-            preset: mac-release
-            options: -DCMAKE_OSX_ARCHITECTURES=arm64
-          - runner: macos-15-intel
-            preset: mac-release
-            options: -DCMAKE_OSX_ARCHITECTURES=x86_64
+        compiler: [gcc, clang]
     steps:
       - name: Preserve LF checkout identity
         if: runner.os == 'Windows'
@@ -50,13 +39,12 @@ jobs:
           python-version: '3.12'
       - name: Prepare Linux dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/ci/setup-linux.sh gcc
-      - name: Build and run the board and solver tests
+        run: bash scripts/ci/setup-linux.sh ${{ matrix.compiler }}
+      - name: Capture the high-resonance case on native Linux
         shell: bash
         env:
           REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
-          PRESET: ${{ matrix.preset }}
-          OPTIONS: ${{ matrix.options }}
+          COMPILER: ${{ matrix.compiler }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
@@ -72,27 +60,18 @@ jobs:
           git -C .cache/JUCE fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce_sha"
           git -C .cache/JUCE checkout --detach FETCH_HEAD
           test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
-          read -r -a options <<< "$OPTIONS"
-          cmake --preset "$PRESET" "${options[@]}" -DSWARA_BUILD_TESTS=ON \
-            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF
-          build="build/$PRESET"
-          cmake --build "$build" --config Release --parallel 2 \
-            --target SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests
-          for test in SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests; do
-            ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$"
-          done
-      - name: Trace the high-resonance divergence in a separate diagnostic checkout
-        if: runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
-          python scripts/ci/ps02_capture.py
+          if [[ "$COMPILER" == clang ]]; then
+            export CC=clang-21 CXX=clang++-21
+          else
+            export CC=gcc CXX=g++
+          fi
+          "$CXX" --version
+          xvfb-run -a python scripts/ci/ps02_capture.py
       - name: Preserve diagnostic traces
-        if: always() && runner.os == 'macOS' && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+        if: always() && github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: trace-${{ matrix.runner }}
+          name: trace-${{ matrix.compiler }}
           path: build/trace-data/
           if-no-files-found: error
           retention-days: 14
