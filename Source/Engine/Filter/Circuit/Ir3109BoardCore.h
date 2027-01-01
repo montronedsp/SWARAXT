@@ -148,9 +148,29 @@ public:
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
         solverTrace_ = {mixer, compensation, biasCurrent, estimate, estimate, 0, 0, 0, 0, false};
 #endif
+#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
+        // The preview never advances the pole states. A repeated first-stage
+        // rail therefore gives the same three remaining outputs in this sample.
+        double previousRail = 0.0;
+        double previousPrediction = 0.0;
+#endif
         for (int iteration = 0; iteration < iterations && biasCurrent > 0; ++iteration) {
             double predicted = .68 * mixer + feedback(estimate); // R35/R33
+#if defined(SWARAXT_IR3109_BUFFER_AUDITION)
+            const auto& first = poles_.front();
+            const double pin = first.previewStage<true, true>(predicted, first.snapshot()).output;
+            if (std::abs(pin) == 5.0 && pin == previousRail)
+                predicted = previousPrediction;
+            else {
+                predicted = pin;
+                for (auto pole = poles_.begin() + 1; pole != poles_.end(); ++pole)
+                    predicted = pole->previewStage<true, true>(predicted, pole->snapshot()).output;
+                previousRail = pin;
+                previousPrediction = predicted;
+            }
+#else
             for (auto& pole : poles_) predicted = pole.previewStage<true, true>(predicted, pole.snapshot()).output;
+#endif
             const double residual = predicted - estimate;
             estimate += .72 * residual;
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE

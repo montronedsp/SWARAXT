@@ -141,12 +141,18 @@ class Ir3109Pole {
         // residual is strictly increasing, including across the rail knees.
         constexpr int newtonSteps = 6;
         constexpr int bisectionSteps = 48;
+        // A second visit to the same rail has exactly the same OTA drive.
+        // Keep the original residual and Newton update, including rounding.
+        double previousPin = 0.0;
+        double pair = 0.0;
         for (int i = 0; i < newtonSteps + bisectionSteps; ++i)
         {
             const double capacitor = state + tptG_ * current;
             const double rawPin = capacitor * traits_.bufferGain;
             const double pin = clampStageFinite<SolverPreview>(rawPin, -outputRailVolts, outputRailVolts);
-            const double pair = ir3109OtaTanh((inputVolts - pin) * attenuation / thermalVolts);
+            if (i == 0 || pin != previousPin || std::abs(pin) != outputRailVolts)
+                pair = ir3109OtaTanh((inputVolts - pin) * attenuation / thermalVolts);
+            previousPin = pin;
             const double equivalent = pair * thermalVolts / attenuation;
             const double residual = current - clampStageFinite<SolverPreview>(equivalent, -8.0, 8.0);
             if (std::abs(residual) <= 1.e-13)
