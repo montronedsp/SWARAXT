@@ -248,8 +248,9 @@ Oscillation selfOscillation(int factor, double cv, int iterations) {
     const int length = static_cast<int>(rate * 0.2);
     double previous = 0.0, first = -1.0, last = -1.0;
     int periods = 0;
-    double sum = 0.0, squares = 0.0;
-    int samples = 0;
+    double squares = 0.0;
+    std::vector<float> tail;
+    tail.reserve(static_cast<size_t>(length - 3 * length / 4));
     bool finite = true;
     for (int i = 0; i < length; ++i) {
         const double y = board.process(i < factor ? 1.0f : 0.0f, iterations);
@@ -262,17 +263,20 @@ Oscillation selfOscillation(int factor, double cv, int iterations) {
             else { last = crossing; ++periods; }
         }
         if (i >= 3 * length / 4) {
-            sum += y;
+            tail.push_back(static_cast<float>(y));
             squares += y * y;
-            ++samples;
         }
         previous = y;
     }
     check(finite, "self-oscillation output and board states remain finite");
     const double hz = periods > 0 ? rate * periods / (last - first) : 0.0;
-    const double rms = std::sqrt(squares / samples);
+    const double rms = std::sqrt(squares / static_cast<double>(tail.size()));
     check(rms > 1.e-4, "self-oscillation sustains through the final quarter");
-    return {hz, rms, sum / samples};
+    // A rectangular window may end partway through a period. Use the same
+    // Hann-weighted DC projection and limit as the driven resonance matrix.
+    const double dc = std::abs(project(tail, 0.0)) * .5;
+    check(dc < .001, "self-oscillation weighted DC remains bounded");
+    return {hz, rms, dc};
 }
 
 void selfOscillationTracksSampleRate() {
@@ -292,7 +296,7 @@ void selfOscillationTracksSampleRate() {
                   "shipping quality selects the expected factor and iteration budget");
             const auto result = selfOscillation(mode.factor, cv, mode.iterations);
             const double cents = 1200.0 * std::log2(result.hz / reference.hz);
-            std::printf("self-oscillation cv %.1f %s: %.3f Hz, %+.3f cents vs 16x (%.3f Hz), RMS %.8g, mean %+.8g\n",
+            std::printf("self-oscillation cv %.1f %s: %.3f Hz, %+.3f cents vs 16x (%.3f Hz), RMS %.8g, weighted DC %.8g\n",
                         cv, mode.name, result.hz, cents, reference.hz, result.rms, result.dc);
             check(std::abs(cents) <= toleranceCents, "self-oscillation pitch holds across oversampling factors");
         }
