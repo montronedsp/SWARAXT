@@ -11,6 +11,10 @@ STIMULUS_SHA256 = '80953eb8190705c28cca8af67e488d74d579707af087f63b1ceacc2f572fd
 # The layout appends one choice. The original 96 entries retain their exact source.
 FX_LAYOUT = 'Source/Plugin/SwaraXtParameterLayout.cpp'
 FX_LAYOUT_SHA256 = '9927df368d1806d415e95c1d61a82d094c6c9c0a3cc915a2dc24db3183ef42a3'
+# 1.5.2 stabilizes the cutoff readback. The layout and its parser are
+# authenticated separately, and the original audio cases still run unchanged.
+CUTOFF_LAYOUT_SHA256 = '91e978541c0f0b6b338b4af8ae90f67fd60b88ed0663932f013a1db800fab5d5'
+PARSER_SHA256 = 'c4ba26d5c6a6305b7095472603935c2959fd87f8f16962ff853272e5d2cf59c6'
 FX_LAYOUT_BASELINE_SHA256 = (
     'ab614c6e86e37024cf6e35338baebecc1ccc049f23a0919236d214cf8168e13f',
     '153216cba505a7ca18605832820d156efa0862300a05076a24c5e55e8d158c44',
@@ -46,6 +50,11 @@ def check_fixture_override(read_bytes, root, relative, expected, data):
         current_digest = hashlib.sha256(normalized).hexdigest()
         if current_digest == FX_LAYOUT_SHA256:
             return True
+        if current_digest == CUTOFF_LAYOUT_SHA256:
+            wrapper = read_bytes(root, 'Source/Tuning/RealFromChars.h').replace(b'\r\n', b'\n')
+            if hashlib.sha256(wrapper).hexdigest() != PARSER_SHA256:
+                raise RuntimeError('Reference checksum mismatch: Source/Tuning/RealFromChars.h')
+            return True
         # The Apple parser wrapper forwards the identical standard-library
         # call on Windows/Linux. Admit only the reviewed wrapper and call site.
         if current_digest == '2847cc591b30f3cb9ecac2c28b530fa6d0e28d9007549c38a6d339be71527dd4':
@@ -57,7 +66,7 @@ def check_fixture_override(read_bytes, root, relative, expected, data):
             if (normalized.count(header) == normalized.count(call) == 1
                     and hashlib.sha256(original).hexdigest() == FX_LAYOUT_SHA256
                     and hashlib.sha256(wrapper).hexdigest()
-                    == 'c4ba26d5c6a6305b7095472603935c2959fd87f8f16962ff853272e5d2cf59c6'):
+                    == PARSER_SHA256):
                 return True
 
     pair = REVIEWED_FIXTURES.get(relative)

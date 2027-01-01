@@ -731,13 +731,16 @@ target_compile_definitions(SwaraXTIR3109SolverBench PRIVATE SWARAXT_IR3109_SOLVE
 add_test(NAME SwaraXTIR3109SolverTests COMMAND SwaraXTIR3109SolverTests)
 set_tests_properties(SwaraXTIR3109SolverTests PROPERTIES TIMEOUT 180)
 
-# Offline comparison for the IR3109 buffer research branch.
-add_executable(SwaraXTIR3109BufferFeedbackExperiment EXCLUDE_FROM_ALL Filter/Ir3109BufferFeedbackExperiment.cpp)
+# Run the short Ultra verification in CI. The extended CSV sweep is manual.
+add_executable(SwaraXTIR3109BufferFeedbackExperiment Filter/Ir3109BufferFeedbackExperiment.cpp)
 target_include_directories(SwaraXTIR3109BufferFeedbackExperiment PRIVATE
     "${CMAKE_SOURCE_DIR}/Source" "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(SwaraXTIR3109BufferFeedbackExperiment PRIVATE SWARAXT_ENABLE_IR3109_SOLVER_TESTS=1)
 swaraxt_enable_warnings(SwaraXTIR3109BufferFeedbackExperiment)
 swaraxt_enable_warnings_as_errors(SwaraXTIR3109BufferFeedbackExperiment)
+add_test(NAME SwaraXTIR3109BufferFeedbackExperiment
+    COMMAND SwaraXTIR3109BufferFeedbackExperiment --verify-audition)
+set_tests_properties(SwaraXTIR3109BufferFeedbackExperiment PROPERTIES TIMEOUT 180)
 
 swaraxt_add_plugin_console_test(SwaraXTFilterQualityOwnershipTests Filter/FilterQualityOwnershipTestsMain.cpp)
 target_compile_definitions(SwaraXTFilterQualityOwnershipTests PRIVATE
