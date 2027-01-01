@@ -12,16 +12,22 @@ struct Ir3109SolverAccess {
         Core board;
         double mixer, compensation, bias;
         double feedback(double x) const noexcept {
-            return 68000 * bias * std::tanh((compensation - board.sharedAc_.previewHigh(x)
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
+            return 68000 * bias * ir3109OtaTanh((compensation - board.sharedAc_.previewHigh(x)
                 * Core::kFeedbackDivider) / (2 * kOtaThermalVoltageVolts));
         }
         double evaluate(double x, double* derivative = nullptr) const noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
             double y = .68 * mixer + feedback(x);
             if (derivative == nullptr) {
                 for (const auto& pole : board.poles_) y = pole.preview(y, pole.snapshot()).output;
                 return y;
             }
-            const double t = std::tanh((compensation - board.sharedAc_.previewHigh(x)
+            const double t = ir3109OtaTanh((compensation - board.sharedAc_.previewHigh(x)
                 * Core::kFeedbackDivider) / (2 * kOtaThermalVoltageVolts));
             const double highGain = 1 - 1 / (1 + 2 * board.sampleRate_ * Core::kSharedOutputTau);
             double d = -68000 * bias * Core::kFeedbackDivider * highGain
@@ -32,7 +38,7 @@ struct Ir3109SolverAccess {
                 const double a = traits.differentialInputAttenuation
                     / clampFinite(traits.saturationSoftness, .5, 2.0);
                 const double drive = (y - state.integrator) / (1 + pole.tptGain());
-                const double tanhValue = std::tanh(drive * a / (2 * kOtaThermalVoltageVolts));
+                const double tanhValue = ir3109OtaTanh(drive * a / (2 * kOtaThermalVoltageVolts));
                 const double equivalent = tanhValue * (2 * kOtaThermalVoltageVolts) / a;
                 const double alpha = pole.tptGain() / (1 + pole.tptGain());
                 const double unclipped = (state.integrator + pole.tptGain() * clampFinite(equivalent, -8.0, 8.0)) * traits.bufferGain;
@@ -51,6 +57,9 @@ struct Ir3109SolverAccess {
     };
     struct Root { double x = 0, residual = 0; int iterations = 0; bool converged = false; };
     static Equation prepare(Core board, float input) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         board.cutoffCv_ += board.cutoffAlpha_ * (board.cutoffTarget_ - board.cutoffCv_);
         board.resonanceCv_ += board.resonanceAlpha_ * (board.resonanceTarget_ - board.resonanceCv_);
         board.vcaCv_ += board.vcaAlpha_ * (board.vcaTarget_ - board.vcaCv_);
@@ -83,6 +92,9 @@ struct Ir3109SolverAccess {
         return {x, r, 96, std::abs(r) <= tolerance};
     }
     static double fixed(const Equation& equation, int budget, double tolerance = 1.e-9) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         double x = equation.board.poles_[3].output();
         for (int i = 0; i < budget && equation.bias > 0; ++i) {
             const double residual = equation.evaluate(x) - x;
@@ -92,6 +104,9 @@ struct Ir3109SolverAccess {
         return x;
     }
     static float commit(Core& board, const Equation& equation, double estimate, double* raw = nullptr) noexcept {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
         double filtered = .68 * equation.mixer + equation.feedback(estimate);
         for (auto& pole : board.poles_) filtered = pole.process(filtered);
         const double coupled = board.sharedAc_.high(filtered);
@@ -144,7 +159,7 @@ struct Ir3109SolverAccess {
             const auto& t = pole.traits();
             const double a = t.differentialInputAttenuation / clampFinite(t.saturationSoftness, .5, 2.0);
             const double drive = (input - s.integrator) / (1 + pole.tptGain());
-            const double equivalent = std::tanh(drive * a / (2 * kOtaThermalVoltageVolts)) * (2 * kOtaThermalVoltageVolts) / a;
+            const double equivalent = ir3109OtaTanh(drive * a / (2 * kOtaThermalVoltageVolts)) * (2 * kOtaThermalVoltageVolts) / a;
             const double v = clampFinite(equivalent, -8.0, 8.0);
             const double y = s.integrator + pole.tptGain() * v;
             const double next = y + pole.tptGain() * v;

@@ -176,7 +176,7 @@ class Ir3109Pole {
         const double attenuation = Production ? traits_.differentialInputAttenuation
             : traits_.differentialInputAttenuation / clampFinite(traits_.saturationSoftness, 0.5, 2.0);
         const double differential = diffVolts * attenuation;
-        const double pairCurrent = std::tanh(differential / (2.0 * kOtaThermalVoltageVolts));
+        const double pairCurrent = ir3109OtaTanh(differential / (2.0 * kOtaThermalVoltageVolts));
         const double equivalentVolts = pairCurrent * (2.0 * kOtaThermalVoltageVolts) / attenuation;
         return clampStageFinite<SolverPreview>(equivalentVolts, -8.0, 8.0);
     }
