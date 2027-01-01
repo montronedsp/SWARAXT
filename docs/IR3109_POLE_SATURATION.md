@@ -95,7 +95,7 @@ difference even when the average level is nearly unchanged. Classic
 fingerprints use quantized sample words. Integrated FX fingerprints
 use the original binary32 words.
 
-### Proposed production fingerprints
+### Production fingerprints
 
 | Path | Case | A hash | B hash | Peak A/B | RMS A/B | DC A/B | Spectral Δ | Max Δ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -181,8 +181,8 @@ use the original binary32 words.
 | Blocked | Test D noise only | `15ec8660e268a11e` | `306dd1521a4337ae` | 0.13985 / 0.13985 | 0.031113 / 0.031115 | -8.1291e-06 / -7.9926e-06 | 0.02772% | 0.00037135 |
 | Blocked | Test J silence | `81296f5b21ed7843` | `81296f5b21ed7843` | 0 / 0 | 0 / 0 | 0 / 0 | 0% | 0 |
 
-The B values are measured candidates. The shared golden tables and the
-sealed native packages still use the A values pending exact agreement.
+The Variant A values are Windows observations. The separate engineering
+converter reference package retains its historical authority.
 
 ## Factory bank
 
@@ -296,55 +296,46 @@ maximum resonance moved from 3620.7 to 3489.9 ns (−3.61%). The original
 increases of 19.86%, 18.22% and 9.55% did not recur in the repeat medians.
 Individual timings still varied, particularly for the High host case.
 
-## Platform checks
+## Cross-platform rounding
 
-The native Release comparison used the pinned JUCE dependencies and the
-original audio drivers. The board and
-solver tests passed on all four runners. The original fingerprints reproduced.
-The corrected high-resonance case and its continuous-blocker replay were the
-only fingerprint disagreements among the three recovered artifact sets.
-[Native Release comparison](https://github.com/montronedsp/SWARAXT/actions/runs/53159794788).
+The original corrected source had one high-resonance reference discrepancy.
+Both live output and the continuous-blocker replay failed the shared exact
+check on Linux and Apple Silicon. The first 24,000 captured board samples
+revealed three adjacent-float differences on Linux and 17 on Apple Silicon.
+The startup blocker carried a rounding difference until its bypass applied
+at sample 12,509. A repeated region of the output differed by at most
+4.47 × 10⁻⁷ from Windows.
 
-| Runner | Board and solver | Matched capture evidence | Complete qualification |
-|---|---|---|---|
-| Windows x64 | Passed | 38/38 corrected rows reproduce the local Windows values | Pending |
-| Linux x64 GCC | Passed | 36/38 corrected rows match Windows. High resonance and DC-blocked replay differ | Pending |
-| macOS Apple Silicon | Passed | 36/38 corrected rows match Windows. High resonance and DC-blocked replay differ | Pending |
-| macOS Intel | Passed | A and B ran. Artifact upload failed with ENOTFOUND | Pending |
+The Apple Silicon circuit and same-operation replay now use separate
+multiply/add rounding at their local operation boundaries. Linux x86_64
+evaluates the pole and feedback transfer as sinh(x) / cosh(x) for bounded
+arguments, and uses tanh for the remainder. Both evaluation sites are
+needed to reproduce the approved render on Linux. Replaying a captured
+24,000-sample board input matched the Windows board output exactly. The cutoff exponential, host blocker, VCA
+transfer, solver limits and resampling equations are outside these changes.
+[Native traces](https://github.com/montronedsp/SWARAXT/actions/runs/53167727408)
+· [Board replay](https://github.com/montronedsp/SWARAXT/actions/runs/53168719503).
 
-Local Windows Release passed nine focused tests with the proposed production
-table and four with the proposed engineering converter table. Those were
-validation builds of the proposed values. The shared hashes are still sealed.
+| Release runner | Classic live and blocked | Integrated FX | Standalone SRC and native FX |
+|---|---:|---:|---:|
+| Windows x64 | 16/16 | 22/22 | 124/124 |
+| Linux GCC x64 | 16/16 | 22/22 | 124/124 |
+| Linux Clang x64 | 16/16 | 22/22 | 124/124 |
+| Intel macOS | 16/16 | 22/22 | 124/124 |
+| Apple Silicon | 16/16 | 22/22 | 124/124 |
 
-### High-resonance fingerprint
+The matched production fixture continues to require exact fingerprints.
+High-resonance live output matches 059c45a74c6cf10c and the blocked replay
+matches 0bff0b1d9a8fcf70 in every row. The original authority remains
+available by the previous package digests. The complete native qualification
+also covers Debug builds, sanitizers and host validation.
+[Windows and macOS comparison](https://github.com/montronedsp/SWARAXT/actions/runs/53169180198)
+· [Final Linux comparison](https://github.com/montronedsp/SWARAXT/actions/runs/53172248224).
 
-| Platform | Live Classic | Continuous-blocker replay | Maximum live deviation from Windows |
-|---|---|---|---:|
-| Original, all recovered platforms | e2deb3e0b8c44d33 | 20d6c981df0501d7 | 0 |
-| Corrected Windows | 059c45a74c6cf10c | 0bff0b1d9a8fcf70 | 0 |
-| Corrected Linux GCC | ddddc0a532735caa | 6ad1d68844f1fbb7 | 3.87 × 10⁻⁷ |
-| Corrected macOS Apple Silicon | 4e405c979307bf15 | 564fee2690a1b124 | 4.47 × 10⁻⁷ |
-
-The 44.1 kHz fixture uses MIDI note 48, 900 Hz cutoff and resonance 0.82.
-The solver and pole-state traces agree on the first 4,096 board inputs and
-control targets. The internal binary64 states diverge from the first board
-tick. GCC and Clang produced identical 4,096-tick traces and the same live fingerprint.
-Apple Silicon first differs from Windows at host sample 421. GCC first
-differs at sample 2063. Samples are numbered from zero.
-
-A disposable Apple Silicon build with contraction disabled in the board
-core header reproduced the Windows live fingerprint and removed the
-binary32 board-output differences in the traced span. Binary64 pole states
-still differed. The Linux profiles already show distinct solver/pole results
-with the same inputs and initial TPT gain, so the Apple contraction control
-does not account for the Linux result. Differences in TPT gain appear later
-in the trace. The specific Linux arithmetic operation responsible for the
-host hash remains unresolved. [Apple traces](https://github.com/montronedsp/SWARAXT/actions/runs/53161875981)
-and [Linux traces](https://github.com/montronedsp/SWARAXT/actions/runs/53162207515).
-
-The shared exact fingerprint contract remains the release gate. Complete
-native qualification and reference admission are pending until the corrected
-high-resonance rendering can satisfy it. The diagnostic changes were confined to disposable checkouts.
+The Linux circuit benchmark measured median increases of 7.45% to 15.04%
+with Clang and 9.04% to 16.85% with GCC across the quality and resonance
+groups. These timings cover the isolated filter and its native converter.
+[Linux benchmark](https://github.com/montronedsp/SWARAXT/actions/runs/53172248224).
 
 ## Compatibility
 

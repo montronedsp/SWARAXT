@@ -13,7 +13,7 @@ from current_reference import historical_hd_layout
 from reference_fixture_admission import check_fixture_override
 
 POLICY = 'windows-current-msvc-v1'
-PACKAGE_SHA256 = '94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3'
+PACKAGE_SHA256 = '2f7de9979b0f32c78b563dd440d53102d3fdffb1dfbcca09a3b0bbba984c76f7'
 PACKAGE_FILE = 'Tests/References/windows-current-' + PACKAGE_SHA256 + '.json'
 # Admitted for fresh qualification, not a claim of native audio acceptance.
 # Verified by hosted run 43994991391 (ImageVersion 20261112.366.7).

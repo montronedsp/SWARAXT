@@ -17,7 +17,7 @@ import subprocess
 from reference_fixture_admission import check_fixture_override
 
 POLICY = 'linux-current-phase3-v2'
-PACKAGE_SHA256 = 'be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d2485264'
+PACKAGE_SHA256 = '79e614f06b5001c0ea163de520178f008a8e1dcbf8d43ba145f22076060df7b1'
 PACKAGE_FILE = 'Tests/References/native-current-' + PACKAGE_SHA256 + '.json'
 AUDIO_TESTS = ('SwaraXTAudioParityTests', 'SwaraXTDspFxIntegratedExactParityTests')
 ALL_TESTS = (*AUDIO_TESTS, 'SwaraXTHostSrcExactParityTests', 'SwaraXTDualSvfHeadlessTests')

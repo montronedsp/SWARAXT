@@ -3,7 +3,7 @@
 ## Linux
 
 The authenticated package is
-`native-current-be3e54b8cd2f3048ed3f14795db9715fd2deb1471d026c768b8ed360d2485264.json`.
+`native-current-79e614f06b5001c0ea163de520178f008a8e1dcbf8d43ba145f22076060df7b1.json`.
 Its SHA-256 and policy `linux-current-phase3-v2` are pinned independently in
 `scripts/ci/current_reference.py`. Acquisition copies approved data; it never
 executes a candidate to generate expected audio. Checksums alone cannot approve
@@ -26,6 +26,7 @@ A focused success cannot pass the full gate.
 
 `CurrentAudioGoldens.h` holds separate tables for unconditional host blocking
 (`kClassicHostDcBlocked`) and the FX-Off bypass (`kClassic`).
+Production Variant D selects the admitted tables in `SelectedAudioGoldens.h`.
 ClassicDcDifferentialTests replay both paths. The original bypass migration is
 `3048e172ff35707dd6907cae737b663c42a25455`. The v1.4.0 tag retains those
 pre-FW-VCA values, and `CurrentAudioReferenceProvenance.json` retains the
@@ -42,7 +43,7 @@ pre-FW-VCA v03 admission. The older Paper/Eagle tables remain sealed under
 ## Windows
 
 The authenticated package is
-`windows-current-94ac49e327fc087572b49586dd563a0a02105ac7bad822741f264e87ee0da3a3.json`,
+`windows-current-2f7de9979b0f32c78b563dd440d53102d3fdffb1dfbcca09a3b0bbba984c76f7.json`,
 pinned in `scripts/ci/windows_current_reference.py`. The current public gate
 applies `full-classic-60` to that sealed package.
 Compiler admission and JUCE identity remain separate from audio acceptance.
@@ -90,6 +91,15 @@ and HD.
 The preceding Linux and Windows packages remain available by their original
 digests. The [native comparison run](https://github.com/montronedsp/SWARAXT/actions/runs/47919830526)
 retains compiler identities, exact source trees and diagnostic evidence.
+
+## IR3109 pole saturation
+
+The [native comparison](../../docs/IR3109_POLE_SATURATION.md) records the
+seven new Classic and 20 new integrated FX fingerprints, plus the separate
+continuous-blocker replay. Silence, the other integrated cases, all 30 host
+SRC cases and the six archived Dual SVF cases retain their recorded values.
+The two former packages remain available by their original digests. The
+reference admission checks still require exact output.
 
 ## Trust boundary
 

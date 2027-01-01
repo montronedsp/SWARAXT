@@ -13,26 +13,28 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   circuit:
-    name: ${{ matrix.runner }} / ${{ matrix.compiler }} Release
+    name: ${{ matrix.runner }} / Release
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 100
-    if: github.event.pull_request.head.repo.full_name == 'montronedsp/SWARAXT' && github.head_ref == 'research/ir3109-pole-saturation'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
+          - runner: windows-2022
+            preset: win-release
+            options: -T host=x64,version=14.44.35207
           - runner: ubuntu-24.04
             preset: linux-release
             options: ''
-            compiler: native
-          - runner: ubuntu-24.04
-            preset: linux-release
-            options: ''
-            compiler: clang
+          - runner: macos-15
+            preset: mac-release
+            options: -DCMAKE_OSX_ARCHITECTURES=arm64
+          - runner: macos-15-intel
+            preset: mac-release
+            options: -DCMAKE_OSX_ARCHITECTURES=x86_64
     steps:
       - name: Preserve LF checkout identity
         if: runner.os == 'Windows'
@@ -40,28 +42,20 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          name: ps02-windows-2022-8eb0486efe5f8e44adc6e91b0ecc610192481f93
-          run-id: 53159794788
-          github-token: ${{ github.token }}
-          path: build/approved-windows
       - name: Prepare Linux dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/ci/setup-linux.sh ${{ matrix.compiler == 'clang' && 'clang' || 'gcc' }}
-      - name: Verify native audio against the approved Windows capture
+        run: bash scripts/ci/setup-linux.sh gcc
+      - name: Build and run the board and solver tests
         shell: bash
         env:
           REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
           PRESET: ${{ matrix.preset }}
           OPTIONS: ${{ matrix.options }}
-          COMPILER: ${{ matrix.compiler }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
@@ -77,33 +71,12 @@ jobs:
           git -C .cache/JUCE fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce_sha"
           git -C .cache/JUCE checkout --detach FETCH_HEAD
           test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
-          if [[ "$COMPILER" == clang ]]; then
-            export CC=clang-21 CXX=clang++-21
-          fi
           read -r -a options <<< "$OPTIONS"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            options+=("-DCMAKE_PROJECT_INCLUDE=$(pwd)/scripts/ci/project.cmake")
-          fi
           cmake --preset "$PRESET" "${options[@]}" -DSWARA_BUILD_TESTS=ON \
-            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF \
-            -DSWARAXT_SHARE_TEST_JUCE=ON -DSWARAXT_SHARE_TEST_PRODUCTION=ON
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a python scripts/ci/ps03_verify_candidate.py
-          else
-            python scripts/ci/ps03_verify_candidate.py
-          fi
-      - name: Compare circuit cost under matched build flags
-        if: always() && runner.os == 'Linux'
-        shell: bash
-        env:
-          PRESET: ${{ matrix.preset }}
-          CXX: ${{ matrix.compiler == 'clang' && 'clang++-21' || 'c++' }}
-        run: python scripts/ci/ps03_compare_bench.py
-      - name: Preserve the native comparison
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: ps03-verified-${{ matrix.runner }}-${{ matrix.compiler }}
-          path: build/ps03-final-check/
-          if-no-files-found: error
-          retention-days: 14
+            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF
+          build="build/$PRESET"
+          cmake --build "$build" --config Release --parallel 2 \
+            --target SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests
+          for test in SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests; do
+            ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$"
+          done
