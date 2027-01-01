@@ -1,5 +1,6 @@
 // Copyright 2026 MontroneDSP. SPDX-License-Identifier: GPL-3.0-or-later
 #include "Engine/Filter/SwaraXtFilter.h"
+#include "../Filter/Ir3109SolverReference.h"
 #include <array>
 #include <cfenv>
 #include <complex>
@@ -234,7 +235,11 @@ void qualifiedCutoffLibm()
 }
 // Self-oscillation pitch must not depend on the oversampling factor. The 16x
 // render is the reference; 2x is Eco, 4x is Normal and High.
-double selfOscillationHz(int factor, double cv, int iterations) {
+struct Oscillation {
+    double hz = 0.0, rms = 0.0, dc = 0.0;
+};
+
+Oscillation selfOscillation(int factor, double cv, int iterations) {
     swaraxt::Ir3109BoardCore board;
     const double rate = native * factor;
     board.prepare(rate);
@@ -243,26 +248,52 @@ double selfOscillationHz(int factor, double cv, int iterations) {
     const int length = static_cast<int>(rate * 0.2);
     double previous = 0.0, first = -1.0, last = -1.0;
     int periods = 0;
+    double sum = 0.0, squares = 0.0;
+    int samples = 0;
+    bool finite = true;
     for (int i = 0; i < length; ++i) {
         const double y = board.process(i < factor ? 1.0f : 0.0f, iterations);
+        const auto state = swaraxt::Ir3109SolverAccess::state(board);
+        finite = finite && std::isfinite(y) && std::all_of(state.begin(), state.end(),
+            [](double x) { return std::isfinite(x); });
         if (i > length / 2 && previous < 0.0 && y >= 0.0) {
             const double crossing = i - 1 - previous / (y - previous);
             if (first < 0.0) first = crossing;
             else { last = crossing; ++periods; }
         }
+        if (i >= 3 * length / 4) {
+            sum += y;
+            squares += y * y;
+            ++samples;
+        }
         previous = y;
     }
-    return periods > 0 ? rate * periods / (last - first) : 0.0;
+    check(finite, "self-oscillation output and board states remain finite");
+    const double hz = periods > 0 ? rate * periods / (last - first) : 0.0;
+    const double rms = std::sqrt(squares / samples);
+    check(rms > 1.e-4, "self-oscillation sustains through the final quarter");
+    return {hz, rms, sum / samples};
 }
+
 void selfOscillationTracksSampleRate() {
     constexpr double toleranceCents = 40.0;
+    using Quality = swaraxt::FilterQuality;
+    const struct Mode { const char* name; Quality quality; int factor, iterations; } modes[] {
+        {"Eco", Quality::eco, 2, 4}, {"Normal", Quality::normal, 4, 4}, {"High", Quality::high, 4, 8}
+    };
+    swaraxt::SwaraXtFilter filter;
+    filter.prepare(native);
     for (const double cv : {3.0, 3.5, 4.0, 4.5, 5.0}) {
-        const double reference = selfOscillationHz(16, cv, 8);
-        check(reference > 500.0, "filter self-oscillates at maximum resonance");
-        for (const int factor : {2, 4}) {
-            const double hz = selfOscillationHz(factor, cv, factor == 2 ? 4 : 8);
-            const double cents = 1200.0 * std::log2(hz / reference);
-            std::printf("self-oscillation cv %.1f %dx: %.1f Hz, %+.1f cents vs 16x\n", cv, factor, hz, cents);
+        const auto reference = selfOscillation(16, cv, 8);
+        check(reference.hz > 500.0, "filter self-oscillates at maximum resonance");
+        for (const auto& mode : modes) {
+            filter.setQuality(mode.quality);
+            check(filter.oversamplingFactor() == mode.factor && filter.solverIterationLimit() == mode.iterations,
+                  "shipping quality selects the expected factor and iteration budget");
+            const auto result = selfOscillation(mode.factor, cv, mode.iterations);
+            const double cents = 1200.0 * std::log2(result.hz / reference.hz);
+            std::printf("self-oscillation cv %.1f %s: %.3f Hz, %+.3f cents vs 16x (%.3f Hz), RMS %.8g, mean %+.8g\n",
+                        cv, mode.name, result.hz, cents, reference.hz, result.rms, result.dc);
             check(std::abs(cents) <= toleranceCents, "self-oscillation pitch holds across oversampling factors");
         }
     }
