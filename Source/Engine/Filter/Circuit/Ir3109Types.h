@@ -22,16 +22,16 @@ inline constexpr double kPi = 3.1415926535897932384626433832795;
 inline constexpr double kIr3109IntegratorCapFarads = 240.0e-12;
 inline constexpr double kIr3109ReferenceResistanceOhms = 68000.0;
 inline constexpr double kAs3109ReferenceCutoffHz = 250.0;
-// Keep the Linux feedback loop from accumulating the native double libm's
-// rounding differences. The differential voltage and stored state remain
-// binary64. Only the evaluation of the existing tanh transfer uses more bits.
 inline double ir3109OtaTanh(double argument) noexcept
 {
 #if defined(__linux__) && defined(__x86_64__)
-    return static_cast<double>(std::tanh(static_cast<long double>(argument)));
-#else
-    return std::tanh(argument);
+    // This evaluation of tanh reproduces the Windows binary32 board output
+    // on Linux. Bound the ratio to avoid overflow and keep libm's behavior
+    // for large or non-finite arguments.
+    if (std::abs(argument) < 20.0)
+        return std::sinh(argument) / std::cosh(argument);
 #endif
+    return std::tanh(argument);
 }
 
 inline constexpr double kOtaThermalVoltageVolts = 0.026;

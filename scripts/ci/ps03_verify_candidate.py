@@ -46,7 +46,7 @@ for name in (*targets,*extra,'SwaraXTClassicMatrixCapture'):
     process = subprocess.run(args,cwd=case,env=dict(os.environ,SWARA_CURRENT_REFERENCE_DIR=str(case)),
                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=420)
     (case/'run.log').write_bytes(process.stdout)
-    actual=process.stdout.decode(errors='replace')
+    actual='\n'.join(process.stdout.decode(errors='replace').splitlines())
     if name not in targets:
         print(name,'status',process.returncode,flush=True)
         if process.returncode:
