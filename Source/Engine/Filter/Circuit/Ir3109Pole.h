@@ -130,9 +130,9 @@ class Ir3109Pole {
         const double feedbackGain = tptG_ * traits_.bufferGain;
         const double limit = std::min(8.0, thermalVolts / attenuation);
         double lo = -limit, hi = limit;
-        double current = shapeOtaInput<true, SolverPreview>((inputVolts - state) / (1.0 + tptG_));
+        double otaDrive = shapeOtaInput<true, SolverPreview>((inputVolts - state) / (1.0 + tptG_));
 
-        // The clipped pin voltage is nondecreasing in current. The local
+        // The clipped pin voltage is nondecreasing in OTA drive. The local
         // residual is strictly increasing, including across the rail knees.
         constexpr int newtonSteps = 6;
         constexpr int bisectionSteps = 48;
@@ -142,31 +142,31 @@ class Ir3109Pole {
         double pair = 0.0;
         for (int i = 0; i < newtonSteps + bisectionSteps; ++i)
         {
-            const double capacitor = state + tptG_ * current;
+            const double capacitor = state + tptG_ * otaDrive;
             const double rawPin = capacitor * traits_.bufferGain;
             const double pin = clampStageFinite<SolverPreview>(rawPin, -outputRailVolts, outputRailVolts);
             if (i == 0 || pin != previousPin || std::abs(pin) != outputRailVolts)
                 pair = ir3109OtaTanh((inputVolts - pin) * attenuation / thermalVolts);
             previousPin = pin;
             const double equivalent = pair * thermalVolts / attenuation;
-            const double residual = current - clampStageFinite<SolverPreview>(equivalent, -8.0, 8.0);
+            const double residual = otaDrive - clampStageFinite<SolverPreview>(equivalent, -8.0, 8.0);
             if (std::abs(residual) <= 1.e-13)
                 break;
-            if (residual < 0.0) lo = current;
-            else hi = current;
+            if (residual < 0.0) lo = otaDrive;
+            else hi = otaDrive;
             double candidate = (lo + hi) * 0.5;
             if (i < newtonSteps)
             {
                 const double slope = std::abs(rawPin) < outputRailVolts && std::abs(equivalent) < 8.0
                     ? 1.0 + feedbackGain * (1.0 - pair * pair) : 1.0;
-                const double step = current - residual / slope;
+                const double step = otaDrive - residual / slope;
                 if (step > lo && step < hi)
                     candidate = step;
             }
-            current = candidate;
+            otaDrive = candidate;
         }
-        const double y = state + tptG_ * current;
-        const double next = y + tptG_ * current;
+        const double y = state + tptG_ * otaDrive;
+        const double next = y + tptG_ * otaDrive;
         return { next, applyLoadSoftness<true, SolverPreview>(y) };
     }
 

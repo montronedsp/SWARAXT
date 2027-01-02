@@ -598,9 +598,10 @@ foreach(control_case numeric text mixer arp parity factory-import upstream files
     set_tests_properties(SwaraXTControlIntegrity_${control_case} PROPERTIES TIMEOUT 900)
 endforeach()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_library(SwaraXTPresetFilesystemFaults SHARED Regression/PresetFilesystemFaults.cpp)
-    target_link_libraries(SwaraXTPresetFilesystemFaults PRIVATE ${CMAKE_DL_LIBS})
-    add_dependencies(SwaraXTControlIntegrityTests SwaraXTPresetFilesystemFaults)
+    # Keep fault injection in the test executable so child processes such as
+    # llvm-symbolizer do not load a sanitizer-instrumented preload library.
+    target_sources(SwaraXTControlIntegrityTests PRIVATE Regression/PresetFilesystemFaults.cpp)
+    target_link_options(SwaraXTControlIntegrityTests PRIVATE "LINKER:--wrap=link,--wrap=unlink,--wrap=remove,--wrap=write")
     foreach(fault link cleanup partial-write)
         add_test(NAME SwaraXTControlIntegrity_${fault}Failure COMMAND SwaraXTControlIntegrityTests files-${fault}-failure)
         if(fault STREQUAL "link")
@@ -611,8 +612,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set(fault_environment SWARA_TEST_PARTIAL_WRITE=1)
         endif()
         set_tests_properties(SwaraXTControlIntegrity_${fault}Failure PROPERTIES
-            ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:SwaraXTPresetFilesystemFaults>;${fault_environment}"
-            FAIL_REGULAR_EXPRESSION "cannot be preloaded")
+            ENVIRONMENT "${fault_environment}")
     endforeach()
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
