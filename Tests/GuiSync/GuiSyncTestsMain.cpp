@@ -650,8 +650,8 @@ void testEditorAndScreenshots(const std::filesystem::path& outputRoot)
            "product lockup preserves the artwork and balances the gap between presets and Mixer");
     expect(editor.presetBoundsForTests().getCentreX() == 535,
            "preset name leaves room for navigation and Save within the center column");
-    expect(juce::String(SWARAXT_VERSION_STRING) == "1.5.1",
-           "GUI and build metadata report SWARA XT 1.5.1");
+    expect(juce::String(SWARAXT_VERSION_STRING) == "1.5.2",
+           "GUI and build metadata report SWARA XT 1.5.2");
 
     for (int oscillator = 0; oscillator < 2; ++oscillator)
     {

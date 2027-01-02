@@ -717,7 +717,15 @@ class ReviewedSourceCompatibilityTests(unittest.TestCase):
         self.assertEqual(current.checked_file(
             self.source, relative, current.HD_LAYOUT_R05_SHA256), data)
 
+        wrapper = 'Source/Tuning/RealFromChars.h'
+        self._write(relative, data)
+        self._write(wrapper, (self.source / wrapper).read_bytes() + b'\n')
+        with self.assertRaisesRegex(RuntimeError, 'checksum mismatch: Source/Tuning/RealFromChars.h'):
+            current.checked_file(self.root, relative, current.HD_LAYOUT_HISTORICAL_SHA256)
+        self._write(wrapper, (self.source / wrapper).read_bytes())
+
         for changed in (data + b'\n',
+                        data.replace(b'step < 16', b'step < 15'),
                         data.replace(b'"HD Synthesis", true', b'"HD Synthesis", false'),
                         data.replace(b'{ "Legacy", "Fine" }, 1', b'{ "Legacy", "Fine" }, 0')):
             self._write(relative, changed)

@@ -135,6 +135,7 @@ std::size_t factorySourceIndex(int program)
 }
 
 constexpr const char* kFilterQualityProperty = "filterQuality";
+constexpr const char* kFilterUltraProperty = "filterUltra";
 constexpr const char* kFilterSelectionNode = "FILTER_SELECTION";
 constexpr std::array<const char*, 7> kFilterSelectionFields {
     "model", "mode1", "mode2", "routing", "control2", "cutoff2", "resonance2"
@@ -506,6 +507,13 @@ void SwaraXtAudioProcessor::selectFilterQuality(swaraxt::FilterQuality quality)
     }
 }
 
+void SwaraXtAudioProcessor::selectFilterUltra(bool enabled)
+{
+    const juce::ScopedLock publication(publicationLock_);
+    if (!stateWriterActive_)
+        engine_.setFilterUltra(enabled);
+}
+
 bool SwaraXtAudioProcessor::loadFactoryPreset(int index)
 {
     const StateWriterScope writer(*this);
@@ -811,6 +819,7 @@ bool SwaraXtAudioProcessor::saveUserPreset(const juce::String& name,
         xml->setAttribute("presetKind", "user");
         xml->setAttribute("presetName", cleanName);
         xml->removeAttribute(kFilterQualityProperty);
+        xml->removeAttribute(kFilterUltraProperty);
         xml->removeAttribute("sequenceLocked");
         xml->removeAttribute("randomNoteLower");
         xml->removeAttribute("randomNoteUpper");
@@ -963,6 +972,10 @@ void SwaraXtAudioProcessor::writeStateInformation(juce::MemoryBlock& destData)
     state.setProperty("presetKind", currentUserPresetName_.isEmpty() ? "factory" : "user", nullptr);
     state.setProperty("presetName", currentPresetName(), nullptr);
     state.setProperty(kFilterQualityProperty, static_cast<int>(filterQuality()), nullptr);
+    if (filterUltra())
+        state.setProperty(kFilterUltraProperty, 1, nullptr);
+    else
+        state.removeProperty(kFilterUltraProperty, nullptr);
     state.addChild(encodeClassicFilterSelection(), -1, nullptr);
     if (const auto existing = state.getChildWithName("SEQUENCE"); existing.isValid())
         state.removeChild(existing, nullptr);
@@ -1327,6 +1340,7 @@ SwaraXtAudioProcessor::RestoreResult SwaraXtAudioProcessor::restoreState(
             setSequenceLocked(locked);
             setRandomNoteRange(range);
             setFilterQuality(quality);
+            engine_.setFilterUltra(tree.getProperty(kFilterUltraProperty).toString() == "1");
         }
         currentProgram_ = programIndex;
         currentUserPresetName_ = userName;

@@ -598,9 +598,13 @@ foreach(control_case numeric text mixer arp parity factory-import upstream files
     set_tests_properties(SwaraXTControlIntegrity_${control_case} PROPERTIES TIMEOUT 900)
 endforeach()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_library(SwaraXTPresetFilesystemFaults SHARED Regression/PresetFilesystemFaults.cpp)
-    target_link_libraries(SwaraXTPresetFilesystemFaults PRIVATE ${CMAKE_DL_LIBS})
-    add_dependencies(SwaraXTControlIntegrityTests SwaraXTPresetFilesystemFaults)
+    # Keep fault injection in the test executable so child processes such as
+    # llvm-symbolizer do not load a sanitizer-instrumented preload library.
+    target_sources(SwaraXTControlIntegrityTests PRIVATE Regression/PresetFilesystemFaults.cpp)
+    # libstdc++ calls link from its shared library, beyond the reach of --wrap.
+    target_link_options(SwaraXTControlIntegrityTests PRIVATE
+        "LINKER:--export-dynamic-symbol=link,--wrap=unlink,--wrap=remove,--wrap=write")
+    target_link_libraries(SwaraXTControlIntegrityTests PRIVATE ${CMAKE_DL_LIBS})
     foreach(fault link cleanup partial-write)
         add_test(NAME SwaraXTControlIntegrity_${fault}Failure COMMAND SwaraXTControlIntegrityTests files-${fault}-failure)
         if(fault STREQUAL "link")
@@ -611,8 +615,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set(fault_environment SWARA_TEST_PARTIAL_WRITE=1)
         endif()
         set_tests_properties(SwaraXTControlIntegrity_${fault}Failure PROPERTIES
-            ENVIRONMENT "LD_PRELOAD=$<TARGET_FILE:SwaraXTPresetFilesystemFaults>;${fault_environment}"
-            FAIL_REGULAR_EXPRESSION "cannot be preloaded")
+            ENVIRONMENT "${fault_environment}")
     endforeach()
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
@@ -730,6 +733,17 @@ target_compile_definitions(SwaraXTIR3109SolverTests PRIVATE SWARAXT_IR3109_SOLVE
 target_compile_definitions(SwaraXTIR3109SolverBench PRIVATE SWARAXT_IR3109_SOLVER_TRACE=0)
 add_test(NAME SwaraXTIR3109SolverTests COMMAND SwaraXTIR3109SolverTests)
 set_tests_properties(SwaraXTIR3109SolverTests PROPERTIES TIMEOUT 180)
+
+# Run the short Ultra verification in CI. The extended CSV sweep is manual.
+add_executable(SwaraXTIR3109BufferFeedbackExperiment Filter/Ir3109BufferFeedbackExperiment.cpp)
+target_include_directories(SwaraXTIR3109BufferFeedbackExperiment PRIVATE
+    "${CMAKE_SOURCE_DIR}/Source" "${CMAKE_BINARY_DIR}/generated")
+target_compile_definitions(SwaraXTIR3109BufferFeedbackExperiment PRIVATE SWARAXT_ENABLE_IR3109_SOLVER_TESTS=1)
+swaraxt_enable_warnings(SwaraXTIR3109BufferFeedbackExperiment)
+swaraxt_enable_warnings_as_errors(SwaraXTIR3109BufferFeedbackExperiment)
+add_test(NAME SwaraXTIR3109BufferFeedbackExperiment
+    COMMAND SwaraXTIR3109BufferFeedbackExperiment --verify-audition)
+set_tests_properties(SwaraXTIR3109BufferFeedbackExperiment PROPERTIES TIMEOUT 180)
 
 swaraxt_add_plugin_console_test(SwaraXTFilterQualityOwnershipTests Filter/FilterQualityOwnershipTestsMain.cpp)
 target_compile_definitions(SwaraXTFilterQualityOwnershipTests PRIVATE

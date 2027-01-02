@@ -41,6 +41,7 @@ class MainPanel : public juce::Component {
     SegmentedControl& voiceForTests() noexcept { return voice_; }
     SegmentedControl& inputTuningForTests() noexcept { return inputTuning_; }
     SegmentedControl& filterQualityForTests() noexcept { return filterQuality_; }
+    SegmentedControl& filterUltraForTests() noexcept { return filterUltra_; }
     juce::Label& filterQualityLabelForTests() noexcept { return filterQualityLabel_; }
     juce::ComboBox& legatoComboForTests() noexcept { return selectors_[static_cast<size_t>(kLegato)]->combo(); }
     juce::ComboBox& inputTuneBoxForTests() noexcept { return selectors_[static_cast<size_t>(kInputTune)]->combo(); }
@@ -194,6 +195,8 @@ class MainPanel : public juce::Component {
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> synthesisAttachment_;
     juce::Label filterQualityLabel_;
     SegmentedControl filterQuality_ { "Classic filter quality", { "ECO", "NORMAL", "HIGH" } };
+    juce::Label filterUltraLabel_;
+    SegmentedControl filterUltra_ { "Ultra experimental filter", { "OFF", "ON" } };
     SwaraXtAudioProcessor* processor_ = nullptr;
     std::unique_ptr<ModPanel> modulationView_;
     std::unique_ptr<SeqPanel> sequencerView_;

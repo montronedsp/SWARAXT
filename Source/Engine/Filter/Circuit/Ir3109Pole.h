@@ -11,6 +11,7 @@
 
 #include "Engine/Filter/Circuit/Ir3109Types.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -89,39 +90,99 @@ class Ir3109Pole {
  private:
     friend class Ir3109BoardCore;
 
-    template<bool Production, bool SolverPreview = false>
+    template<bool Production, bool SolverPreview = false, bool Ultra = false>
     Evaluation evaluateStage(double inputVolts, double state) const noexcept
     {
 #if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
         // Keep the two TPT integrator updates rounded at each operation.
 #pragma clang fp contract(off)
 #endif
-        // Estimate the OTA input-to-output voltage with the linear TPT pole
-        // before saturation. Both solver previews and committed stages use it.
-        const double diff = (inputVolts - state) / (1.0 + tptG_);
-        const double v = shapeOtaInput<Production, SolverPreview>(diff);
-        const double y = state + tptG_ * v;
-        const double next = y + tptG_ * v;
-        const double out = applyLoadSoftness<Production, SolverPreview>(y);
+        if constexpr (Production && Ultra)
+            return evaluateBufferFeedback<SolverPreview>(inputVolts, state);
+        else
+        {
+            // Estimate the OTA input-to-output voltage with the linear TPT pole
+            // before saturation. Both solver previews and committed stages use it.
+            const double diff = (inputVolts - state) / (1.0 + tptG_);
+            const double v = shapeOtaInput<Production, SolverPreview>(diff);
+            const double y = state + tptG_ * v;
+            const double next = y + tptG_ * v;
+            const double out = applyLoadSoftness<Production, SolverPreview>(y);
 
-        if (! stageFinite<SolverPreview>(next) || ! stageFinite<SolverPreview>(out))
-            return { state * 0.999, 0.0 };
-        return { next, out };
+            if (! stageFinite<SolverPreview>(next) || ! stageFinite<SolverPreview>(out))
+                return { state * 0.999, 0.0 };
+            return { next, out };
+        }
     }
 
-    template<bool Production>
+    template<bool SolverPreview>
+    Evaluation evaluateBufferFeedback(double inputVolts, double state) const noexcept
+    {
+#if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
+#pragma clang fp contract(off)
+#endif
+        if (! stageFinite<SolverPreview>(inputVolts) || ! stageFinite<SolverPreview>(state))
+            return { state * 0.999, 0.0 };
+
+        constexpr double outputRailVolts = 5.0;
+        constexpr double thermalVolts = 2.0 * kOtaThermalVoltageVolts;
+        const double attenuation = traits_.differentialInputAttenuation;
+        const double feedbackGain = tptG_ * traits_.bufferGain;
+        const double limit = std::min(8.0, thermalVolts / attenuation);
+        double lo = -limit, hi = limit;
+        double otaDrive = shapeOtaInput<true, SolverPreview>((inputVolts - state) / (1.0 + tptG_));
+
+        // The clipped pin voltage is nondecreasing in OTA drive. The local
+        // residual is strictly increasing, including across the rail knees.
+        constexpr int newtonSteps = 6;
+        constexpr int bisectionSteps = 48;
+        // A second visit to the same rail has exactly the same OTA drive.
+        // Keep the original residual and Newton update, including rounding.
+        double previousPin = 0.0;
+        double pair = 0.0;
+        for (int i = 0; i < newtonSteps + bisectionSteps; ++i)
+        {
+            const double capacitor = state + tptG_ * otaDrive;
+            const double rawPin = capacitor * traits_.bufferGain;
+            const double pin = clampStageFinite<SolverPreview>(rawPin, -outputRailVolts, outputRailVolts);
+            if (i == 0 || pin != previousPin || std::abs(pin) != outputRailVolts)
+                pair = ir3109OtaTanh((inputVolts - pin) * attenuation / thermalVolts);
+            previousPin = pin;
+            const double equivalent = pair * thermalVolts / attenuation;
+            const double residual = otaDrive - clampStageFinite<SolverPreview>(equivalent, -8.0, 8.0);
+            if (std::abs(residual) <= 1.e-13)
+                break;
+            if (residual < 0.0) lo = otaDrive;
+            else hi = otaDrive;
+            double candidate = (lo + hi) * 0.5;
+            if (i < newtonSteps)
+            {
+                const double slope = std::abs(rawPin) < outputRailVolts && std::abs(equivalent) < 8.0
+                    ? 1.0 + feedbackGain * (1.0 - pair * pair) : 1.0;
+                const double step = otaDrive - residual / slope;
+                if (step > lo && step < hi)
+                    candidate = step;
+            }
+            otaDrive = candidate;
+        }
+        const double y = state + tptG_ * otaDrive;
+        const double next = y + tptG_ * otaDrive;
+        return { next, applyLoadSoftness<true, SolverPreview>(y) };
+    }
+
+    template<bool Production, bool Ultra = false>
     double processStage(double inputVolts) noexcept
     {
-        const State next = previewStage<Production>(inputVolts, snapshot());
+        const State next = previewStage<Production, false, Ultra>(inputVolts, snapshot());
         state_ = next.integrator;
         bufferOut_ = next.output;
         return bufferOut_;
     }
 
-    template<bool Production, bool SolverPreview = false>
+    template<bool Production, bool SolverPreview = false, bool Ultra = false>
     State previewStage(double inputVolts, State s) const noexcept
     {
-        const Evaluation e = evaluateStage<Production, SolverPreview>(inputVolts, s.integrator);
+        const Evaluation e = evaluateStage<Production, SolverPreview, Ultra>(inputVolts, s.integrator);
         s.integrator = clampFinite(e.nextState, -8.0, 8.0);
         s.output = clampStageFinite<SolverPreview>(applySlewTo(e.output, s.output), -8.0, 8.0);
         return s;

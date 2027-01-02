@@ -45,6 +45,51 @@ void testCutoffRoundtrip()
     }
 }
 
+void testCutoffStateRoundtrip()
+{
+    using namespace swaraxt;
+    SwaraXtAudioProcessor source;
+    SwaraXtAudioProcessor restored;
+    auto* cutoff = source.getApvts().getParameter(IDs::filterCutoff);
+    auto* copy = restored.getApvts().getParameter(IDs::filterCutoff);
+    expect(cutoff != nullptr && copy != nullptr, "cutoff parameters exist");
+    if (! cutoff || ! copy)
+        return;
+
+    // Include the hosted write that used to lose another float step on restore.
+    for (float position : {0.43f, 0.0f, 0.001f, 0.25f, 0.5f, 0.83f, 1.0f})
+    {
+        cutoff->setValueNotifyingHost(position);
+        const float readback = cutoff->getValue();
+        const float hz = cutoff->convertFrom0to1(readback);
+        expect(cutoff->convertTo0to1(hz) == readback,
+               "cutoff host readback is a stable normalized position");
+        expect(source.getApvts().getRawParameterValue(IDs::filterCutoff)->load() == hz,
+               "cutoff host readback and APVTS agree exactly");
+        juce::MemoryBlock state;
+        source.getStateInformation(state);
+        restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        expect(copy->getValue() == cutoff->getValue(), "cutoff normalized state restores exactly");
+        expect(restored.getApvts().getRawParameterValue(IDs::filterCutoff)->load()
+                   == source.getApvts().getRawParameterValue(IDs::filterCutoff)->load(),
+               "cutoff Hz state restores exactly");
+    }
+
+    // A normalized position may round to a nearby float on readback.
+    // A further save and restore must retain that position exactly.
+    for (int i = 0; i <= 65536; ++i)
+    {
+        const float position = static_cast<float>(i) / 65536.0f;
+        const float readback = cutoff->convertTo0to1(cutoff->convertFrom0to1(position));
+        const float hz = cutoff->convertFrom0to1(readback);
+        if (cutoff->convertTo0to1(hz) != readback)
+        {
+            expect(false, "cutoff position survives another normalized readback");
+            break;
+        }
+    }
+}
+
 void testCutoffMonotonicity()
 {
     SwaraXtAudioProcessor proc;
@@ -81,6 +126,21 @@ void testCutoffMonotonicity()
         }
         previousNormalized = normalized;
         previousCoefficient = coefficient;
+    }
+
+    // Adjacent physical floats can straddle a representable host step.
+    float hz = 20.0f;
+    float previous = parameter->convertTo0to1(hz);
+    for (int i = 0; i < 4096; ++i)
+    {
+        hz = std::nextafter(hz, 20000.0f);
+        const float current = parameter->convertTo0to1(hz);
+        if (current < previous)
+        {
+            expect(false, "cutoff readback never reverses between host steps");
+            break;
+        }
+        previous = current;
     }
 
     expect(longestPlateau == 0, "cutoff no low-end plateau");
@@ -245,6 +305,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
     testCutoffRoundtrip();
+    testCutoffStateRoundtrip();
     testCutoffMonotonicity();
     testExplicitBoardCvAuthority();
     testFirmwareByteTransfer();

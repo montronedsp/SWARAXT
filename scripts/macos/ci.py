@@ -25,6 +25,8 @@ from reference import verify_capture
 
 FOCUSED = (
     'SwaraXTIR3109BoardTests', 'SwaraXTIR3109SolverTests',
+    'SwaraXTIR3109BufferFeedbackExperiment', 'SwaraXTFilterQualityOwnershipTests',
+    'SwaraXTCutoffContractTests',
     'AvrlibHdUpperRegisterOscillatorTests', 'SwaraXTChannelTypeContractTests',
     'SwaraXTCutoffParameterTests', 'SwaraXTGuiIndexLayoutTests',
     'SwaraXTStartupShowcaseTests', 'SwaraXTStartupShowcaseTeardownTests',

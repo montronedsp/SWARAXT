@@ -90,6 +90,8 @@ class SwaraXtFilter {
     int latencySamples() const noexcept { return rateConverter_.latency(); }
     int solverIterationLimit() const noexcept { return solverIterationLimit_; }
     FilterQuality quality() const noexcept { return quality_; }
+    void setUltra(bool enabled) noexcept { boardCore_.setUltra(enabled); }
+    bool ultra() const noexcept { return boardCore_.ultra(); }
 
     // Changing quality reconfigures oversampling/solver budget and resets state.
     void setQuality(FilterQuality quality) noexcept

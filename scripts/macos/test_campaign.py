@@ -229,19 +229,19 @@ class Runner(unittest.TestCase):
             (contents / 'MacOS/Swara XT').write_bytes(b'fixture')
             info = dict(CFBundleName='Swara XT', CFBundleExecutable='Swara XT',
                         CFBundleIdentifier='com.MontroneDSP.SwaraXT',
-                        CFBundleVersion='1.5.1', CFBundleShortVersionString='1.5.1')
+                        CFBundleVersion='1.5.2', CFBundleShortVersionString='1.5.2')
             if fmt == 'AU':
-                info['AudioComponents'] = [dict(type='aumu', subtype='SwXT', manufacturer='MnTr', version=0x10501)]
+                info['AudioComponents'] = [dict(type='aumu', subtype='SwXT', manufacturer='MnTr', version=0x10502)]
             if fmt == 'VST3':
                 (contents / 'Resources').mkdir()
-                entries = [dict(Category=category, CID=cid, Version='1.5.1')
+                entries = [dict(Category=category, CID=cid, Version='1.5.2')
                            for category, cid in policy.VST3_CLASSES.items()]
                 (contents / 'Resources/moduleinfo.json').write_text(json.dumps({'Classes': entries}))
             (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
             with patch('policy.subprocess.check_output', side_effect=[
                 'arm64', 'minos 11.0', 'binary:\n/usr/lib/libSystem.B.dylib'
             ]):
-                result = policy.check_bundle(bundle, '1.5.1', ('arm64',))
+                result = policy.check_bundle(bundle, '1.5.2', ('arm64',))
             self.assertEqual(result['minimum_macos'], {'arm64': '11.0'})
             with self.assertRaisesRegex(RuntimeError, 'version'):
                 policy.check_bundle(bundle, '1.5.0', ('arm64',))

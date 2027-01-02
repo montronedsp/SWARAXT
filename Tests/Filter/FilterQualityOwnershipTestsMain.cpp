@@ -104,6 +104,8 @@ Render render(double rate,int block,int fx,Q initial,int pattern,bool release,in
         if(pattern==1 && pos>=1024 && pos<=6144 && pos%512==0)
             p->setFilterQuality(static_cast<Q>((static_cast<int>(initial)+5-((pos-1024)/512)%3)%3));
         if(pattern==2 && pos>=1024 && pos<3072 && pos%64==0)p->setFilterQuality(static_cast<Q>((pos/64)%3));
+        if (pattern == 4 && (pos == 1024 || pos == 3072))
+            p->selectFilterUltra(pos == 1024);
         if(pattern==3){
             if(pos==1024)p->setFilterQuality(static_cast<Q>((static_cast<int>(initial)+1)%3));
             const auto s=Access::state(p->engineForTests());
@@ -116,6 +118,9 @@ Render render(double rate,int block,int fx,Q initial,int pattern,bool release,in
         const auto s=Access::state(p->engineForTests());uint32_t gain=0;std::memcpy(&gain,&s.gain,sizeof(gain));
         for(auto v:{static_cast<uint32_t>(s.phase),static_cast<uint32_t>(s.remaining),static_cast<uint32_t>(s.applied),static_cast<uint32_t>(s.pending),static_cast<uint32_t>(s.actual),gain,0u,p->engineForTests().debugInternalBlockCount()})out.trace.push_back(v);
         check(std::all_of(audio.getReadPointer(0),audio.getReadPointer(0)+take,[](float x){return std::isfinite(x);}),"processor output finite");
+        if (pattern == 4 && (pos == 1536 || pos == 3584))
+            check(p->engineForTests().filter().ultra() == (pos == 1536) && s.actual == initial && unity(s.gain),
+                  "active playback adopts Ultra independently of quality");
     }
     out.allocations=audioAllocations;audioAllocations=0;check(out.allocations==0,"quality operations allocate no callback memory");
 #if defined(SWARAXT_RESEARCH_CLASSIC_HALFBAND)
@@ -133,6 +138,78 @@ Render render(double rate,int block,int fx,Q initial,int pattern,bool release,in
     check(p->getLatencySamples() == expected, "quality and filter changes preserve the configured host latency");
     return out;
 }
+void ultraTransitions()
+{
+    for (auto quality : {Q::eco, Q::normal, Q::high})
+    {
+        SwaraXtAudioProcessor p;
+        p.setFilterQuality(quality);
+        p.prepareToPlay(48000, 128);
+        auto& e = p.engineForTests();
+        const int factor = e.filter().oversamplingFactor();
+        const int budget = e.filter().solverIterationLimit();
+        check(!p.filterUltra() && !e.filter().ultra(), "Ultra starts off");
+        const int ramp = Access::ramp(e);
+        for (bool enabled : {true, false})
+        {
+            p.selectFilterUltra(enabled);
+            Access::boundary(e);
+            for (int i = 0; i < ramp - 1; ++i)
+            {
+                Access::gain(e);
+                check(e.filter().ultra() != enabled, "old feedback remains during fade out");
+            }
+            check(Access::gain(e) == 0.f && e.filter().ultra() == enabled,
+                  "Ultra changes only at zero gain");
+            for (int i = 0; i < ramp; ++i) Access::gain(e);
+            check(unity(Access::state(e).gain) && e.filter().quality() == quality
+                  && e.filter().oversamplingFactor() == factor && e.filter().solverIterationLimit() == budget,
+                  "Ultra never changes the selected quality or budget");
+        }
+
+        p.selectFilterUltra(true);
+        Access::boundary(e);
+        Access::gain(e);
+        p.selectFilterUltra(false);
+        Access::boundary(e);
+        for (int i = 0; i < 2 * ramp; ++i) Access::gain(e);
+        check(!e.filter().ultra() && unity(Access::state(e).gain), "latest request wins during fade out");
+        p.selectFilterUltra(true);
+        Access::boundary(e);
+        for (int i = 0; i < ramp; ++i) Access::gain(e);
+        p.selectFilterUltra(false);
+        Access::boundary(e);
+        for (int i = 0; i < 2 * ramp; ++i) Access::gain(e);
+        check(!e.filter().ultra() && unity(Access::state(e).gain), "reversal during fade in settles");
+
+        juce::MemoryBlock standard, ultra;
+        p.getStateInformation(standard);
+        p.selectFilterUltra(true);
+        p.getStateInformation(ultra);
+        p.setCurrentProgram(1);
+        check(p.filterUltra(), "factory browsing retains Ultra");
+        p.setStateInformation(standard.getData(), static_cast<int>(standard.getSize()));
+        check(!p.filterUltra(), "absent Ultra record restores standard feedback");
+        p.setStateInformation(ultra.getData(), static_cast<int>(ultra.getSize()));
+        p.prepareToPlay(48000, 128);
+        check(p.filterUltra() && e.filter().ultra() && e.filter().quality() == quality,
+              "restoration and prepare preserve both controls");
+        p.setFilterQuality(quality == Q::high ? Q::eco : Q::high);
+        e.reset();
+        check(e.filter().ultra(), "changing quality retains Ultra");
+
+        for (int fx : {0, 8})
+        {
+            const auto standardRender = render(48000, 128, fx, quality, 0, true);
+            const auto switched = render(48000, 128, fx, quality, 4, true);
+            check(std::equal(standardRender.audio.begin(), standardRender.audio.begin() + 1024,
+                             switched.audio.begin()), "playback is identical before the Ultra switch");
+            check(!std::equal(standardRender.audio.begin() + 1536, standardRender.audio.begin() + 3072,
+                              switched.audio.begin() + 1536), "Ultra changes the driven filter output");
+        }
+    }
+}
+
 void resetAndIdle(){
     for(int operation=0;operation<3;++operation){
         auto e=std::make_unique<SwaraXtEngine>();e->prepare(48000,64);e->reset();e->setFilterQuality(Q::eco);Access::boundary(*e);Access::gain(*e);
@@ -202,7 +279,7 @@ int main(int argc,char** argv){
     const auto oldHook=_CrtSetAllocHook(heapAudit);
 #endif
     const std::string mode=argc>1?argv[1]:"contracts";
-    if(mode=="contracts"){classicTiming();resetAndIdle();}
+    if(mode=="contracts"){classicTiming();resetAndIdle();ultraTransitions();}
     else if((mode=="export"||mode=="bench"||mode=="stress")&&argc==3){std::filesystem::path out=argv[2];std::filesystem::create_directories(out);if(mode=="export")exportClassic(out);else if(mode=="stress")stress(out);else benchmark(out);}
     else return 2;
 #if defined(_MSC_VER) && defined(_DEBUG)

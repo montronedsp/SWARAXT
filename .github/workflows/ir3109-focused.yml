@@ -6,6 +6,15 @@ on:
     branches: [main]
     paths:
       - 'Source/Engine/Filter/**'
+      - 'Source/Engine/SwaraXtEngine.*'
+      - 'Source/Plugin/PluginProcessor.*'
+      - 'Source/Plugin/SwaraXtParameterLayout.cpp'
+      - 'Source/Ui/SwaraXtPanels.*'
+      - 'Tests/CMakeLists.txt'
+      - 'Tests/Filter/CutoffContractTestsMain.cpp'
+      - 'Tests/Filter/FilterQualityOwnershipTestsMain.cpp'
+      - 'Tests/Filter/Ir3109BufferFeedbackExperiment.cpp'
+      - 'Tests/GuiSync/GuiIndexLayoutTestsMain.cpp'
       - 'Tests/Architecture/Ir3109BoardTests.cpp'
       - 'Tests/Filter/Ir3109SolverReference.h'
       - 'Tests/Filter/ProductionSolverTestsMain.cpp'
@@ -50,7 +59,7 @@ jobs:
       - name: Prepare Linux dependencies
         if: runner.os == 'Linux'
         run: bash scripts/ci/setup-linux.sh gcc
-      - name: Build and run the board and solver tests
+      - name: Verify Classic and Ultra feedback, cutoff and switching
         shell: bash
         env:
           REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
@@ -73,10 +82,22 @@ jobs:
           test "$(git -C .cache/JUCE rev-parse HEAD)" = "$juce_sha"
           read -r -a options <<< "$OPTIONS"
           cmake --preset "$PRESET" "${options[@]}" -DSWARA_BUILD_TESTS=ON \
-            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF
+            -DSWARA_BUILD_STANDALONE=OFF -DSWARA_BUILD_SKIN_EDITOR=OFF \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/scripts/ci/project.cmake" \
+            -DSWARAXT_SHARE_TEST_JUCE=ON -DSWARAXT_SHARE_TEST_PRODUCTION=ON
           build="build/$PRESET"
-          cmake --build "$build" --config Release --parallel 2 \
-            --target SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests
-          for test in SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests; do
-            ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$"
+          tests=(
+            SwaraXTIR3109BoardTests SwaraXTIR3109SolverTests
+            SwaraXTIR3109BufferFeedbackExperiment
+            SwaraXTFilterQualityOwnershipTests SwaraXTCutoffContractTests
+            SwaraXTGuiIndexLayoutTests
+          )
+          cmake --build "$build" --config Release --parallel 2 --target "${tests[@]}"
+          for test in "${tests[@]}"; do
+            command=(ctest --test-dir "$build" -C Release --no-tests=error -V -R "^$test$")
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              xvfb-run -a -s "-screen 0 1600x1200x24" bash scripts/ci/run-linux.sh "${command[@]}"
+            else
+              "${command[@]}"
+            fi
           done

@@ -114,6 +114,8 @@ class SwaraXtAudioProcessor : public juce::AudioProcessor,
     void setUserPresetDirectoryForTests(const juce::File& directory);
     void setFilterQuality(swaraxt::FilterQuality quality) noexcept { engine_.setFilterQuality(quality); }
     void selectFilterQuality(swaraxt::FilterQuality quality);
+    void selectFilterUltra(bool enabled);
+    bool filterUltra() const noexcept { return engine_.filterUltra(); }
     swaraxt::FilterQuality filterQuality() const noexcept { return engine_.filterQuality(); }
 
     static constexpr int kStateVersion = 4;

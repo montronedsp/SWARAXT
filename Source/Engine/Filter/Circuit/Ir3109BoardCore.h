@@ -116,7 +116,16 @@ public:
         return 1760 * std::exp2(octaves);
 #endif
     }
+    void setUltra(bool enabled) noexcept { ultra_ = enabled; }
+    bool ultra() const noexcept { return ultra_; }
+
     float process(float input, int iterations) noexcept {
+        return ultra_ ? processWithFeedback<true>(input, iterations)
+                      : processWithFeedback<false>(input, iterations);
+    }
+private:
+    template<bool Ultra>
+    float processWithFeedback(float input, int iterations) noexcept {
         // Match the separate multiply/add rounding used by the other native
         // builds. A one-bit board difference can persist in the host blocker.
 #if defined(__APPLE__) && defined(__clang__) && defined(__arm64__)
@@ -148,9 +157,27 @@ public:
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
         solverTrace_ = {mixer, compensation, biasCurrent, estimate, estimate, 0, 0, 0, 0, false};
 #endif
+        // The preview never advances the pole states. A repeated first-stage
+        // rail therefore gives the same three remaining outputs in this sample.
+        double previousRail = 0.0;
+        double previousPrediction = 0.0;
         for (int iteration = 0; iteration < iterations && biasCurrent > 0; ++iteration) {
             double predicted = .68 * mixer + feedback(estimate); // R35/R33
-            for (auto& pole : poles_) predicted = pole.previewStage<true, true>(predicted, pole.snapshot()).output;
+            if constexpr (Ultra) {
+                const auto& first = poles_.front();
+                const double pin = first.previewStage<true, true, true>(predicted, first.snapshot()).output;
+                if (std::abs(pin) == 5.0 && pin == previousRail)
+                    predicted = previousPrediction;
+                else {
+                    predicted = pin;
+                    for (auto pole = poles_.begin() + 1; pole != poles_.end(); ++pole)
+                        predicted = pole->previewStage<true, true, true>(predicted, pole->snapshot()).output;
+                    previousRail = pin;
+                    previousPrediction = predicted;
+                }
+            } else {
+                for (auto& pole : poles_) predicted = pole.previewStage<true, true>(predicted, pole.snapshot()).output;
+            }
             const double residual = predicted - estimate;
             estimate += .72 * residual;
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
@@ -166,7 +193,7 @@ public:
 #else
         double filtered = .68 * mixer + feedback(estimate);
 #endif
-        for (auto& pole : poles_) filtered = pole.processStage<true>(filtered);
+        for (auto& pole : poles_) filtered = pole.processStage<true, Ultra>(filtered);
 #if defined(SWARAXT_ENABLE_IR3109_SOLVER_TESTS) && SWARAXT_IR3109_SOLVER_TRACE
         solverTrace_.estimate = estimate;
         solverTrace_.filtered = filtered;
@@ -184,7 +211,6 @@ public:
         lastOutput_ = clampFinite(output / kSourceVoltsPerUnit, -8.0, 8.0);
         return static_cast<float>(lastOutput_);
     }
-private:
 #if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
     static double zeroControlledTanh(double control, double gain, double argument) noexcept
     {
@@ -322,6 +348,7 @@ private:
         t.linearBufferToRails = true;
         return t;
     }
+    bool ultra_ = false;
     std::array<Ir3109Pole, 4> poles_;
     Pole inputAc_, inputPole_, compensationAc_, sharedAc_, vcaIvPole_, outputAc_, outputPole_;
     double sampleRate_ = 1;

@@ -11,6 +11,7 @@ targets=(
     AvrlibHdUnitTests AvrlibHdOscillatorParityTests AvrlibHdModMatrixParityTests
     AvrlibHdOscillatorTests AvrlibHdModMatrixTests SwaraXTTuningFuzzRegressionTests SwaraXTFirmwareParameterTests
     AvrlibHdEnvLfoParityTests SwaraXTIR3109BoardTests SwaraXTFilterQualityOwnershipTests
+    SwaraXTIR3109BufferFeedbackExperiment SwaraXTCutoffContractTests
     SwaraXTHdSynthesisTests SwaraXTFineFxNumericalTests SwaraXTFineFxIntegrationTests
     SwaraBoardAlgorithmTests SwaraBoardDelayWrapTests SwaraXTStreamingSrcTests
     SwaraXTMidiCc120EmergencySilenceTests SwaraXTPresetStateRestoreTests SwaraXTTuningTableTests
