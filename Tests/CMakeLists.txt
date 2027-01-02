@@ -601,7 +601,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Keep fault injection in the test executable so child processes such as
     # llvm-symbolizer do not load a sanitizer-instrumented preload library.
     target_sources(SwaraXTControlIntegrityTests PRIVATE Regression/PresetFilesystemFaults.cpp)
-    target_link_options(SwaraXTControlIntegrityTests PRIVATE "LINKER:--wrap=link,--wrap=unlink,--wrap=remove,--wrap=write")
+    # libstdc++ calls link from its shared library, beyond the reach of --wrap.
+    target_link_options(SwaraXTControlIntegrityTests PRIVATE
+        "LINKER:--export-dynamic-symbol=link,--wrap=unlink,--wrap=remove,--wrap=write")
+    target_link_libraries(SwaraXTControlIntegrityTests PRIVATE ${CMAKE_DL_LIBS})
     foreach(fault link cleanup partial-write)
         add_test(NAME SwaraXTControlIntegrity_${fault}Failure COMMAND SwaraXTControlIntegrityTests files-${fault}-failure)
         if(fault STREQUAL "link")

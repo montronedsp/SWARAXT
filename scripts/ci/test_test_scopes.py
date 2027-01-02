@@ -30,6 +30,7 @@ class TestScopes(unittest.TestCase):
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -40,7 +41,22 @@ int main(int argc, char** argv)
     const char* temporary = "swara-fault-check.tmp";
     const char* fixture = "./swara-fault-check.tmp";
     if (std::strcmp(argv[1], "files-link-failure") == 0)
-        return link("missing", fixture) == -1 && errno == EOPNOTSUPP ? 0 : 1;
+    {
+        namespace fs = std::filesystem;
+        const fs::path source = "link-source";
+        const fs::path target = "./swara-fault-check.swaraxtpreset";
+        const int fd = open(source.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (fd < 0 || close(fd) != 0)
+            return 2;
+        std::error_code ec;
+        fs::create_hard_link(source, target, ec);
+        if (ec != std::errc::operation_not_supported || fs::exists(target))
+            return 1;
+        if (unsetenv("SWARA_TEST_NO_LINK") != 0)
+            return 2;
+        fs::create_hard_link(source, target, ec);
+        return !ec && fs::equivalent(source, target) && fs::remove(target) && fs::remove(source) ? 0 : 1;
+    }
     if (std::strcmp(argv[1], "files-cleanup-failure") == 0)
         return unlink(fixture) == -1 && errno == EACCES
             && std::remove(fixture) == -1 && errno == EACCES ? 0 : 1;
@@ -53,7 +69,7 @@ int main(int argc, char** argv)
 }
 ''')
             (root / 'CMakeLists.txt').write_text(
-                'cmake_minimum_required(VERSION 3.22)\nproject(FaultWrapperContract CXX)\nenable_testing()\n'
+                'cmake_minimum_required(VERSION 3.22)\nproject(FaultWrapperContract CXX)\nset(CMAKE_CXX_STANDARD 17)\nenable_testing()\n'
                 'add_executable(SwaraXTControlIntegrityTests caller.cpp)\n' + declarations + '\n'
                 'add_custom_target(SwaraXTQualificationTests DEPENDS SwaraXTControlIntegrityTests)\n')
             build = root / 'build'

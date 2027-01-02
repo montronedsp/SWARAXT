@@ -3,10 +3,13 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <dlfcn.h>
 #include <unistd.h>
 #include <cstdio>
 
-extern "C" int __real_link(const char* from, const char* to) noexcept;
+extern "C" int __wrap_unlink(const char* path) noexcept;
+extern "C" int __wrap_remove(const char* path) noexcept;
+extern "C" ssize_t __wrap_write(int fd, const void* data, size_t bytes);
 extern "C" int __real_unlink(const char* path) noexcept;
 extern "C" int __real_remove(const char* path) noexcept;
 extern "C" ssize_t __real_write(int fd, const void* data, size_t bytes);
@@ -18,9 +21,12 @@ bool cleanupFault(const char* path) {
         && std::strlen(path) >= 4 && std::strcmp(path + std::strlen(path) - 4, ".tmp") == 0;
 }
 }
-extern "C" int __wrap_link(const char* from, const char* to) noexcept {
+// Export the executable's link symbol for std::filesystem::create_hard_link.
+extern "C" __attribute__((visibility("default"))) int link(const char* from, const char* to) noexcept {
     if (fixture(to) && std::getenv("SWARA_TEST_NO_LINK") != nullptr) { errno = EOPNOTSUPP; return -1; }
-    return __real_link(from, to);
+    static const auto real = reinterpret_cast<decltype(&link)>(dlsym(RTLD_NEXT, "link"));
+    if (real == nullptr) { errno = ENOSYS; return -1; }
+    return real(from, to);
 }
 extern "C" int __wrap_unlink(const char* path) noexcept {
     if (cleanupFault(path)) { errno=EACCES; return -1; }
